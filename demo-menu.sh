@@ -183,7 +183,12 @@ flags_for() { # fills the global array flags
   case $source_kind in prebuilt) flags+=(--prebuilt) ;; offline) flags+=(--offline) ;; esac
   [[ $mode != forecast || $source_kind == offline || $agent == yes ]] || flags+=(--no-agent)
   # Only where a model is involved: a demo with no agent and no Explorer LLM half has nothing to point.
-  ! model_involved || [[ $llm != local ]] || flags+=(--local-llm)
+  if model_involved; then
+    case $llm in
+      local) flags+=(--local-llm) ;;
+      qwen35) flags+=(--qwen35-llm) ;;
+    esac
+  fi
 }
 
 ask_demo() {
@@ -234,6 +239,12 @@ choose_demo() {
 }
 
 # The model of the last interactive choice, empty when there is none or it is not a model id.
+saved_llm() {
+  local v
+  v=$(read_kv "$last_file" llm)
+  if [[ $v == openrouter || $v == local || $v == qwen35 ]]; then printf '%s' "$v"; fi
+}
+
 saved_model() {
   local m
   m=$(read_kv "$last_file" model)
@@ -250,13 +261,16 @@ saved_local() {
 # The models are rewritten only by an interactive choice: a one-off flag or a script's preset must not
 # replace what the person picked last, and a run that chose none keeps the old ones.
 remember_demo() {
-  local m l
+  local m l saved
   m=$(saved_model)
   l=$(saved_local)
+  saved=$(saved_llm)
   [[ $model_origin != chosen ]] || m=$model
   [[ $local_origin != chosen ]] || l=$local_model
+  [[ $llm_origin != chosen ]] || saved=$llm
   mkdir -p "$state_dir"
   printf 'mode=%s\nsource=%s\nagent=%s\n' "$mode" "$source_kind" "$agent" > "$last_file"
+  if [[ -n $saved ]]; then printf 'llm=%s\n' "$saved" >> "$last_file"; fi
   if [[ -n $m ]]; then printf 'model=%s\n' "$m" >> "$last_file"; fi
   if [[ -n $l ]]; then printf 'local=%s\n' "$l" >> "$last_file"; fi
 }
@@ -474,17 +488,18 @@ tokens_for_demo() { # fills the global array token_names
 named_llm() {
   local v
   v=${DEMO_LLM:-}
-  if [[ $v == openrouter || $v == local ]]; then echo "$v environment"; return; fi
+  if [[ $v == openrouter || $v == local || $v == qwen35 ]]; then echo "$v environment"; return; fi
   v=$(read_kv .env DEMO_LLM)
-  if [[ $v == openrouter || $v == local ]]; then echo "$v .env"; return; fi
+  if [[ $v == openrouter || $v == local || $v == qwen35 ]]; then echo "$v .env"; return; fi
   v=$(read_kv "$state_dir/.env" DEMO_LLM)
-  if [[ $v == openrouter || $v == local ]]; then echo "$v generated"; fi
+  if [[ $v == openrouter || $v == local || $v == qwen35 ]]; then echo "$v generated"; fi
 }
 
 llm_label() {
   case $1 in
     openrouter) echo 'OpenRouter: a hosted model, needs a key, prompts and tool results leave this machine' ;;
-    local) echo 'kex-llm: the local Gemma 4 E4B, no key, nothing leaves this machine (a ~5.5 GB image, slower on a CPU)' ;;
+    local) echo 'kex-llm: Gemma 4 E4B, local, no key, nothing leaves this machine (about 5.5 GB)' ;;
+    qwen35) echo 'kex-llm-qwen35: Qwen3.5-4B, local, no key, nothing leaves this machine (about 3 GB)' ;;
   esac
 }
 
@@ -502,8 +517,10 @@ choose_llm() {
   llm=openrouter llm_origin=default
   [[ -z $preset ]] || return 0
   first=${last:-openrouter}
-  [[ $first == openrouter ]] && other=local || other=openrouter
-  values=("$first" "$other")
+  values=("$first")
+  for v in openrouter local qwen35; do
+    [[ $v == "$first" ]] || values+=("$v")
+  done
   for v in "${values[@]}"; do
     if [[ -n $last && $v == "$last" ]]; then options+=("$(llm_label "$v"), same as last time")
     else options+=("$(llm_label "$v")"); fi
@@ -514,7 +531,7 @@ choose_llm() {
 
 recap_llm() {
   local where
-  if [[ $llm != local ]]; then recap_model; return 0; fi
+  if [[ $llm == openrouter ]]; then recap_model; return 0; fi
   case $llm_origin in
     --llm) where='--llm, this run only' ;;
     environment) where='DEMO_LLM, from the environment' ;;
@@ -524,8 +541,13 @@ recap_llm() {
     last) where='the last choice' ;;
     *) where='default' ;;
   esac
-  printf '  %-36s %s\n' 'LLM (agent and Explorer)' "kex-llm, Gemma 4 E4B on llama.cpp, local ($where)"
-  printf '  %-36s %s\n' '' 'a ~5.5 GB image, pulled once; no OpenRouter key; one slot serves both apps'
+  if [[ $llm == qwen35 ]]; then
+    printf '  %-36s %s\n' 'LLM (agent and Explorer)' "kex-llm-qwen35, Qwen3.5-4B on llama.cpp, local ($where)"
+    printf '  %-36s %s\n' '' 'about 3 GB, pulled once; no OpenRouter key; one slot serves both apps'
+  else
+    printf '  %-36s %s\n' 'LLM (agent and Explorer)' "kex-llm, Gemma 4 E4B on llama.cpp, local ($where)"
+    printf '  %-36s %s\n' '' 'a ~5.5 GB image, pulled once; no OpenRouter key; one slot serves both apps'
+  fi
 }
 
 # ── The model ────────────────────────────────────────────────────────────────

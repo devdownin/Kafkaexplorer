@@ -12,7 +12,7 @@ Three things are pinned:
     pwsh is installed: GitHub's Ubuntu runners have it, a laptop may not);
   * what answers for the agent and the Explorer: OpenRouter or the local model of the kex-llm image, where
     that choice comes from, that the local one drops everything OpenRouter (key, model, catalogue) and
-    adds `--local-llm`, and that the resolved demo really points both apps at the image;
+    adds the matching local-model flag, and the resolved demo points both apps at the selected image;
   * the OpenRouter model: where it comes from, what the checks say, and that only an interactive
     choice is remembered;
   * the local model: 7b or 3b for SpectraLLM, where it comes from, that the 3B travels as the four
@@ -104,7 +104,7 @@ class MenuCase(unittest.TestCase):
         # What the menu hands over to: records its switches and the model it would have been given.
         fake = self.work / 'demo.sh'
         fake.write_text('#!/usr/bin/env bash\n'
-                        'printf "ARGS=%s\\nMODEL=%s\\n" "$*" "${OPENROUTER_MODEL-unset}" > handoff.txt\n'
+                        'printf "ARGS=%s\\nMODEL=%s\\nLLM=%s\\n" "$*" "${OPENROUTER_MODEL-unset}" "${DEMO_LLM-unset}" > handoff.txt\n'
                         'for v in LLM_CHAT_MODEL_NAME LLM_CHAT_MODEL_FILE SPECTRA_CHAT_MODEL_URL SPECTRA_AUTO_INSTALL_MODELS; do\n'
                         '  printf "%s=%s\\n" "$v" "${!v-unset}" >> handoff.txt\n'
                         'done\n')
@@ -260,6 +260,33 @@ class Model(MenuCase):
         self.assertEqual(recap(), 'openrouter/free (default)')
         self.assertEqual(recap('-Model', 'x/y', OPENROUTER_MODEL='x/env'), 'x/y (-Model, this run only)')
         self.assertEqual(recap(OPENROUTER_MODEL='x/env'), 'x/env (from the environment)')
+
+
+class Llm(MenuCase):
+    def recap(self, out):
+        return re.search(r'LLM \(agent and Explorer\)\s+(.*)', out).group(1)
+
+    def test_qwen35_can_be_chosen_and_is_remembered(self):
+        code, out = self.menu('--yes', stdin='1\\n1\\n3\\n')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Command: ./demo.sh --qwen35-llm', out)
+        self.assertEqual(self.handoff()['LLM'], 'qwen35')
+        self.assertIn('Qwen3.5-4B on llama.cpp', self.recap(out))
+        self.assertNotIn('OPENROUTER_API_KEY', out)
+        self.assertIn('llm=qwen35', self.last_demo())
+        code, out = self.menu('--yes', stdin='1\\n1\\n1\\n')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Qwen3.5-4B, local, no key, nothing leaves this machine (about 3 GB), same as last time', out)
+        self.assertEqual(self.handoff()['LLM'], 'qwen35')
+
+    @unittest.skipUnless(PWSH, 'pwsh is not installed')
+    def test_powershell_honors_a_qwen35_selection(self):
+        done = subprocess.run([PWSH, '-NoProfile', '-File', str(self.work / 'demo-menu.ps1'),
+                               '-DryRun', '-Preset', 'full'], cwd=self.work,
+                              env=self.env(DEMO_LLM='qwen35'), capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('Command: .\\demo.ps1 -Qwen35Llm', done.stdout.replace('\\r', ''))
+        self.assertEqual(self.recap(done.stdout), 'kex-llm-qwen35, Qwen3.5-4B on llama.cpp, local (DEMO_LLM, from the environment)')
 
 
 class LocalModel(MenuCase):

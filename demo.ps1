@@ -43,6 +43,7 @@ param(
     [switch] $Agent,
     [switch] $NoAgent,
     [switch] $LocalLlm,
+    [switch] $Qwen35Llm,
     [Parameter(Position = 0)]
     [ValidateSet('up', 'down', 'reset', 'ps', 'logs', 'probe', 'doctor', 'verify', 'scenario')]
     [string] $Command = 'up',
@@ -145,7 +146,9 @@ if ($Prebuilt) { $env:DEMO_PREBUILT = 'true'; $env:DEMO_PUBLISHED_IMAGE = 'true'
 if ($Offline) { $env:DEMO_MODE = 'forecast'; $env:DEMO_PREBUILT = 'true'; $env:DEMO_PUBLISHED_IMAGE = 'true'; $env:DEMO_OFFLINE = 'true' }
 if ($Agent) { $env:DEMO_AGENT = 'true' }
 if ($NoAgent) { $env:DEMO_AGENT = 'false' }
+if ($LocalLlm -and $Qwen35Llm) { throw 'Choose only one local model switch: -LocalLlm or -Qwen35Llm.' }
 if ($LocalLlm) { $env:DEMO_LLM = 'local' }
+if ($Qwen35Llm) { $env:DEMO_LLM = 'qwen35' }
 
 Initialize-ForecastStack
 Import-EnvFile '.env'
@@ -173,12 +176,17 @@ if ($env:DEMO_AGENT -notin @('true', 'false')) { throw 'DEMO_AGENT must be true 
 $agentOn = $env:DEMO_AGENT -eq 'true'
 if ($agentOn -and -not $forecastOnly) { throw '-Agent is for the forecast demo (-Forecast); the full suite already runs the agent.' }
 
-# Which model answers for the Explorer and the agent: OpenRouter (hosted, needs a key) or the local one
-# the kex-llm image carries. -LocalLlm sets it for one run.
+# Which model answers for the Explorer and the agent: OpenRouter, Gemma 4 E4B or Qwen3.5-4B.
 Set-Default DEMO_LLM 'openrouter'
-if ($env:DEMO_LLM -notin @('openrouter', 'local')) { throw "DEMO_LLM must be openrouter or local, not '$($env:DEMO_LLM)'." }
-$localLlm = $env:DEMO_LLM -eq 'local'
-$llmFiles = if ($localLlm) { @('-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-offline.yml', '-f', 'compose/demo-kex-llm.yml') } else { @('-f', 'compose/demo-llm.yml') }
+if ($env:DEMO_LLM -notin @('openrouter', 'local', 'qwen35')) { throw "DEMO_LLM must be openrouter, local or qwen35, not '$($env:DEMO_LLM)'." }
+$localLlm = $env:DEMO_LLM -in @('local', 'qwen35')
+if ($env:DEMO_LLM -eq 'qwen35') {
+    $llmFiles = @('-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-qwen35-offline.yml', '-f', 'compose/demo-kex-llm.yml')
+} elseif ($localLlm) {
+    $llmFiles = @('-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-offline.yml', '-f', 'compose/demo-kex-llm.yml')
+} else {
+    $llmFiles = @('-f', 'compose/demo-llm.yml')
+}
 
 # -- What the demo sets: the same lines as demo.sh ------------------------------------------
 # Two kinds of line live here, and only two: an override of the compose files' own default
@@ -379,7 +387,8 @@ function Start-Demo {
     # What the banners say about the model, from the one place that decides it.
     if ($localLlm) {
         $llmPort = if ($env:LLAMA_CPP_PORT) { $env:LLAMA_CPP_PORT } else { '8083' }
-        $modelName = if ($env:LLAMA_CPP_MODEL_NAME) { $env:LLAMA_CPP_MODEL_NAME } else { 'gemma-4-e4b-it' }
+        $modelDefault = if ($env:DEMO_LLM -eq 'qwen35') { 'qwen3.5-4b' } else { 'gemma-4-e4b-it' }
+        $modelName = if ($env:LLAMA_CPP_MODEL_NAME) { $env:LLAMA_CPP_MODEL_NAME } else { $modelDefault }
         $llmLine = "kex-llm $modelName on llama.cpp, local (Explorer, agent); http://localhost:$llmPort"
         $assistantWhere = 'table and column names stay on this machine'
     } else {
@@ -387,7 +396,11 @@ function Start-Demo {
         $assistantWhere = 'table and column names go to OpenRouter'
     }
     if ($localLlm -and (-not $forecastOnly -or $agentOn)) {
-        Write-Host 'kex-llm adds a ~5.5 GB image (Gemma 4 E4B inside), pulled once: the Explorer and the agent both answer from it.'
+        if ($env:DEMO_LLM -eq 'qwen35') {
+            Write-Host 'kex-llm-qwen35 adds the Qwen3.5-4B offline image (about 3 GB), pulled once: the Explorer and the agent both answer from it.'
+        } else {
+            Write-Host 'kex-llm adds a ~5.5 GB image (Gemma 4 E4B inside), pulled once: the Explorer and the agent both answer from it.'
+        }
     }
     if ($forecastOnly) {
         # Isolate the writable scenario receipts from the private forecast config.

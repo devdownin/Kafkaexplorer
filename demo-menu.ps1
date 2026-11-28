@@ -69,7 +69,7 @@ if ($Model -and -not (Test-ModelId $Model)) {
     [Console]::Error.WriteLine("-Model expects an OpenRouter model id such as openai/gpt-4o-mini, got '$Model'.")
     exit 2
 }
-$script:LlmId = 'openrouter'  # openrouter | local: what answers for the agent and the Explorer, once a model is involved
+$script:LlmId = 'openrouter'  # openrouter | local (Gemma) | qwen35
 $script:LlmOrigin = ''        # -Llm | environment | .env | generated | chosen | last | default
 $script:ModelId = ''        # the OpenRouter model, once a model is involved and chosen
 $script:ModelOrigin = ''    # -Model | environment | .env | generated | chosen | default
@@ -156,6 +156,7 @@ function Get-Switches {
     if ($script:Mode -eq 'forecast' -and $script:Source -ne 'offline' -and $script:Agent -ne 'yes') { $list += 'NoAgent' }
     # Only where a model is involved: a demo with no agent and no Explorer LLM half has nothing to point.
     if ((Test-ModelInvolved) -and $script:LlmId -eq 'local') { $list += 'LocalLlm' }
+    if ((Test-ModelInvolved) -and $script:LlmId -eq 'qwen35') { $list += 'Qwen35Llm' }
     # Not `, $list`: the comma wraps the array in a one-element array, so the caller's @(...) held ONE
     # element and every switch after the first printed, and was handed to demo.ps1, without its dash
     # ("-Forecast Prebuilt"). Left to unroll, @() gets one element per switch, and none for none.
@@ -208,6 +209,11 @@ function Choose-Demo {
 }
 
 # The model of the last interactive choice, empty when there is none or it is not a model id.
+function Get-SavedLlm {
+    $v = Read-Kv $LastFile 'llm'
+    if ($v -in @('openrouter', 'local', 'qwen35')) { $v } else { '' }
+}
+
 function Get-SavedModel {
     $m = Read-Kv $LastFile 'model'
     if ($m -and (Test-ModelId $m)) { $m } else { '' }
@@ -222,12 +228,15 @@ function Get-SavedLocal {
 }
 
 function Save-Demo {
+    $llm = Get-SavedLlm
+    if ($script:LlmOrigin -eq 'chosen') { $llm = $script:LlmId }
     $m = Get-SavedModel
     if ($script:ModelOrigin -eq 'chosen') { $m = $script:ModelId }
     $l = Get-SavedLocal
     if ($script:LocalOrigin -eq 'chosen') { $l = $script:LocalId }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
     $text = "mode=$($script:Mode)`nsource=$($script:Source)`nagent=$($script:Agent)`n"
+    if ($llm) { $text += "llm=$llm`n" }
     if ($m) { $text += "model=$m`n" }
     if ($l) { $text += "local=$l`n" }
     [IO.File]::WriteAllText((Join-Path $PWD $LastFile), $text, $Utf8NoBom)
@@ -434,7 +443,7 @@ function Get-TokenNames {
     $names = @('EXPLORER_MCP_AUTH_TOKEN')
     if ($script:Agent -eq 'yes' -or $script:Mode -ne 'forecast') { $names += 'KEX_AGENT_API_KEY' }
     if ($script:Mode -eq 'full') { $names += 'SPECTRA_API_KEY' }
-    if ((Test-ModelInvolved) -and $script:LlmId -ne 'local') { $names += 'OPENROUTER_API_KEY' }
+    if ((Test-ModelInvolved) -and $script:LlmId -eq 'openrouter') { $names += 'OPENROUTER_API_KEY' }
     , $names
 }
 
@@ -443,17 +452,20 @@ function Get-TokenNames {
 # Where demo.ps1 would already read DEMO_LLM from, in its precedence. $null when none names a valid one.
 function Get-NamedLlm {
     $v = Get-EnvValue 'DEMO_LLM'
-    if ($v -eq 'openrouter' -or $v -eq 'local') { return @{ Value = $v; Origin = 'environment' } }
+    if ($v -in @('openrouter', 'local', 'qwen35')) { return @{ Value = $v; Origin = 'environment' } }
     $v = Read-Kv '.env' 'DEMO_LLM'
-    if ($v -eq 'openrouter' -or $v -eq 'local') { return @{ Value = $v; Origin = '.env' } }
+    if ($v -in @('openrouter', 'local', 'qwen35')) { return @{ Value = $v; Origin = '.env' } }
     $v = Read-Kv $StateEnv 'DEMO_LLM'
-    if ($v -eq 'openrouter' -or $v -eq 'local') { return @{ Value = $v; Origin = 'generated' } }
+    if ($v -in @('openrouter', 'local', 'qwen35')) { return @{ Value = $v; Origin = 'generated' } }
     $null
 }
 
 function Get-LlmLabel([string] $Id) {
-    if ($Id -eq 'local') { 'kex-llm: the local Gemma 4 E4B, no key, nothing leaves this machine (a ~5.5 GB image, slower on a CPU)' }
-    else { 'OpenRouter: a hosted model, needs a key, prompts and tool results leave this machine' }
+    switch ($Id) {
+        'local' { 'kex-llm: Gemma 4 E4B, local, no key, nothing leaves this machine (about 5.5 GB)' }
+        'qwen35' { 'kex-llm-qwen35: Qwen3.5-4B, local, no key, nothing leaves this machine (about 3 GB)' }
+        default { 'OpenRouter: a hosted model, needs a key, prompts and tool results leave this machine' }
+    }
 }
 
 # Sets LlmId and LlmOrigin. Precedence is -Llm, then what the environment or a .env names, then a
@@ -472,7 +484,10 @@ function Choose-Llm([string] $Verb) {
     $script:LlmId = 'openrouter'; $script:LlmOrigin = 'default'
     if ($Preset) { return }
     $first = if ($last) { $last } else { 'openrouter' }
-    $values = @($first, $(if ($first -eq 'openrouter') { 'local' } else { 'openrouter' }))
+    $values = @($first)
+    foreach ($v in @('openrouter', 'local', 'qwen35')) {
+        if ($v -ne $first) { $values += $v }
+    }
     $options = @()
     foreach ($v in $values) {
         $label = Get-LlmLabel $v
@@ -484,7 +499,7 @@ function Choose-Llm([string] $Verb) {
 }
 
 function Show-LlmRecap {
-    if ($script:LlmId -ne 'local') { Show-ModelRecap; return }
+    if ($script:LlmId -eq 'openrouter') { Show-ModelRecap; return }
     $where = switch ($script:LlmOrigin) {
         '-Llm' { '-Llm, this run only' }
         'environment' { 'DEMO_LLM, from the environment' }
@@ -494,8 +509,13 @@ function Show-LlmRecap {
         'last' { 'the last choice' }
         default { 'default' }
     }
-    Write-Host ("  {0,-36} {1}" -f 'LLM (agent and Explorer)', "kex-llm, Gemma 4 E4B on llama.cpp, local ($where)")
-    Write-Host ("  {0,-36} {1}" -f '', 'a ~5.5 GB image, pulled once; no OpenRouter key; one slot serves both apps')
+    if ($script:LlmId -eq 'qwen35') {
+        Write-Host ("  {0,-36} {1}" -f 'LLM (agent and Explorer)', "kex-llm-qwen35, Qwen3.5-4B on llama.cpp, local ($where)")
+        Write-Host ("  {0,-36} {1}" -f '', 'about 3 GB, pulled once; no OpenRouter key; one slot serves both apps')
+    } else {
+        Write-Host ("  {0,-36} {1}" -f 'LLM (agent and Explorer)', "kex-llm, Gemma 4 E4B on llama.cpp, local ($where)")
+        Write-Host ("  {0,-36} {1}" -f '', 'a ~5.5 GB image, pulled once; no OpenRouter key; one slot serves both apps')
+    }
 }
 
 # -- The model -----------------------------------------------------------------
