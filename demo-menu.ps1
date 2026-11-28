@@ -426,7 +426,7 @@ function Show-Recap {
         $rows += , @('SpectraLLM', ('UI :' + (Get-Or 'SPECTRA_UI_PORT' '8088') + ', API :' + (Get-Or 'SPECTRA_API_PORT' '8089') + (Get-LocalWeights)))
     }
     foreach ($row in $rows) { Write-Host ("  {0,-36} {1}" -f $row[0], $row[1]) }
-    if (Test-ModelInvolved) { Show-ModelRecap }
+    if (Test-ModelInvolved) { Show-LlmRecap }
     if ($script:Mode -eq 'full') { Show-LocalRecap }
     switch ($script:Source) {
         'build' { Write-Host '  First start: Maven build of the Explorer and the TimesFM checkpoint download.' }
