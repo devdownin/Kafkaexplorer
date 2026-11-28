@@ -842,7 +842,7 @@ if ($service) { $shown += $service }
 
 $tokenNames = @()
 if ($verb -eq 'up') {
-    if (Test-ModelInvolved) { Choose-Model }
+    if ((Test-ModelInvolved) -and $script:LlmId -eq 'openrouter') { Choose-Model }
     elseif ($Model) { Say "This demo calls no model: -Model $Model is ignored." 'warn' }
     if ($script:Mode -eq 'full') { Choose-LocalModel }
     elseif ($LocalModel) { Say "This demo starts no SpectraLLM: -LocalModel $LocalModel is ignored." 'warn' }

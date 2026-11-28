@@ -472,7 +472,7 @@ recap() {
 
 model_involved() { [[ $mode != forecast || ( $agent == yes && $source_kind != offline ) ]]; }
 # The OpenRouter half of that: its key, its model, its catalogue. The local model has none of them.
-openrouter_involved() { model_involved && [[ $llm != local ]]; }
+openrouter_involved() { model_involved && [[ $llm == openrouter ]]; }
 
 tokens_for_demo() { # fills the global array token_names
   token_names=(EXPLORER_MCP_AUTH_TOKEN)

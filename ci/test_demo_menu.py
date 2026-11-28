@@ -267,14 +267,14 @@ class Llm(MenuCase):
         return re.search(r'LLM \(agent and Explorer\)\s+(.*)', out).group(1)
 
     def test_qwen35_can_be_chosen_and_is_remembered(self):
-        code, out = self.menu('--yes', stdin='1\\n1\\n3\\n')
+        code, out = self.menu('--yes', stdin='1\n1\n3\n1\n')
         self.assertEqual(code, 0, out)
         self.assertIn('Command: ./demo.sh --qwen35-llm', out)
         self.assertEqual(self.handoff()['LLM'], 'qwen35')
         self.assertIn('Qwen3.5-4B on llama.cpp', self.recap(out))
         self.assertNotIn('OPENROUTER_API_KEY', out)
         self.assertIn('llm=qwen35', self.last_demo())
-        code, out = self.menu('--yes', stdin='1\\n1\\n1\\n')
+        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n')
         self.assertEqual(code, 0, out)
         self.assertIn('Qwen3.5-4B, local, no key, nothing leaves this machine (about 3 GB), same as last time', out)
         self.assertEqual(self.handoff()['LLM'], 'qwen35')
@@ -285,7 +285,7 @@ class Llm(MenuCase):
                                '-DryRun', '-Preset', 'full'], cwd=self.work,
                               env=self.env(DEMO_LLM='qwen35'), capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn('Command: .\\demo.ps1 -Qwen35Llm', done.stdout.replace('\\r', ''))
+        self.assertIn('Command: .\\demo.ps1 -Prebuilt -Qwen35Llm', done.stdout.replace('\\r', ''))
         self.assertEqual(self.recap(done.stdout), 'kex-llm-qwen35, Qwen3.5-4B on llama.cpp, local (DEMO_LLM, from the environment)')
 
 
@@ -345,14 +345,14 @@ class LocalModel(MenuCase):
         self.assertIn('--local-model 7b is refused: LLM_CHAT_MODEL_NAME is already set (environment)', out)
 
     def test_an_interactive_choice_is_remembered_and_comes_first_next_time(self):
-        # start, full suite, published images, the default OpenRouter model, then the 3B
-        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n2\n')
+        # start, full suite, published images, local Gemma, then the 3B
+        code, out = self.menu('--yes', stdin='1\n1\n1\n2\n2\n')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.recap(out), 'qwen2.5-3b-instruct (your choice)')
         self.assertEqual(self.handed(), self.THREE_B)
         self.assertIn('local=3b', self.last_demo())
-        # start, same demo as last time, the model, and the local model offered first
-        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n')
+        # start, same demo, remembered local model first, then remembered SpectraLLM model
+        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n1\n')
         self.assertEqual(code, 0, out)
         self.assertIn('Qwen2.5 3B (a laptop: ~2 GB of weights, about half the RAM, answers sooner), same as last time', out)
         self.assertEqual(self.handed(), self.THREE_B)
@@ -363,7 +363,7 @@ class LocalModel(MenuCase):
         self.assertIn('local=3b', self.last_demo())
 
     def test_a_one_off_flag_does_not_replace_the_remembered_choice(self):
-        self.menu('--yes', stdin='1\n1\n1\n1\n2\n')
+        self.menu('--yes', stdin='1\n1\n1\n2\n2\n')
         self.menu('--preset', 'full', '--yes', '--local-model', '7b')
         self.assertIn('local=3b', self.last_demo())
 
