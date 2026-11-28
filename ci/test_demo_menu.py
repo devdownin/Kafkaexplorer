@@ -15,6 +15,9 @@ Three things are pinned:
     adds `--local-llm`, and that the resolved demo really points both apps at the image;
   * the OpenRouter model: where it comes from, what the checks say, and that only an interactive
     choice is remembered;
+  * the local model: 7b or 3b for SpectraLLM, where it comes from, that the 3B travels as the four
+    variables that have to agree (all or none), and that a name already set is shown and never
+    half-overridden;
   * the checks themselves: a model with no tool calling, one the catalogue does not know, one that
     needs credits, and a catalogue that cannot be reached (which is "not checked", never "no").
 """
@@ -101,7 +104,10 @@ class MenuCase(unittest.TestCase):
         # What the menu hands over to: records its switches and the model it would have been given.
         fake = self.work / 'demo.sh'
         fake.write_text('#!/usr/bin/env bash\n'
-                        'printf "ARGS=%s\\nMODEL=%s\\nLLM=%s\\n" "$*" "${OPENROUTER_MODEL-unset}" "${DEMO_LLM-unset}" > handoff.txt\n')
+                        'printf "ARGS=%s\\nMODEL=%s\\n" "$*" "${OPENROUTER_MODEL-unset}" > handoff.txt\n'
+                        'for v in LLM_CHAT_MODEL_NAME LLM_CHAT_MODEL_FILE SPECTRA_CHAT_MODEL_URL SPECTRA_AUTO_INSTALL_MODELS; do\n'
+                        '  printf "%s=%s\\n" "$v" "${!v-unset}" >> handoff.txt\n'
+                        'done\n')
         fake.chmod(0o755)
         (self.work / 'bin').mkdir()
         docker = self.work / 'bin' / 'docker'
@@ -256,149 +262,104 @@ class Model(MenuCase):
         self.assertEqual(recap(OPENROUTER_MODEL='x/env'), 'x/env (from the environment)')
 
 
-class Llm(MenuCase):
-    def recap(self, out):
-        return re.search(r'LLM \(agent and Explorer\)\s+(.*)', out).group(1)
+class LocalModel(MenuCase):
+    THREE_B = {'LLM_CHAT_MODEL_NAME': 'qwen2.5-3b-instruct', 'LLM_CHAT_MODEL_FILE': 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
+               'SPECTRA_CHAT_MODEL_URL': 'https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/'
+                                         'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
+               'SPECTRA_AUTO_INSTALL_MODELS': 'false'}
+    NONE = {k: 'unset' for k in THREE_B}
 
-    def test_a_preset_stays_on_openrouter(self):
+    def recap(self, out):
+        return re.search(r'Local model \(SpectraLLM\)\s+(.*)', out).group(1)
+
+    def handed(self):
+        got = self.handoff()
+        return {k: got[k] for k in self.THREE_B}
+
+    def test_a_preset_takes_the_7b_and_hands_over_nothing(self):
         code, out = self.menu('--preset', 'full', '--yes')
         self.assertEqual(code, 0, out)
-        self.assertIn('OpenRouter model', out)
-        self.assertNotIn('LLM (agent and Explorer)', out)
-        self.assertNotIn('--local-llm', out)
-        self.assertEqual(self.handoff()['LLM'], 'unset')
+        self.assertEqual(self.recap(out), 'qwen2.5-7b-instruct (default)')
+        self.assertIn('~4.8 GB of weights, ~16 GB of RAM for the 7B model', out)
+        self.assertEqual(self.handed(), self.NONE)  # every default already says the 7B
 
-    def test_the_local_model_replaces_everything_openrouter(self):
-        code, out = self.menu('--preset', 'full', '--yes', '--llm', 'local', OPENROUTER_API_KEY='sk-or-good',
-                              DEMO_MENU_OPENROUTER_URL=self.url)
+    def test_the_3b_is_handed_over_as_the_four_variables_or_none(self):
+        code, out = self.menu('--preset', 'full', '--yes', '--local-model', '3b')
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.recap(out), 'kex-llm, Gemma 4 E4B on llama.cpp, local (--llm, this run only)')
-        self.assertIn('Command: ./demo.sh --prebuilt --local-llm', out)
-        self.assertNotIn('OpenRouter model', out)
-        self.assertNotIn('OPENROUTER_API_KEY', out)          # no credential line
-        self.assertNotIn('key checked', out)                  # no key check
-        self.assertNotIn('catalogue', out)                    # no catalogue check
-        self.assertEqual(self.handoff()['LLM'], 'local')
-        self.assertEqual(self.handoff()['MODEL'], 'unset')
+        self.assertEqual(self.recap(out), 'qwen2.5-3b-instruct (--local-model, this run only)')
+        self.assertIn('~2 GB of weights, about half the RAM of the 7B model', out)
+        self.assertEqual(self.handed(), self.THREE_B)
 
-    def test_the_flag_reaches_every_demo_that_has_a_model(self):
-        for preset, switches in (('full', '--prebuilt'), ('full-no-spectra-build', '--no-spectra'),
-                                 ('forecast', '--forecast --prebuilt'), ('forecast-build', '--forecast')):
-            with self.subTest(preset=preset):
-                _, out = self.menu('--dry-run', '--preset', preset, '--llm', 'local')
-                self.assertIn(f'Command: ./demo.sh {switches} --local-llm\n', out)
-
-    def test_a_demo_with_no_model_says_the_flag_is_ignored(self):
-        for preset in ('forecast-no-agent', 'forecast-offline'):
-            with self.subTest(preset=preset):
-                _, out = self.menu('--dry-run', '--preset', preset, '--llm', 'local')
-                self.assertIn('This demo calls no model: --llm local is ignored.', out)
-                self.assertNotIn('--local-llm', out)
-
-    def test_the_flag_takes_openrouter_or_local_only(self):
-        for bad in ('Local', 'both', ''):
+    def test_the_flag_takes_7b_or_3b_only(self):
+        for bad in ('9b', '', '3B', '7b;id'):
             with self.subTest(value=bad):
-                code, out = self.menu('--dry-run', '--preset', 'full', '--llm', bad)
+                code, out = self.menu('--dry-run', '--preset', 'full', '--local-model', bad)
                 self.assertEqual(code, 2, out)
-                self.assertIn('--llm expects openrouter or local', out)
+                self.assertIn('--local-model expects 7b or 3b', out)
 
-    def test_demo_llm_in_the_environment_or_dotenv_is_shown_and_the_flag_beats_it(self):
-        _, out = self.menu('--preset', 'full', '--dry-run', DEMO_LLM='local')
-        self.assertEqual(self.recap(out), 'kex-llm, Gemma 4 E4B on llama.cpp, local (DEMO_LLM, from the environment)')
-        (self.work / '.env').write_text('DEMO_LLM=local\n')
+    def test_a_demo_without_spectrallm_says_the_flag_is_ignored(self):
+        for preset in ('full-no-spectra', 'forecast'):
+            with self.subTest(preset=preset):
+                _, out = self.menu('--dry-run', '--preset', preset, '--local-model', '3b')
+                self.assertIn('This demo starts no SpectraLLM: --local-model 3b is ignored.', out)
+                self.assertNotIn('Local model (SpectraLLM)', out)
+
+    def test_a_name_already_set_is_shown_and_asks_nothing(self):
+        _, out = self.menu('--preset', 'full', '--dry-run', LLM_CHAT_MODEL_NAME='qwen2.5-3b-instruct')
+        self.assertEqual(self.recap(out), 'qwen2.5-3b-instruct (from the environment)')
+        (self.work / '.env').write_text('LLM_CHAT_MODEL_NAME=my-own-1b\n')
         _, out = self.menu('--preset', 'full', '--dry-run')
-        self.assertEqual(self.recap(out), 'kex-llm, Gemma 4 E4B on llama.cpp, local (DEMO_LLM, from .env)')
-        # --llm openrouter must win over both: demo.sh reads the environment first, so it is exported.
-        code, out = self.menu('--preset', 'full', '--yes', '--llm', 'openrouter', DEMO_LLM='local')
-        self.assertEqual(code, 0, out)
-        self.assertNotIn('--local-llm', out)
-        self.assertEqual(self.handoff()['LLM'], 'openrouter')
+        self.assertEqual(self.recap(out), 'my-own-1b (from .env)')
+        self.assertNotIn('weights', out)  # nothing is claimed about a model the menu does not know
+
+    def test_a_name_already_set_is_not_half_overridden(self):
+        code, out = self.menu('--preset', 'full', '--dry-run', '--local-model', '7b', LLM_CHAT_MODEL_NAME='x-1b')
+        self.assertEqual(code, 2, out)
+        self.assertIn('--local-model 7b is refused: LLM_CHAT_MODEL_NAME is already set (environment)', out)
 
     def test_an_interactive_choice_is_remembered_and_comes_first_next_time(self):
-        # start, full suite without SpectraLLM, published images, then the local model
-        code, out = self.menu('--yes', stdin='1\n2\n1\n2\n')
+        # start, full suite, published images, the default OpenRouter model, then the 3B
+        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n2\n')
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.recap(out), 'kex-llm, Gemma 4 E4B on llama.cpp, local (your choice)')
-        self.assertEqual(self.handoff()['ARGS'], '--no-spectra --prebuilt --local-llm')
-        self.assertEqual(self.handoff()['LLM'], 'local')
-        self.assertIn('llm=local', self.last_demo())
-        self.assertNotIn('model=', self.last_demo())  # no OpenRouter model was asked, so none is remembered
-        # start, same demo, and the local model is offered first
-        code, out = self.menu('--yes', stdin='1\n1\n1\n')
-        self.assertIn('slower on a CPU), same as last time', out)
-        self.assertEqual(self.handoff()['ARGS'], '--no-spectra --prebuilt --local-llm')
-        # A script's preset goes back to OpenRouter and leaves the remembered choice alone.
-        self.menu('--preset', 'full-no-spectra', '--yes')
-        self.assertEqual(self.handoff()['ARGS'], '--no-spectra --prebuilt')
-        self.assertIn('llm=local', self.last_demo())
-
-    def test_a_verb_that_names_the_stack_follows_the_last_choice(self):
-        self.menu('--yes', stdin='1\n2\n1\n2\n')
-        # stop it, same demo as last time: down must name the files the demo was started with
-        _, out = self.menu('--dry-run', stdin='2\n1\n')
-        self.assertIn('Command: ./demo.sh --no-spectra --prebuilt --local-llm down', out)
+        self.assertEqual(self.recap(out), 'qwen2.5-3b-instruct (your choice)')
+        self.assertEqual(self.handed(), self.THREE_B)
+        self.assertIn('local=3b', self.last_demo())
+        # start, same demo as last time, the model, and the local model offered first
+        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Qwen2.5 3B (a laptop: ~2 GB of weights, about half the RAM, answers sooner), same as last time', out)
+        self.assertEqual(self.handed(), self.THREE_B)
+        # A script's preset gets the 7B and leaves the remembered choice alone.
+        code, out = self.menu('--preset', 'full', '--yes')
+        self.assertEqual(self.recap(out), 'qwen2.5-7b-instruct (default)')
+        self.assertEqual(self.handed(), self.NONE)
+        self.assertIn('local=3b', self.last_demo())
 
     def test_a_one_off_flag_does_not_replace_the_remembered_choice(self):
-        self.menu('--yes', stdin='1\n2\n1\n2\n')
-        self.menu('--preset', 'full-no-spectra', '--yes', '--llm', 'openrouter')
-        self.assertIn('llm=local', self.last_demo())
-
-    def test_the_openrouter_model_flag_is_ignored_on_the_local_model(self):
-        _, out = self.menu('--dry-run', '--preset', 'full', '--llm', 'local', '--model', 'x/y')
-        self.assertIn('This demo runs on the local model, not OpenRouter: --model x/y is ignored.', out)
+        self.menu('--yes', stdin='1\n1\n1\n1\n2\n')
+        self.menu('--preset', 'full', '--yes', '--local-model', '7b')
+        self.assertIn('local=3b', self.last_demo())
 
     @unittest.skipUnless(PWSH, 'pwsh is not installed')
-    def test_powershell_resolves_it_the_same_way(self):
-        def run(*args, **env):
+    def test_powershell_resolves_the_local_model_the_same_way(self):
+        def recap(*args, **env):
             done = subprocess.run([PWSH, '-NoProfile', '-File', str(self.work / 'demo-menu.ps1'), '-DryRun',
                                    '-Preset', 'full', *args], cwd=self.work, env=self.env(**env),
                                   capture_output=True, text=True, timeout=120)
-            return done.returncode, (done.stdout + done.stderr).replace('\r', '')
-        code, out = run()
+            return done.returncode, done.stdout + done.stderr
+        code, out = recap()
         self.assertEqual(code, 0, out)
-        self.assertIn('Command: .\\demo.ps1 -Prebuilt\n', out)
-        code, out = run('-Llm', 'local')
-        self.assertEqual(code, 0, out)
-        self.assertIn('Command: .\\demo.ps1 -Prebuilt -LocalLlm', out)
-        self.assertEqual(self.recap(out), 'kex-llm, Gemma 4 E4B on llama.cpp, local (-Llm, this run only)')
-        self.assertNotIn('OPENROUTER_API_KEY', out)
-        code, out = run(DEMO_LLM='local')
-        self.assertIn('-LocalLlm', out)
-        self.assertEqual(self.recap(out), 'kex-llm, Gemma 4 E4B on llama.cpp, local (DEMO_LLM, from the environment)')
-        code, out = run('-Llm', 'bad')
+        self.assertEqual(self.recap(out), 'qwen2.5-7b-instruct (default)')
+        code, out = recap('-LocalModel', '3b')
+        self.assertEqual(self.recap(out), 'qwen2.5-3b-instruct (-LocalModel, this run only)')
+        self.assertIn('~2 GB of weights, about half the RAM of the 7B model', out)
+        code, out = recap(LLM_CHAT_MODEL_NAME='qwen2.5-3b-instruct')
+        self.assertEqual(self.recap(out), 'qwen2.5-3b-instruct (from the environment)')
+        code, out = recap('-LocalModel', '7b', LLM_CHAT_MODEL_NAME='x-1b')
+        self.assertEqual(code, 2, out)
+        self.assertIn('-LocalModel 7b is refused', out)
+        code, out = recap('-LocalModel', '9b')
         self.assertNotEqual(code, 0, out)  # outside ValidateSet: PowerShell refuses it itself
-
-
-@unittest.skipUnless(shutil.which('docker'), 'docker is not installed')
-class ResolvedDemo(unittest.TestCase):
-    """The overlay resolves cleanly while pointing an app elsewhere; `config` needs no daemon."""
-    BASE = ['-f', 'docker-compose.yml', '-f', 'compose/schema-registry.yml', '-f', 'compose/mcp.yml',
-            '-f', 'compose/forecasts.yml', '-f', 'compose/demo-forecast.yml']
-    LOCAL = ['-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-offline.yml', '-f', 'compose/demo-kex-llm.yml']
-
-    def resolve(self, *files):
-        env = dict(os.environ, EXPLORER_MCP_AUTH_TOKEN='t', FORECAST_POSTGRES_PASSWORD='t', TIMESFM_TOKEN='t',
-                   KEX_AGENT_API_KEY='t', SPECTRA_API_KEY='t')
-        config = subprocess.run(['docker', 'compose', *self.BASE, *files, 'config', '--format', 'json'], cwd=ROOT,
-                                env=env, capture_output=True, text=True, timeout=120)
-        if config.returncode:
-            self.skipTest(f'docker compose cannot resolve here: {config.stderr[:200]}')
-        return subprocess.run(['python3', str(ROOT / 'docs' / 'demo-kex-llm-check.py')], input=config.stdout,
-                              capture_output=True, text=True)
-
-    def test_both_apps_answer_from_the_image_in_both_demo_shapes(self):
-        shapes = {'agent without SpectraLLM': ['-f', 'compose/demo-no-spectra.yml', '-f', 'compose/demo-agent-no-spectra.yml'],
-                  'full suite': ['-f', 'compose/demo.yml', '-f', 'compose/spectra-hub.mcp.yml',
-                                 '-f', 'compose/spectra-hub.ingest.yml', '-f', 'compose/ecosystem.yml']}
-        for name, files in shapes.items():
-            with self.subTest(shape=name):
-                done = self.resolve(*files, *self.LOCAL)
-                self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_the_check_fails_when_the_overlay_is_missing(self):
-        done = self.resolve('-f', 'compose/demo-no-spectra.yml', '-f', 'compose/demo-agent-no-spectra.yml',
-                            '-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-offline.yml')
-        self.assertNotEqual(done.returncode, 0)
 
 
 class Checks(MenuCase):
