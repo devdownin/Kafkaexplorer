@@ -415,4 +415,4 @@ The optional `ghcr.io/devdownin/kex-llm-qwen35` image bundles Qwen3.5-4B (Q4_K_M
 docker compose -f docker-compose.yml -f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml up -d
 ```
 
-The image can also be built locally from the repository root; its first build downloads the pinned model. GitHub Actions validates the image offline on pull requests and publishes it to GHCR on version tags or a manual workflow dispatch.
+The image can also be built locally from the repository root; its first build downloads the pinned model. GitHub Actions validates the image offline on pull requests and publishes it to GHCR on version tags or a manual workflow dispatch. The interactive `demo-menu.sh` and `demo-menu.cmd` offer Qwen beside Gemma and OpenRouter; the direct launcher switches are `./demo.sh --prebuilt --qwen35-llm` and `demo.cmd -Prebuilt -Qwen35Llm`.

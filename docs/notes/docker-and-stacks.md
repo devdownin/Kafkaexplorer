@@ -948,4 +948,4 @@ CI or in the session that wrote it** (no Docker daemon there): `docker compose c
 image — but the first `up` of this overlay is the first time it serves.
 
 
-The optional Qwen3.5-4B package is published as `ghcr.io/devdownin/kex-llm-qwen35` (tag 0.1.0) and selected with `compose/llama-cpp-qwen35-offline.yml`; Gemma remains the default package.
+The optional Qwen3.5-4B package is published as `ghcr.io/devdownin/kex-llm-qwen35` (tag 0.1.0) and selected with `compose/llama-cpp-qwen35-offline.yml` or the Qwen option in `demo-menu.sh` / `demo-menu.cmd`; Gemma remains the default package.
