@@ -269,7 +269,7 @@ class Llm(MenuCase):
     def test_qwen35_can_be_chosen_and_is_remembered(self):
         code, out = self.menu('--yes', stdin='1\n1\n1\n3\n1\n')
         self.assertEqual(code, 0, out)
-        self.assertIn('Command: ./demo.sh --qwen35-llm', out)
+        self.assertIn('Command: ./demo.sh --prebuilt --qwen35-llm', out)
         self.assertEqual(self.handoff()['LLM'], 'qwen35')
         self.assertIn('Qwen3.5-4B on llama.cpp', self.recap(out))
         self.assertNotIn('Which OpenRouter model?', out)

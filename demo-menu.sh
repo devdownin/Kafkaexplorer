@@ -458,7 +458,7 @@ recap() {
   if [[ $agent == yes || $mode != forecast ]]; then
     printf '  %-36s %s\n' 'Kex-anHarness agent' "http://localhost:${KEX_AGENT_PORT:-8081}"
   fi
-  if model_involved; then recap_model; fi
+  if model_involved; then recap_llm; fi
   if [[ $mode == full ]]; then recap_local; fi
   if [[ $mode == full ]]; then
     printf '  %-36s %s\n' 'SpectraLLM' "UI :${SPECTRA_UI_PORT:-8088}, API :${SPECTRA_API_PORT:-8089}$(local_weights)"
