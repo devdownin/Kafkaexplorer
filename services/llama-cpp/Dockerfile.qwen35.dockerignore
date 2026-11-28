@@ -1,0 +1,6 @@
+# The build context is the repository root and this image reads only these paths.
+*
+!scripts/llama-cpp/serve.sh
+!services/llama-cpp/licenses-qwen35
+!services/llama-cpp/licenses-qwen35/NOTICE.md
+
