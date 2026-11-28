@@ -375,18 +375,6 @@ planted facts found, anomalies), so `compose/llama-cpp.yml` serves one model, th
 timeout. `qwen2.5-coder:7b` was the weakest on the assistant's questions (68 %, v1 prompt). Use the E2B GGUF on a small machine. The latency is the one thing that depends on your hardware: measure it with
 `bin/llm-eval.sh`, which runs the assistant's 50 cases and Process Mining's seeded pipeline against whichever models you name and prints one line per model.
 
-**Optional offline package: Qwen3.5-4B.** CI publishes `ghcr.io/devdownin/kex-llm-qwen35` with the
-Q4_K_M GGUF baked in, pinned by Hub revision and SHA-256. Gemma remains the default package. To
-run the Qwen package after its image tag has been published:
-
-```bash
-QWEN35_LLM_IMAGE_TAG=0.1.0 docker compose -f docker-compose.yml -f compose/llama-cpp.yml \
-  -f compose/llama-cpp-qwen35-offline.yml up -d
-```
-
-Set `QWEN35_LLM_IMAGE_TAG` to the tag published by `.github/workflows/llm-qwen35-image.yml`.
-The same overlay can build the pinned model locally when the image is not pulled yet.
-
 ## Recommended Lightweight Models
 - **Qwen 2.5-Coder 7B**: Best for JSON extraction and logic.
 - **Llama 3.2 3B**: Fast for real-time (LIVE) analysis.
@@ -418,3 +406,13 @@ endpoint, unreadable answer) is now reported as a failure naming its cause, wher
 back as "no topics profiled" — the same answer as a genuine run over topics that hold no messages,
 and the two send you to opposite places.
 
+
+## Optional offline Qwen3.5 package
+
+The optional `ghcr.io/devdownin/kex-llm-qwen35` image bundles Qwen3.5-4B (Q4_K_M), with model weights pinned by Hub revision and SHA-256. Gemma remains the default. To select the package, add the Qwen overlay after the local LLM stack:
+
+```sh
+docker compose -f docker-compose.yml -f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml up -d
+```
+
+The image can also be built locally from the repository root; its first build downloads the pinned model. GitHub Actions validates the image offline on pull requests and publishes it to GHCR on version tags or a manual workflow dispatch.

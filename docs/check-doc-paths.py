@@ -79,8 +79,7 @@ NOT_PATH_CHARS = set('={}<>…:~@,*$|()[]"\'')
 NOT_A_PATH = {
     # Container images and registry references.
     'apache/kafka', 'compagnonsdudev/kafkaexplorer', 'docker.io/compagnonsdudev/kafkaexplorer',
-    'ghcr.io/devdownin/kafkaexplorer', 'ghcr.io/devdownin/kex-forecast', 'ghcr.io/devdownin/kex-llm',
-    'ghcr.io/devdownin/kex-llm-qwen35', 'unknown/unknown',
+    'ghcr.io/devdownin/kafkaexplorer', 'ghcr.io/devdownin/kex-forecast', 'ghcr.io/devdownin/kex-llm', 'ghcr.io/devdownin/kex-llm-qwen35', 'unknown/unknown',
     # The two sibling projects' images, named by the Ecosystem section the READMEs and the
     # Docker Hub page share with SpectraLLM and Kex-anHarness.
     'compagnonsdudev/spectrallm', 'compagnonsdudev/kex-agent-ai',
@@ -277,4 +276,3 @@ if __name__ == '__main__':
         print(f'\n{len(problems)} unresolved path reference(s).', file=sys.stderr)
         sys.exit(1)
     print('All resolve.')
-
