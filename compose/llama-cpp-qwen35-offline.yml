@@ -1,0 +1,25 @@
+# Offline Qwen3.5-4B package overlay, applied to compose/llama-cpp.yml.
+#
+#   docker compose -f docker-compose.yml -f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml up -d
+#
+# CI publishes ghcr.io/devdownin/kex-llm-qwen35 on v* tags and workflow_dispatch. Building locally
+# uses the same pinned checkpoint and Dockerfile; the first build needs the Hub, later starts do not.
+services:
+  llama-cpp:
+    image: ghcr.io/devdownin/kex-llm-qwen35:${QWEN35_LLM_IMAGE_TAG:-0.1.0}
+    build:
+      context: .
+      dockerfile: services/llama-cpp/Dockerfile.qwen35
+    pull_policy: missing
+    volumes: !reset []
+    environment:
+      LLAMA_CPP_MODEL_FILE: Qwen3.5-4B-Q4_K_M.gguf
+      LLAMA_CPP_MODEL_NAME: qwen3.5-4b
+
+  llama-cpp-model:
+    profiles: ["download"]
+
+  explorer:
+    environment:
+      CLAUDE_MODEL: qwen3.5-4b
+

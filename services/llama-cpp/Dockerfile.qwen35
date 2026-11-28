@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Kafka Explorer Contributors
+#
+# Offline package for the optional Qwen3.5-4B local model. The shared llama.cpp runtime and
+# entrypoint match the Gemma package; only the pinned GGUF, model alias and carried notice differ.
+# Build from the repository root so scripts/llama-cpp/serve.sh is the same entrypoint as the
+# downloading stack. Dockerfile.qwen35.dockerignore keeps that context small.
+FROM ghcr.io/ggml-org/llama.cpp:server-v1.0.0-b12359-b1b770d@sha256:e3032ea0712da96dec820c770626385de4322dd06619fb5829256a504bbc9375
+
+ARG MODEL_FILE=Qwen3.5-4B-Q4_K_M.gguf
+ARG MODEL_URL=https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf
+ARG MODEL_SHA256=217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14
+
+RUN mkdir -p /models \
+ && curl --http1.1 -fL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --continue-at - -o "/models/${MODEL_FILE}" "${MODEL_URL}" \
+ && echo "${MODEL_SHA256}  /models/${MODEL_FILE}" | sha256sum -c - \
+ && chmod -R a+rX /models
+
+COPY scripts/llama-cpp/serve.sh /opt/llama-cpp/serve.sh
+COPY services/llama-cpp/licenses-qwen35 /licenses
+
+ENV LLAMA_CPP_MODEL_FILE=${MODEL_FILE} \
+    LLAMA_CPP_MODEL_NAME=qwen3.5-4b \
+    LLAMA_CPP_CONTEXT=16384 \
+    LLAMA_CPP_PARALLEL=1 \
+    LLAMA_CPP_EXTRA_ARGS="--reasoning off"
+
+LABEL org.opencontainers.image.title="kex-llm-qwen35" \
+      org.opencontainers.image.description="Qwen3.5-4B (Q4_K_M, Apache-2.0) on llama.cpp, with the weights baked in; starts with no network access." \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later AND Apache-2.0 AND MIT"
+
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["/bin/sh", "/opt/llama-cpp/serve.sh"]
+

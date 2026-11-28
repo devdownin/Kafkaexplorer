@@ -994,6 +994,13 @@ jobs:
           docker compose $LLM_OFFLINE config --format json | python3 docs/llm-offline-check.py
           named="$named compose/llama-cpp-offline.yml"
 
+          # Optional Qwen3.5 offline package: same resolved-stack contract as Gemma.
+          QWEN_OFFLINE="-f docker-compose.yml -f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml"
+          echo "· $QWEN_OFFLINE"
+          # shellcheck disable=SC2086 - the combination is a deliberate word list.
+          docker compose $QWEN_OFFLINE config --format json | python3 docs/llm-offline-check.py --qwen35
+          named="$named compose/llama-cpp-qwen35-offline.yml"
+
           # The demo on the local model, in the two shapes ./demo.sh --local-llm layers it. The overlay
           # resolves cleanly while pointing an app elsewhere — an agent left on OpenRouter, a lost MCP
           # bearer, an image built rather than pulled — so the contract is checked on the resolved model.

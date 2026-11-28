@@ -38,7 +38,7 @@ repo_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$repo_dir"
 
 usage() {
-  echo 'Usage: ./demo.sh [--no-spectra|--forecast|--prebuilt|--offline|--agent|--no-agent|--local-llm] [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]]' >&2
+  echo 'Usage: ./demo.sh [--no-spectra|--forecast|--prebuilt|--offline|--agent|--no-agent|--local-llm|--qwen35-llm] [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]]' >&2
   exit 2
 }
 
@@ -53,6 +53,7 @@ while [[ ${1:-} == --* ]]; do
     --agent) export DEMO_AGENT=true ;;
     --no-agent) export DEMO_AGENT=false ;;
     --local-llm) export DEMO_LLM=local ;;
+    --qwen35-llm) export DEMO_LLM=qwen35 ;;
     *) usage ;;
   esac
   shift
@@ -176,12 +177,15 @@ export DEMO_SPECTRA=${DEMO_SPECTRA:-true}
 
 export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-kafka-explorer-demo}
 
-# Which model answers for the Explorer and the agent: OpenRouter (hosted, needs a key) or the local one
-# the kex-llm image carries. --local-llm sets it for one run.
+# Which model answers for the Explorer and agent: OpenRouter, Gemma 4 E4B or Qwen3.5-4B.
 export DEMO_LLM=${DEMO_LLM:-openrouter}
-[[ $DEMO_LLM == openrouter || $DEMO_LLM == local ]] || { echo "DEMO_LLM must be openrouter or local, not '$DEMO_LLM'." >&2; exit 2; }
+[[ $DEMO_LLM == openrouter || $DEMO_LLM == local || $DEMO_LLM == qwen35 ]] || { echo "DEMO_LLM must be openrouter, local or qwen35, not '$DEMO_LLM'." >&2; exit 2; }
 llm_files=(-f compose/demo-llm.yml)
-[[ $DEMO_LLM != local ]] || llm_files=(-f compose/llama-cpp.yml -f compose/llama-cpp-offline.yml -f compose/demo-kex-llm.yml)
+if [[ $DEMO_LLM == local ]]; then
+  llm_files=(-f compose/llama-cpp.yml -f compose/llama-cpp-offline.yml -f compose/demo-kex-llm.yml)
+elif [[ $DEMO_LLM == qwen35 ]]; then
+  llm_files=(-f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml -f compose/demo-kex-llm.yml)
+fi
 
 files=(-f docker-compose.yml -f compose/schema-registry.yml -f compose/mcp.yml -f compose/forecasts.yml
   -f compose/demo-forecast.yml)
@@ -355,8 +359,10 @@ wait_for_http() {
 up() {
   # What the banners say about the model, from the one place that decides it.
   local llm_line assistant_where
-  if [[ $DEMO_LLM == local ]]; then
-    llm_line="kex-llm ${LLAMA_CPP_MODEL_NAME:-gemma-4-e4b-it} on llama.cpp, local (Explorer, agent); http://localhost:${LLAMA_CPP_PORT:-8083}"
+  if [[ $DEMO_LLM != openrouter ]]; then
+    model_name=${LLAMA_CPP_MODEL_NAME:-gemma-4-e4b-it}
+    [[ $DEMO_LLM != qwen35 ]] || model_name=${LLAMA_CPP_MODEL_NAME:-qwen3.5-4b}
+    llm_line="kex-llm $model_name on llama.cpp, local (Explorer, agent); http://localhost:${LLAMA_CPP_PORT:-8083}"
     assistant_where='table and column names stay on this machine'
   else
     llm_line="OpenRouter ${OPENROUTER_MODEL} (Explorer, agent)"
@@ -370,8 +376,12 @@ up() {
     echo 'WARN: OPENROUTER_API_KEY is empty — Process Mining answers without its LLM half and the' >&2
     echo '      agent starts DEGRADED. Export it (or put it in .env) and rerun ./demo.sh.' >&2
   fi
-  if [[ $DEMO_LLM == local && ($DEMO_MODE == full || $DEMO_AGENT == true) ]]; then
-    echo 'kex-llm adds a ~5.5 GB image (Gemma 4 E4B inside), pulled once: the Explorer and the agent both answer from it.'
+  if [[ $DEMO_LLM != openrouter && ($DEMO_MODE == full || $DEMO_AGENT == true) ]]; then
+    if [[ $DEMO_LLM == qwen35 ]]; then
+      echo 'kex-llm-qwen35 adds the Qwen3.5-4B offline image (~3 GB), pulled once: the Explorer and the agent both answer from it.'
+    else
+      echo 'kex-llm adds a ~5.5 GB image (Gemma 4 E4B inside), pulled once: the Explorer and the agent both answer from it.'
+    fi
   fi
   if [[ $DEMO_MODE == forecast ]]; then
     # A dedicated writable demo-only mount survives forecast-stack.sh --prepare-only,

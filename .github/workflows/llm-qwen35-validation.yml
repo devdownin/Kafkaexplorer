@@ -1,0 +1,55 @@
+name: Validate Qwen3.5 offline LLM image
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/llm-qwen35-image.yml'
+      - '.github/workflows/llm-qwen35-validation.yml'
+      - 'compose/llama-cpp-qwen35-offline.yml'
+      - 'scripts/llama-cpp/serve.sh'
+      - 'services/llama-cpp/Dockerfile.qwen35'
+      - 'services/llama-cpp/Dockerfile.qwen35.dockerignore'
+      - 'services/llama-cpp/licenses-qwen35/**'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-image:
+    name: Build and boot Qwen3.5 with no network
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build the pinned Qwen3.5 image
+        run: docker build --file services/llama-cpp/Dockerfile.qwen35 --tag kex-llm-qwen35:ci .
+      - name: Boot it offline and make it answer
+        run: |
+          set -euo pipefail
+          docker run -d --name llm-qwen35 --network none -e LLAMA_CPP_CONTEXT=4096 kex-llm-qwen35:ci
+          for i in $(seq 1 120); do
+            if docker exec llm-qwen35 curl -sf http://127.0.0.1:8080/health >/dev/null 2>&1; then
+              echo "Qwen3.5 healthy after ~$((i * 5)) s with no network"
+              break
+            fi
+            if [ "$i" = 120 ]; then
+              docker logs --tail 100 llm-qwen35
+              echo "::error::Qwen3.5 did not become healthy offline"
+              exit 1
+            fi
+            sleep 5
+          done
+          docker exec llm-qwen35 curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+            -H 'Content-Type: application/json' \
+            -d '{"model":"qwen3.5-4b","messages":[{"role":"user","content":"Answer with one word: what colour is the sky?"}],"max_tokens":16,"temperature":0}' > answer.json
+          python3 - <<'PY'
+          import json
+          choice = json.load(open('answer.json'))['choices'][0]['message']
+          answer = (choice.get('content') or '').strip()
+          assert answer, f'the model answered nothing: {choice}'
+          print('answer:', answer)
+          PY
+          docker exec llm-qwen35 test -s /licenses/NOTICE.md
+      - name: Remove the offline container
+        if: always()
+        run: docker rm -f llm-qwen35 || true
