@@ -357,6 +357,3 @@ explorer_forecast_threshold_eta_seconds{level="critical", likelihood="expected"}
 
 - [Full feature tour](https://github.com/devdownin/Kafkaexplorer/blob/main/docs/FEATURES.md)
 - [Detailed settings, probes and troubleshooting](https://github.com/devdownin/Kafkaexplorer/blob/main/docs/DOCKERHUB-OPERATIONS.md)
-
-
-The optional offline Qwen3.5-4B image is available as `ghcr.io/devdownin/kex-llm-qwen35` (tag 0.1.0). It keeps the default Gemma package unchanged; see the LLM provider guide for the Compose overlay and local build command.
