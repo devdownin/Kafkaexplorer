@@ -30,6 +30,28 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   half-overriding four variables (an empty URL cannot be set on Windows, where it would fall back to the
   `.env`'s). The recap and the first-run notice of `demo.sh` / `demo.ps1` quote the weights and RAM of the
   model that will run, not always the 7B's. Covered by `ci/test_demo_menu.py`.
+- **The demo on the local model raises the agent's per-call cap and drops its retries.** `compose/demo-kex-llm.yml`
+  raised the agent's exchange and async timeouts but left Spring AI's own cap on **one call** to the model at its
+  60 s default — which covers the whole call, stream included, so it cut a slow local answer first — and its 3
+  retries, each replaying the whole prompt. `SPRING_AI_OPENAI_TIMEOUT=600s` and `SPRING_AI_OPENAI_MAXRETRIES=0` join
+  the two, and `docs/demo-kex-llm-check.py` asserts that one call fits in the exchange and the exchange in the
+  async request. Found by auditing the agent's connection to its model (Kex-anHarness).
+- **The demo can run the Explorer AND the agent on the model of the `kex-llm` image.** `./demo.sh
+  --local-llm` (`-LocalLlm`, `DEMO_LLM=local`) layers `compose/llama-cpp.yml`,
+  `compose/llama-cpp-offline.yml` and the new `compose/demo-kex-llm.yml` in place of `demo-llm.yml`: one
+  llama-server (`ghcr.io/devdownin/kex-llm`, Gemma 4 E4B, weights inside) answers Process Mining, the SQL
+  assistant and the agent, with no OpenRouter key and nothing leaving the host. The agent keeps its
+  `openai` provider and is pointed at the server through `OPENROUTER_BASE_URL` (a key it never checks,
+  the model's alias); the Explorer keeps `LLAMA_CPP`, whose structured output the hosted shape does not
+  get. The image is the published one in every mode (`build` is reset, or `up --build` would fetch 5 GB of
+  weights), the window is 32 768 tokens rather than 16 384 (the agent's tools and system prompt travel on
+  every turn), and the agent's request and async timeouts go from 120 s / 150 s to 600 s / 650 s. **None
+  of that is measured**: the authoring environment had no Docker daemon, so the resolved configuration is
+  checked (`docs/demo-kex-llm-check.py`, in `compose-lint`) and nothing has been booted. `demo-menu.sh` /
+  `demo-menu.ps1` ask "which model answers for the agent and the Explorer?" (last choice first, `llm=` in
+  `last-demo`; `--llm openrouter|local`; a preset takes OpenRouter; `DEMO_LLM` is shown, not asked), and the
+  local choice drops the key, the OpenRouter model and the catalogue checks. `down`, `ps` and `logs` follow
+  the last choice, since the files compose layers depend on it.
 - **The demo menu names, checks and remembers the OpenRouter model.** `demo-menu.sh` and `demo-menu.ps1`
   now show the model in the recap with where it comes from (`--model`, the environment, `.env`,
   `.forecast-stack/.env`, your choice, or the default `openrouter/free`) and ask for it when a model is
@@ -276,6 +298,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on tablets. GitHub Pages now actually loads the external interactive controller,
   restores filters, zoom, deep links, copy actions and accessible mobile navigation;
   a PR preflight guard catches missing DOM controls or script inclusion.
+
+## [2.10.1] — 2026-11-27
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.1).
 
 ## [2.10.0] — 2026-11-26
 
@@ -3323,7 +3349,8 @@ a release builds anything.
 | [`0.0.2`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.2) | 2026-03-12 | Audit services and demo scripts |
 | [`0.0.1`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.1) | 2026-03-10 | Initial pre-release |
 
-[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.0...HEAD
+[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.1...HEAD
+[2.10.1]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.9.6...v2.10.0
 [2.9.6]: https://github.com/devdownin/Kafkaexplorer/compare/v2.9.5...v2.9.6
 [2.9.5]: https://github.com/devdownin/Kafkaexplorer/compare/v2.9.4...v2.9.5

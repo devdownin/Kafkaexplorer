@@ -10,6 +10,9 @@ local stand-in for openrouter.ai, so no stack starts and nothing leaves the mach
 Three things are pinned:
   * every preset prints the same `demo.sh` switches, and `demo-menu.ps1` prints the same ones (when
     pwsh is installed: GitHub's Ubuntu runners have it, a laptop may not);
+  * what answers for the agent and the Explorer: OpenRouter or the local model of the kex-llm image, where
+    that choice comes from, that the local one drops everything OpenRouter (key, model, catalogue) and
+    adds `--local-llm`, and that the resolved demo really points both apps at the image;
   * the OpenRouter model: where it comes from, what the checks say, and that only an interactive
     choice is remembered;
   * the local model: 7b or 3b for SpectraLLM, where it comes from, that the 3B travels as the four
@@ -215,14 +218,14 @@ class Model(MenuCase):
         self.assertNotIn('OpenRouter model', out)
 
     def test_an_interactive_choice_is_remembered_and_comes_first_next_time(self):
-        # start, forecast, published images, with the agent, "another model", its id
-        code, out = self.menu('--yes', stdin='1\n3\n1\n1\n3\nvendor/plain\n')
+        # start, forecast, published images, with the agent, OpenRouter, "another model", its id
+        code, out = self.menu('--yes', stdin='1\n3\n1\n1\n1\n3\nvendor/plain\n')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.recap(out), 'vendor/plain (your choice)')
         self.assertEqual(self.handoff()['MODEL'], 'vendor/plain')
         self.assertIn('model=vendor/plain', self.last_demo())
         # start, same demo as last time, the first model offered
-        code, out = self.menu('--yes', stdin='1\n1\n1\n')
+        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n')
         self.assertEqual(code, 0, out)
         self.assertIn('vendor/plain, same as last time', out)
         self.assertEqual(self.recap(out), 'vendor/plain (your choice)')
@@ -233,7 +236,7 @@ class Model(MenuCase):
         self.assertIn('model=vendor/plain', self.last_demo())
 
     def test_a_one_off_flag_does_not_replace_the_remembered_choice(self):
-        self.menu('--yes', stdin='1\n3\n1\n1\n3\nvendor/plain\n')
+        self.menu('--yes', stdin='1\n3\n1\n1\n1\n3\nvendor/plain\n')
         self.menu('--preset', 'forecast', '--yes', '--model', 'openai/gpt-4o-mini')
         self.assertIn('model=vendor/plain', self.last_demo())
 
@@ -241,7 +244,7 @@ class Model(MenuCase):
         state = self.work / '.forecast-stack'
         state.mkdir()
         (state / 'last-demo').write_text('mode=forecast\nsource=prebuilt\nagent=yes\nmodel=$(touch pwned)\n')
-        _, out = self.menu('--yes', stdin='1\n1\n1\n')
+        _, out = self.menu('--yes', stdin='1\n1\n1\n1\n')
         self.assertNotIn('same as last time, same as last time', out)
         self.assertNotIn('$(touch', out.split('Which OpenRouter model?')[-1])
         self.assertFalse((self.work / 'pwned').exists())
@@ -385,13 +388,13 @@ class Checks(MenuCase):
         self.assertNotIn('does not declare', out)
 
     def test_a_dry_run_never_spends_quota_on_the_probe(self):
-        _, out = self.menu_on_a_terminal(['--dry-run'], ['1', '3', '1', '1', '3', 'vendor/broke'],
+        _, out = self.menu_on_a_terminal(['--dry-run'], ['1', '3', '1', '1', '1', '3', 'vendor/broke'],
                                          DEMO_MENU_OPENROUTER_URL=self.url, OPENROUTER_API_KEY='sk-or-good')
         self.assertNotIn('tiny request', out)
 
     def test_the_probe_reports_credits_and_strips_the_providers_escape_codes(self):
         # start, forecast, published images, agent, another model, its id, probe: yes, what now: cancel
-        code, out = self.menu_on_a_terminal([], ['1', '3', '1', '1', '3', 'vendor/broke', 'y', '3'],
+        code, out = self.menu_on_a_terminal([], ['1', '3', '1', '1', '1', '3', 'vendor/broke', 'y', '3'],
                                             DEMO_MENU_OPENROUTER_URL=self.url, OPENROUTER_API_KEY='sk-or-good')
         self.assertEqual(code, 0, out)
         self.assertIn('vendor/broke needs credits this account does not have.', out)
@@ -402,7 +405,7 @@ class Checks(MenuCase):
 
     def test_choosing_another_model_after_a_refusal_asks_again(self):
         # ... probe: yes, what now: choose another, the paid model, probe: no, run it: no
-        code, out = self.menu_on_a_terminal([], ['1', '3', '1', '1', '3', 'vendor/broke', 'y', '1', '2', 'n', 'n'],
+        code, out = self.menu_on_a_terminal([], ['1', '3', '1', '1', '1', '3', 'vendor/broke', 'y', '1', '2', 'n', 'n'],
                                             DEMO_MENU_OPENROUTER_URL=self.url, OPENROUTER_API_KEY='sk-or-good')
         self.assertEqual(code, 0, out)
         self.assertEqual(out.count('Which OpenRouter model?'), 2)
