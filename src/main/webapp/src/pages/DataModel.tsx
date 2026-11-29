@@ -48,8 +48,8 @@ const MINIMAP_W = 168;
 const MINIMAP_H = 120;
 
 /** Marge autour du graphe cadré, et respiration sous le bandeau. */
-const GRAPH_PADDING = 40;
-const BANNER_GAP = 16;
+const GRAPH_PADDING = 24;
+const BANNER_GAP = 12;
 
 // ── Nœud-table ────────────────────────────────────────────────────────────────
 
@@ -289,6 +289,13 @@ const DataModel: React.FC = () => {
   const [density, setDensity] = useState<DensityChoice>('auto');
   /** Filtre de la liste des entités sans relation : à cinquante entrées elle défile. */
   const [setAsideFilter, setSetAsideFilter] = useState('');
+  /**
+   * Panneau d'avertissements déplié ou replié. Sur une sélection de 30 topics dont dix sont vides,
+   * empiler tous les avertissements sur le canevas envahissait un tiers de l'écran et gonflait
+   * `topPadding`, écrasant d'autant le diagramme. Ils vivent donc dans un tiroir défilant hors de
+   * `bannerRef`, replié par défaut dès qu'il y en a plusieurs (sauf quand rien n'a pu être dessiné).
+   */
+  const [warningsOpen, setWarningsOpen] = useState(false);
   /** Depuis quand la génération courante tourne — la seule mesure honnête pendant l'attente. */
   const [buildElapsedMs, setBuildElapsedMs] = useState(0);
   /** Comparaison avec une seconde sélection : pas d'historique côté serveur, donc deux appels
@@ -361,6 +368,7 @@ const DataModel: React.FC = () => {
     setLoading(true);
     setBuildElapsedMs(0);
     setError(null);
+    setWarningsOpen(false);
     try {
       // L'attente est dérivée de ce que le serveur dit de son propre pire cas, jamais d'une
       // constante recopiée : deux minutes fixes suffisaient à 30 topics et plus à 100.
@@ -369,6 +377,10 @@ const DataModel: React.FC = () => {
         { signal: controller.signal, timeout: requestTimeoutMs(topics.length, limits) });
       if (seq !== requestSeq.current) return;
       setModel(res.data);
+      setWarningsOpen(
+        res.data.warnings.length === 1
+        || (res.data.warnings.length > 0 && res.data.entities.length === 0),
+      );
       setRanTopics(topics);
       setSelectedId(null);
       // Le tiroir a rempli tout l'écran pour choisir ; le résultat est derrière lui.
@@ -386,6 +398,12 @@ const DataModel: React.FC = () => {
       if (seq === requestSeq.current) setLoading(false);
     }
   }, [navigate, maxTopics, limits]);
+
+  const cancelBuild = useCallback(() => {
+    abortRef.current?.abort();
+    requestSeq.current += 1;
+    setLoading(false);
+  }, []);
 
   /**
    * Ajoute la saisie à la sélection *de comparaison* — même geste que `addTopics`, sur son
@@ -528,7 +546,7 @@ const DataModel: React.FC = () => {
    */
   const chosenSizing = useMemo(
     () => resolveNodeSizing(density, graphEntities, relations, viewportSize,
-      { maxScale: MAX_FIT_SCALE, topPadding }),
+      { padding: GRAPH_PADDING, maxScale: MAX_FIT_SCALE, topPadding }),
     [density, graphEntities, relations, viewportSize, topPadding]);
   /**
    * Ce que le calibre courant donne réellement à lire. C'est ce qui permet de dire à l'opérateur
@@ -537,7 +555,7 @@ const DataModel: React.FC = () => {
    */
   const densityCost = useMemo(
     () => describeDensityCost(renderedTextPx(chosenSizing, graphEntities, relations, viewportSize,
-      { maxScale: MAX_FIT_SCALE, topPadding })),
+      { padding: GRAPH_PADDING, maxScale: MAX_FIT_SCALE, topPadding })),
     [chosenSizing, graphEntities, relations, viewportSize, topPadding]);
   /**
    * Le calibre réellement rendu. Il vaut celui que la page a choisi, sauf le temps d'un export :
@@ -728,13 +746,13 @@ const DataModel: React.FC = () => {
    * réelle est mesurée plutôt que supposée : elle varie avec le nombre d'avertissements, leur
    * longueur (un texte qui passe sur deux lignes), et la présence du bouton de tiroir mobile.
    */
-  const fitToViewport = useCallback(() => {
+  const fitToViewport = useCallback((): boolean => {
     const rect = canvas?.getBoundingClientRect();
     const bounds = graphBounds(graphEntities, positions, sizing);
-    if (!rect || !bounds || rect.width === 0) return;
+    if (!rect || !bounds || rect.width === 0 || rect.height === 0) return false;
     // Mesurée ici plutôt que lue dans l'état : l'état retarde d'un rendu, et le cadrage
-    // d'après-génération tombe exactement dans ce rendu-là — celui où les avertissements
-    // viennent d'apparaître. La même valeur est reposée en état pour que le choix du calibre,
+    // d'après-génération tombe exactement dans ce rendu-là — celui où le bandeau
+    // vient d'apparaître. La même valeur est reposée en état pour que le choix du calibre,
     // qui ne peut pas mesurer, converge dessus.
     const reserved = measureTopPadding();
     setTopPadding(reserved);
@@ -744,7 +762,21 @@ const DataModel: React.FC = () => {
       bounds, rect.width, rect.height, GRAPH_PADDING, reserved, MAX_FIT_SCALE));
     markFitted();
     fittedSize.current = { width: rect.width, height: rect.height };
+    return true;
   }, [graphEntities, positions, sizing, measureTopPadding, setTransform, canvas, markFitted]);
+
+  /** Ramène le graphe à l'échelle 1:1 (100 %), centré — utile quand « Fit » dézoome un grand modèle. */
+  const resetZoomTo100 = useCallback(() => {
+    const rect = canvas?.getBoundingClientRect();
+    const currentBounds = graphBounds(graphEntities, positions, sizing);
+    if (!rect || !currentBounds || rect.width === 0 || rect.height === 0) return;
+    const center = {
+      x: (currentBounds.minX + currentBounds.maxX) / 2,
+      y: (currentBounds.minY + currentBounds.maxY) / 2,
+    };
+    markAdjusted();
+    setTransform(centerOnGraphPoint(center, rect.width, rect.height, 1));
+  }, [canvas, graphEntities, positions, sizing, markAdjusted, setTransform]);
 
   /**
    * La place disponible a changé : le canevas rétrécit quand l'inspecteur s'ouvre (320 px sur
@@ -782,12 +814,15 @@ const DataModel: React.FC = () => {
     pendingFit.current = true;
   }, [chosenSizing]);
 
-  // Après une génération, le SVG du nouveau modèle est monté à ce moment-là seulement.
+  // Après une génération, le SVG du nouveau modèle peut se monter au rendu suivant (`canvas`
+  // passe de `null` au nœud DOM). Ne consommer `pendingFit` qu'une fois le cadrage réellement
+  // appliqué, sinon la première génération reste bloquée à `{ x: 0, y: 0, scale: 1 }`.
   useEffect(() => {
     if (!pendingFit.current) return;
-    pendingFit.current = false;
-    fitToViewport();
-  }, [fitToViewport]);
+    if (fitToViewport()) {
+      pendingFit.current = false;
+    }
+  }, [fitToViewport, viewportSize]);
 
   // Franchir le seuil change la largeur du canevas de plusieurs centaines de pixels : le cadrage
   // d'avant décrit un viewport qui n'existe plus.
@@ -1007,8 +1042,8 @@ const DataModel: React.FC = () => {
       {/* ── Panneau de sélection ── */}
       {(!isDesktop || panelOpen) && (
       <aside className={isDesktop
-        ? 'w-64 border-r border-outline-variant/60 bg-background-dark flex flex-col shrink-0'
-        : `absolute inset-y-0 left-0 z-40 w-[min(18rem,85vw)] border-r border-outline-variant/60 bg-background-dark flex flex-col shadow-2xl transition-transform ${topicsDrawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        ? 'w-64 border-r border-outline-variant/60 bg-background-dark flex flex-col shrink-0 overflow-y-auto custom-scrollbar'
+        : `absolute inset-y-0 left-0 z-40 w-[min(18rem,85vw)] border-r border-outline-variant/60 bg-background-dark flex flex-col overflow-y-auto custom-scrollbar shadow-2xl transition-transform ${topicsDrawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
         aria-hidden={!isDesktop && !topicsDrawerOpen}>
         <div className="p-4 space-y-3 border-b border-outline-variant/60">
           <div className="flex items-center justify-between gap-2">
@@ -1090,7 +1125,7 @@ const DataModel: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-2">
+        <div className={`${model ? 'min-h-36 max-h-56 shrink-0' : 'flex-1 min-h-40'} overflow-y-auto custom-scrollbar p-2`}>
           {catalogTopics.length === 0 && (
             <p className="text-xs text-outline px-2 py-4">
               No topics known yet — the catalog fills from the dashboard poll within ~30s.
@@ -1621,8 +1656,9 @@ const DataModel: React.FC = () => {
       {/* ── Canevas ── */}
       <main className="kse-model-canvas flex-1 relative overflow-hidden graph-bg bg-background-dark">
 
-        {/* Bandeau : couverture + avertissements */}
-        <div ref={bannerRef} className="absolute top-4 left-4 right-4 z-10 flex flex-col items-start gap-2 pointer-events-none">
+        {/* Bandeau : couverture + indicateur d'avertissements (une seule ligne compacte pour ne
+            jamais écraser la hauteur utile du diagramme). */}
+        <div ref={bannerRef} className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
           {/* Sous le seuil, c'est la seule porte vers la sélection : elle est donc toujours là,
               y compris sur l'état vide, où c'est précisément le geste suivant. */}
           {!isDesktop && (
@@ -1650,14 +1686,58 @@ const DataModel: React.FC = () => {
               </>
             )}
           </div>
-          {(model?.warnings ?? []).map(warning => (
-            <div key={warning} role="status"
-              className="max-w-lg flex items-start gap-2 bg-warning/10 border border-warning/30 text-warning px-3 py-1.5 rounded-lg text-[11px] leading-relaxed pointer-events-auto">
-              <span aria-hidden="true" className="material-symbols-outlined text-[14px] mt-0.5 shrink-0">info</span>
-              <span>{warning}</span>
-            </div>
-          ))}
+          {(model?.warnings.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setWarningsOpen(open => !open)}
+              aria-expanded={warningsOpen}
+              aria-controls="dm-warnings-panel"
+              className="pointer-events-auto inline-flex items-center gap-1.5 bg-warning/15 border border-warning/40 text-warning hover:bg-warning/25 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">warning</span>
+              <span>
+                {model!.warnings.length} {model!.warnings.length === 1 ? 'warning' : 'warnings'}
+              </span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
+                {warningsOpen ? 'expand_less' : 'expand_more'}
+              </span>
+            </button>
+          )}
         </div>
+
+        {/* Panneau d'avertissements dépliable et défilant, hors de `bannerRef` : le déplier ne
+            change pas `topPadding` et ne rétrécit jamais le diagramme. */}
+        {warningsOpen && !loading && (model?.warnings.length ?? 0) > 0 && (
+          <div
+            id="dm-warnings-panel"
+            role="region"
+            aria-label="Model warnings"
+            className="absolute top-14 left-3 right-3 sm:right-auto sm:w-[min(32rem,calc(100%-1.5rem))] z-20 bg-surface-container/95 backdrop-blur-xs border border-warning/35 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[min(16rem,35vh)]"
+          >
+            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-warning/20 bg-warning/10 shrink-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-warning">
+                Warnings ({model!.warnings.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setWarningsOpen(false)}
+                aria-label="Hide warnings"
+                className="text-warning/80 hover:text-warning transition-colors"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
+              </button>
+            </div>
+            <ul className="overflow-y-auto custom-scrollbar divide-y divide-outline-variant/30 px-3 py-1">
+              {model!.warnings.map((warning, i) => (
+                <li key={`${i}-${warning}`} role="status"
+                  className="py-1.5 flex items-start gap-2 text-warning text-[11px] leading-snug">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mt-0.5 shrink-0">info</span>
+                  <span>{warning}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Zoom */}
         {model && graphEntities.length > 0 && (
@@ -1665,6 +1745,10 @@ const DataModel: React.FC = () => {
             <button onClick={() => zoomFromCenter(1.25)} aria-label="Zoom in"
               className="p-2 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-b border-outline-variant/60 transition-colors">
               <span aria-hidden="true" className="material-symbols-outlined text-lg">add</span>
+            </button>
+            <button onClick={resetZoomTo100} aria-label="Reset zoom to 100%" title="Reset zoom to 100%"
+              className="px-1.5 py-1.5 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-b border-outline-variant/60 text-[10px] font-mono tabular-nums transition-colors">
+              {Math.round(transform.scale * 100)}%
             </button>
             <button onClick={() => zoomFromCenter(0.8)} aria-label="Zoom out"
               className="p-2 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-b border-outline-variant/60 transition-colors">
@@ -1761,6 +1845,9 @@ const DataModel: React.FC = () => {
                   {describeStaleGraphDuringBuild(model !== null)}
                 </p>
               )}
+              <Button variant="outline" size="sm" onClick={cancelBuild}>
+                Cancel
+              </Button>
             </div>
           </div>
         )}
