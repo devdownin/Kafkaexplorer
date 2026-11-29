@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Kafka Explorer Contributors
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { Badge, Button, ErrorPanel, PageHeader } from '../components/ui';
@@ -53,6 +53,10 @@ export default function SchemaRegistryExplorer() {
   const [checkError, setCheckError] = useState('');
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const checkAbortRef = useRef<AbortController | null>(null);
+  const checkSeqRef = useRef(0);
+
+  useEffect(() => () => checkAbortRef.current?.abort(), []);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -60,7 +64,17 @@ export default function SchemaRegistryExplorer() {
       .then(({ data }) => {
         setCatalog(data);
         setRegistryError('');
-        setSubject(current => data.subjects.includes(current) ? current : data.subjects[0] ?? '');
+        setSubject(current => {
+          if (data.subjects.includes(current)) return current;
+          setVersions(null);
+          setPair({ baseline: 0, candidate: 0 });
+          setLoaded(null);
+          setCheck(null);
+          setVersionError('');
+          setDetailError('');
+          setCheckError('');
+          return data.subjects[0] ?? '';
+        });
       })
       .catch(error => { if (!abort.signal.aborted) { setRegistryError(failureText(error)); setCatalog(null); } });
     return () => abort.abort();
@@ -86,7 +100,10 @@ export default function SchemaRegistryExplorer() {
     const fetchVersion = (version: number) => axios.get<RegistrySchemaVersion>(
       `${route(subject)}/versions/${version}`, { timeout: TIMEOUT, signal: abort.signal },
     ).then(response => response.data);
-    Promise.all([fetchVersion(pair.baseline), fetchVersion(pair.candidate)])
+    const loadPair = pair.baseline === pair.candidate
+      ? fetchVersion(pair.baseline).then(v => [v, v] as const)
+      : Promise.all([fetchVersion(pair.baseline), fetchVersion(pair.candidate)]);
+    loadPair
       .then(([baseline, candidate]) => {
         setLoaded({ subject, pair: { ...pair }, baseline, candidate });
         setDetailError('');
@@ -110,6 +127,9 @@ export default function SchemaRegistryExplorer() {
 
   function chooseSubject(next: string) {
     if (subject === next) return;
+    checkAbortRef.current?.abort();
+    checkSeqRef.current += 1;
+    setChecking(false);
     setSubject(next);
     setVersions(null);
     setPair({ baseline: 0, candidate: 0 });
@@ -122,6 +142,9 @@ export default function SchemaRegistryExplorer() {
   }
 
   function chooseVersion(side: 'baseline' | 'candidate', value: number) {
+    checkAbortRef.current?.abort();
+    checkSeqRef.current += 1;
+    setChecking(false);
     setPair(current => ({ ...current, [side]: value }));
     setCheck(null);
     setCheckError('');
@@ -130,6 +153,11 @@ export default function SchemaRegistryExplorer() {
 
   async function checkCompatibility() {
     if (!canCheck) return;
+    checkAbortRef.current?.abort();
+    const controller = new AbortController();
+    checkAbortRef.current = controller;
+    const seq = ++checkSeqRef.current;
+
     const selectedSubject = subject;
     setChecking(true);
     setCheck(null);
@@ -138,13 +166,15 @@ export default function SchemaRegistryExplorer() {
       const { data } = await axios.post<RegistryCompatibility>(
         `${route(selectedSubject)}/compatibility`,
         { baselineVersion: pair.baseline, candidateVersion: pair.candidate },
-        { timeout: TIMEOUT },
+        { timeout: TIMEOUT, signal: controller.signal },
       );
+      if (seq !== checkSeqRef.current) return;
       setCheck({ subject: selectedSubject, result: data });
     } catch (error) {
+      if (controller.signal.aborted || seq !== checkSeqRef.current) return;
       setCheckError(failureText(error));
     } finally {
-      setChecking(false);
+      if (seq === checkSeqRef.current) setChecking(false);
     }
   }
 

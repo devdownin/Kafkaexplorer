@@ -247,9 +247,13 @@ public class QueryController {
 
     @GetMapping("/ddl-preview")
     public DdlPreviewResponse ddlPreview(@RequestParam("topic") String topic) {
+        if (!DdlGeneratorService.isValidTopicName(topic)) {
+            return DdlPreviewResponse.failed("Invalid Kafka topic name.");
+        }
         try {
-            MessageFormat format = schemaInferenceService.detectFormat(topic);
-            Map<String, String> schema = schemaInferenceService.inferSchema(topic, format);
+            List<String> samples = schemaInferenceService.getSampleMessages(topic);
+            MessageFormat format = schemaInferenceService.detectFormat(topic, samples);
+            Map<String, String> schema = schemaInferenceService.inferSchema(topic, format, samples);
             String ddl = DdlGeneratorService.maskSensitiveProperties(
                     ddlGeneratorService.generateDdl(topic, schema, format));
             return DdlPreviewResponse.of(ddl);

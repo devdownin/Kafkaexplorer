@@ -1405,6 +1405,16 @@ public class FlinkSqlService {
                 return new QueryResult(Collections.emptyList(), Collections.emptyList(),
                         System.currentTimeMillis() - startTime, autoReg.error());
             }
+            // Re-validate now that referenced topics are registered in Flink, so plan-level
+            // guards (allowSystemTableAccess, implicit CROSS JOIN) cannot be bypassed on first run.
+            if (autoReg.registered()) {
+                try {
+                    sqlQueryValidator.validate(strippedSql);
+                } catch (IllegalArgumentException e) {
+                    return new QueryResult(Collections.emptyList(), Collections.emptyList(),
+                            System.currentTimeMillis() - startTime, "SQL Validation Error: " + e.getMessage());
+                }
+            }
             String sqlToExecute = strippedSql;
             String readMode = request.readMode();
             int limit = request.maxRows() != null ? request.maxRows() : explorerConfig.getDefaultMaxRows();
@@ -1741,6 +1751,12 @@ public class FlinkSqlService {
 
             // CREATE TABLE / EXPLAIN / SHOW / DESCRIBE go through the Flink planner directly.
             String statementType = extractStatementType(sqlToExecute);
+            if ("CREATE_TABLE".equals(statementType) && sqlToExecute.contains("******")) {
+                String restored = ddlGeneratorService.restoreMaskedProperties(sqlToExecute);
+                if (restored != null) {
+                    sqlToExecute = restored;
+                }
+            }
             QueryResult result = executeViaFlinkPlanner(queryId, sqlToExecute, statementType, limit, timeout, startTime);
             if (isShowCreate(sql) && result.error() == null) {
                 // Ce que rend `SHOW CREATE TABLE`, c'est du DDL : les propriétés client Kafka, donc

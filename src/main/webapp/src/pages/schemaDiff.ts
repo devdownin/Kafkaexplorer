@@ -19,8 +19,8 @@ export type SchemaDiffRow = {
  */
 export function schemaDiff(before: string, after: string) {
   const limit = 350;
-  const beforeAll = prettySchema(before).split('\n');
-  const afterAll = prettySchema(after).split('\n');
+  const beforeAll = prettySchema(before).replace(/\r\n?/g, '\n').split('\n');
+  const afterAll = prettySchema(after).replace(/\r\n?/g, '\n').split('\n');
   const oldLines = beforeAll.slice(0, limit);
   const newLines = afterAll.slice(0, limit);
   const dp = Array.from({ length: oldLines.length + 1 }, () => new Uint16Array(newLines.length + 1));

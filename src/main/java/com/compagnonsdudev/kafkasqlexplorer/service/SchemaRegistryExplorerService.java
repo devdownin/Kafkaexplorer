@@ -132,8 +132,8 @@ public class SchemaRegistryExplorerService {
             JsonNode policy = call("GET", "/config/" + segment(subject) + "?defaultToGlobal=true", null);
             level = policy.path("compatibilityLevel").asText("UNKNOWN");
         } catch (RegistryFailure failure) {
-            // Some registries do not expose the effective policy. The check itself remains valid.
-            if (failure.status() != HttpStatus.NOT_FOUND && failure.status() != HttpStatus.BAD_GATEWAY) throw failure;
+            // Some registries do not expose the effective policy (404/405/501/502/503). The check itself remains valid.
+            if (failure.status() == HttpStatus.UNAUTHORIZED || failure.status() == HttpStatus.FORBIDDEN) throw failure;
         }
         return new RegistryCompatibility(answer.path("is_compatible").asBoolean(),
                 baselineVersion, candidateVersion, level, messages);

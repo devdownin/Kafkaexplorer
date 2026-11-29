@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Component
@@ -23,8 +23,9 @@ public class AvroSchemaInferrer {
     private final SchemaRegistryClient schemaRegistryClient;
 
     public AvroSchemaInferrer(KafkaConfig kafkaConfig) {
-        if (kafkaConfig.getSchemaRegistryUrl() != null) {
-            this.schemaRegistryClient = new CachedSchemaRegistryClient(kafkaConfig.getSchemaRegistryUrl(), 100);
+        String url = kafkaConfig.getSchemaRegistryUrl();
+        if (url != null && !url.isBlank()) {
+            this.schemaRegistryClient = new CachedSchemaRegistryClient(url.trim(), 100);
         } else {
             this.schemaRegistryClient = null;
         }
@@ -42,7 +43,7 @@ public class AvroSchemaInferrer {
             SchemaMetadata metadata = schemaRegistryClient.getLatestSchemaMetadata(topicName + "-value");
             Schema schema = new Schema.Parser().parse(metadata.getSchema());
             
-            Map<String, String> flinkSchema = new HashMap<>();
+            Map<String, String> flinkSchema = new LinkedHashMap<>();
             if (schema.getType() == Schema.Type.RECORD) {
                 for (Schema.Field field : schema.getFields()) {
                     flinkSchema.put(field.name(), getFlinkType(field.schema()));
@@ -69,13 +70,31 @@ public class AvroSchemaInferrer {
             return "STRING";
         }
 
+        if (schema.getLogicalType() != null) {
+            String logicalName = schema.getLogicalType().getName();
+            switch (logicalName) {
+                case "timestamp-millis":
+                case "local-timestamp-millis":
+                    return "TIMESTAMP(3)";
+                case "timestamp-micros":
+                case "local-timestamp-micros":
+                    return "TIMESTAMP(6)";
+                case "date":
+                    return "DATE";
+                case "time-millis":
+                    return "TIME(3)";
+                default:
+                    break;
+            }
+        }
+
         return switch (type) {
             case INT -> "INT";
             case LONG -> "BIGINT";
             case FLOAT -> "FLOAT";
             case DOUBLE -> "DOUBLE";
             case BOOLEAN -> "BOOLEAN";
-            case BYTES, FIXED -> "BINARY";
+            case BYTES, FIXED -> "BYTES";
             case STRING, ENUM -> "STRING";
             default -> "STRING";
         };

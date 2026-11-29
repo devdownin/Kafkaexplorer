@@ -277,7 +277,7 @@ const SchemaBrowserView = React.forwardRef<HTMLElement, SchemaBrowserProps>(func
                     <span className="block text-[11px] text-outline">{new Date(q.savedAt).toLocaleDateString()}</span>
                   </button>
                   <button type="button" onClick={() => onDeleteSaved(q.id)}
-                    className="opacity-0 group-hover/saved:opacity-100 text-outline hover:text-error transition-all shrink-0" title="Delete" aria-label="Delete this saved query">
+                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded opacity-0 group-hover/saved:opacity-100 focus-visible:opacity-100 text-outline hover:text-error transition-all shrink-0" title="Delete" aria-label="Delete this saved query">
                     <span className="material-symbols-outlined text-sm">delete</span>
                   </button>
                 </div>

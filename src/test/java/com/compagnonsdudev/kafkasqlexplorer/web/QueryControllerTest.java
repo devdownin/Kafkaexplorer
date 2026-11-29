@@ -191,7 +191,7 @@ class QueryControllerTest {
 
     @Test
     void reportsAFailureWithItsMessage() throws Exception {
-        when(schemaInferenceService.detectFormat(anyString()))
+        when(schemaInferenceService.detectFormat(anyString(), any()))
             .thenThrow(new IllegalStateException("Topic demo.orders holds no message to sample"));
 
         mockMvc.perform(get("/api/query/ddl-preview").param("topic", "demo.orders"))
@@ -206,11 +206,18 @@ class QueryControllerTest {
      */
     @Test
     void answersWithABodyEvenWhenTheFailureCarriesNoMessage() throws Exception {
-        when(schemaInferenceService.detectFormat(anyString())).thenThrow(new NullPointerException());
+        when(schemaInferenceService.detectFormat(anyString(), any())).thenThrow(new NullPointerException());
 
         mockMvc.perform(get("/api/query/ddl-preview").param("topic", "demo.orders"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.error").value("NullPointerException"));
+    }
+
+    @Test
+    void rejectsInvalidTopicNameInDdlPreview() throws Exception {
+        mockMvc.perform(get("/api/query/ddl-preview").param("topic", "bad'; DROP TABLE x; --"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.error").value("Invalid Kafka topic name."));
     }
 
     // ── GET /init ────────────────────────────────────────────────────────────────
