@@ -21,6 +21,8 @@ import java.util.Map;
 public class KafkaConfig {
     private String bootstrapServers = "localhost:9092";
     private String schemaRegistryUrl = "http://localhost:8081";
+    /** Optional Basic Auth credentials for Schema Registry in {@code user:password} / {@code key:secret} form. */
+    private String schemaRegistryBasicAuthUserInfo;
     private String mode = "PLAIN"; // PLAIN, SSL, CONFLUENT_CLOUD
 
     /**
@@ -37,6 +39,14 @@ public class KafkaConfig {
 
     public void setSchemaRegistryUrl(String schemaRegistryUrl) {
         this.schemaRegistryUrl = schemaRegistryUrl;
+    }
+
+    public String getSchemaRegistryBasicAuthUserInfo() {
+        return schemaRegistryBasicAuthUserInfo;
+    }
+
+    public void setSchemaRegistryBasicAuthUserInfo(String schemaRegistryBasicAuthUserInfo) {
+        this.schemaRegistryBasicAuthUserInfo = schemaRegistryBasicAuthUserInfo;
     }
     // SSL properties
     private String truststorePath;

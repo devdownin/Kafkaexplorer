@@ -132,6 +132,33 @@ public class DdlGeneratorService {
     }
 
     /**
+     * Restores {@code '******'} credential values in a user-submitted DDL (e.g. inserted from
+     * {@code /api/query/ddl-preview}) using this service's active Kafka client properties.
+     */
+    public String restoreMaskedProperties(String editedDdl) {
+        return restoreMaskedPropertiesFromConfig(editedDdl, kafkaConfig.getKafkaProperties());
+    }
+
+    /**
+     * Restores {@code '******'} credential values in a user-submitted DDL (e.g. inserted from
+     * {@code /api/query/ddl-preview}) using the active Kafka client properties.
+     */
+    public static String restoreMaskedPropertiesFromConfig(String editedDdl, Map<String, String> kafkaProperties) {
+        if (editedDdl == null || kafkaProperties == null || kafkaProperties.isEmpty()
+                || !editedDdl.contains(MASK)) {
+            return editedDdl;
+        }
+        StringBuilder synthetic = new StringBuilder();
+        kafkaProperties.forEach((key, value) -> {
+            if (key != null && value != null) {
+                synthetic.append("'properties.").append(escapeSqlLiteral(key)).append("' = '")
+                        .append(escapeSqlLiteral(value)).append("'\n");
+            }
+        });
+        return restoreMaskedProperties(editedDdl, synthetic.toString());
+    }
+
+    /**
      * Converts a Kafka topic name to a valid Flink SQL table name.
      * Dots and hyphens are invalid unquoted identifiers in Flink SQL, so they are replaced with underscores.
      * The original topic name is preserved in the 'topic' connector property.
@@ -147,10 +174,14 @@ public class DdlGeneratorService {
         }
 
         String tableName = toTableName(topicName);
+        String renderedTable = (!tableName.isEmpty() && Character.isDigit(tableName.charAt(0)))
+                ? "`" + tableName.replace("`", "``") + "`"
+                : tableName;
         StringBuilder sb = new StringBuilder();
-        sb.append("CREATE TABLE IF NOT EXISTS ").append(tableName).append(" (\n");
+        sb.append("CREATE TABLE IF NOT EXISTS ").append(renderedTable).append(" (\n");
 
         List<String> columns = new ArrayList<>();
+        boolean rawFallback = false;
         if (format == MessageFormat.XML) {
             // No Flink native XML format: read message as raw string, parse via XmlExtract UDF.
             columns.add("    `raw_value` STRING");
@@ -161,9 +192,10 @@ public class DdlGeneratorService {
             List<String> cols = new ArrayList<>(schema.keySet());
             if (cols.isEmpty()) {
                 columns.add("    `raw_value` STRING");
+                rawFallback = (format != MessageFormat.AVRO);
             } else {
                 for (String colName : cols) {
-                    columns.add("    `" + colName + "` " + schema.get(colName));
+                    columns.add("    `" + colName.replace("`", "``") + "` " + schema.get(colName));
                 }
             }
         }
@@ -207,8 +239,8 @@ public class DdlGeneratorService {
         }
 
         sb.append(") WITH (\n");
-        sb.append("    'topic' = '").append(topicName).append("',\n");
-        sb.append("    'properties.group.id' = 'flink_table_").append(tableName).append("',\n");
+        sb.append("    'topic' = '").append(escapeSqlLiteral(topicName)).append("',\n");
+        sb.append("    'properties.group.id' = 'flink_table_").append(escapeSqlLiteral(tableName)).append("',\n");
         // Explicit, not inherited: every reader this application opens is forbidden to commit, and
         // a table registered for one SELECT is no exception. Left to the connector's defaults, a
         // committed offset under a group with no live member is what the cluster audit grades
@@ -218,7 +250,8 @@ public class DdlGeneratorService {
 
         // Add Kafka connection properties
         kafkaConfig.getKafkaProperties().forEach((key, value) -> {
-            sb.append("    'properties.").append(key).append("' = '").append(value).append("',\n");
+            sb.append("    'properties.").append(escapeSqlLiteral(key)).append("' = '")
+              .append(escapeSqlLiteral(value)).append("',\n");
         });
 
         // Le format est déclaré en `value.format`, donc ses options se préfixent `value.` elles
@@ -231,12 +264,14 @@ public class DdlGeneratorService {
         // coupent le planner pour le reste du processus), et l'INSERT, qui n'a pas de repli,
         // répondait 500 sans corps. Mesuré contre flink-connector-kafka 5.0.0-2.2, dont la liste
         // « Supported options » de l'exception nomme `value.json.ignore-parse-errors`.
-        if (format == MessageFormat.XML) {
+        if (format == MessageFormat.XML || rawFallback) {
             sb.append("    'value.format' = 'raw',\n");
         } else if (format == MessageFormat.AVRO) {
             sb.append("    'value.format' = 'avro-confluent',\n");
             // Même règle, non mesurée : aucune stack de ce dépôt ne porte de Schema Registry.
-            sb.append("    'value.avro-confluent.url' = '").append(kafkaConfig.getSchemaRegistryUrl()).append("',\n");
+            String registryUrl = kafkaConfig.getSchemaRegistryUrl();
+            sb.append("    'value.avro-confluent.url' = '")
+              .append(escapeSqlLiteral(registryUrl != null ? registryUrl : "")).append("',\n");
         } else {
             sb.append("    'value.format' = 'json',\n");
             sb.append("    'value.json.ignore-parse-errors' = 'true',\n");
@@ -246,5 +281,9 @@ public class DdlGeneratorService {
         sb.append(");");
 
         return sb.toString();
+    }
+
+    private static String escapeSqlLiteral(String value) {
+        return value == null ? "" : value.replace("'", "''");
     }
 }

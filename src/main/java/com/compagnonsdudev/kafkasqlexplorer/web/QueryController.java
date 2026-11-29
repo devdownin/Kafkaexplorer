@@ -228,6 +228,20 @@ public class QueryController {
     }
 
     /**
+     * Re-infers a topic-backed Flink table from fresh samples and returns its updated columns.
+     */
+    @PostMapping(value = "/table/{tableName}/refresh", produces = "application/json")
+    public Map<String, String> refreshTable(@PathVariable("tableName") String tableName) {
+        try {
+            return flinkSqlService.refreshTableSchema(tableName);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+        }
+    }
+
+    /**
      * Cancels a running query, and <em>says what that achieved</em>.
      *
      * <p>It used to return {@code void} and answer 200 whatever happened, so the caller
@@ -247,9 +261,13 @@ public class QueryController {
 
     @GetMapping("/ddl-preview")
     public DdlPreviewResponse ddlPreview(@RequestParam("topic") String topic) {
+        if (!DdlGeneratorService.isValidTopicName(topic)) {
+            return DdlPreviewResponse.failed("Invalid Kafka topic name.");
+        }
         try {
-            MessageFormat format = schemaInferenceService.detectFormat(topic);
-            Map<String, String> schema = schemaInferenceService.inferSchema(topic, format);
+            List<String> samples = schemaInferenceService.getSampleMessages(topic);
+            MessageFormat format = schemaInferenceService.detectFormat(topic, samples);
+            Map<String, String> schema = schemaInferenceService.inferSchema(topic, format, samples);
             String ddl = DdlGeneratorService.maskSensitiveProperties(
                     ddlGeneratorService.generateDdl(topic, schema, format));
             return DdlPreviewResponse.of(ddl);

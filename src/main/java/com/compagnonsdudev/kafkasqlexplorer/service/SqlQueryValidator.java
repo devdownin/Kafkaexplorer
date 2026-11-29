@@ -146,8 +146,9 @@ public class SqlQueryValidator {
     }
 
     private boolean isSystemTableInPlan(String plan) {
-        return plan.contains("INFORMATION_SCHEMA") ||
-               plan.contains("SYS.") ||
-               plan.contains("SYSTEM.");
+        String outsideValues = SqlStatements.outsideLiterals(plan);
+        return outsideValues.contains("INFORMATION_SCHEMA") ||
+               outsideValues.contains("SYS.") ||
+               outsideValues.contains("SYSTEM.");
     }
 }

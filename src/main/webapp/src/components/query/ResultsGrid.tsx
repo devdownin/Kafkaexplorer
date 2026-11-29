@@ -57,7 +57,7 @@ export const ResultsGrid = React.memo(function ResultsGrid({
 }: ResultsGridProps) {
   const span = columns.length + (showRowKind ? 1 : 0);
   return (
-    <table className={cn('w-full text-left border-collapse', virtualized && 'table-fixed')}>
+    <table className={cn('text-left border-collapse', virtualized ? 'min-w-full w-max' : 'w-full')}>
       <thead className="sticky top-0 bg-surface-container-high z-10">
         <tr>
           {showRowKind && (
@@ -120,9 +120,17 @@ export const ResultsGrid = React.memo(function ResultsGrid({
                   // Le clic ouvre le détail de la ligne au lieu de copier à l'aveugle : une valeur
                   // longue était tronquée avec un `title` pour seul recours, et un JSON imbriqué
                   // restait une ligne de texte. La copie vit dans le panneau, par valeur.
-                  <td key={col} onClick={() => onOpenRow(absIndex, col)}
+                  <td key={col}
+                    tabIndex={0}
+                    onClick={() => onOpenRow(absIndex, col)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenRow(absIndex, col);
+                      }
+                    }}
                     className={cn(
-                      'px-4 py-2.5 text-[12px] font-mono cursor-pointer hover:text-primary transition-colors',
+                      'px-4 py-2.5 text-[12px] font-mono cursor-pointer hover:text-primary focus-visible:outline-1 focus-visible:outline-primary/60 transition-colors',
                       // Un NULL SQL et une chaîne vide se rendaient tous deux par une cellule
                       // vide — c'est pourtant la distinction qui dit si une jointure a trouvé
                       // sa ligne.

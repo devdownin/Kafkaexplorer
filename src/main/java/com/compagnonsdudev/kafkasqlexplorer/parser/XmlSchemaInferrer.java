@@ -12,7 +12,7 @@ import org.w3c.dom.NodeList;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Component
@@ -21,7 +21,7 @@ public class XmlSchemaInferrer {
     private static final Logger log = LoggerFactory.getLogger(XmlSchemaInferrer.class);
 
     public Map<String, String> infer(String xml) {
-        Map<String, String> schema = new HashMap<>();
+        Map<String, String> schema = new LinkedHashMap<>();
         try {
             Document doc = SecureXml.documentBuilder()
                 .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));

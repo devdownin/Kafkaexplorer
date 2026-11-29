@@ -49,7 +49,7 @@ export const DdlPreviewModal: React.FC<DdlPreviewModalProps> = ({
           <h2 className="text-[14px] font-semibold text-on-surface">DDL Preview</h2>
           <p className="text-[11px] text-on-surface-variant font-mono mt-0.5">{topic}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close"
+        <button type="button" autoFocus onClick={onClose} aria-label="Close"
           className="p-1.5 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors">
           <span className="material-symbols-outlined text-[20px]">close</span>
         </button>

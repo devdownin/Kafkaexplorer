@@ -163,8 +163,12 @@ public class TopicController {
     @GetMapping(value = "/{name}/ddl", produces = "text/plain")
     public String getDdl(@PathVariable("name") String name,
                          @RequestParam(name = "readMode", defaultValue = "earliest-offset") String readMode) throws Exception {
-        MessageFormat format = schemaInferenceService.detectFormat(name);
-        Map<String, String> schema = schemaInferenceService.inferSchema(name, format);
+        if (!DdlGeneratorService.isValidTopicName(name)) {
+            throw new IllegalArgumentException("Invalid Kafka topic name.");
+        }
+        List<String> samples = schemaInferenceService.getSampleMessages(name);
+        MessageFormat format = schemaInferenceService.detectFormat(name, samples);
+        Map<String, String> schema = schemaInferenceService.inferSchema(name, format, samples);
         return DdlGeneratorService.maskSensitiveProperties(
                 ddlGeneratorService.generateDdl(name, schema, format, readMode));
     }

@@ -58,12 +58,12 @@ public class SchemaInferenceService {
             Map<String, String> sampleSchema = Collections.emptyMap();
             if (format == MessageFormat.AUTO) {
                 if (sample.trim().startsWith("{") || sample.trim().startsWith("[")) {
-                    sampleSchema = jsonInferrer.infer(sample);
+                    sampleSchema = jsonInferrer.inferWithNulls(sample);
                 } else if (sample.trim().startsWith("<")) {
                     sampleSchema = xmlInferrer.infer(sample);
                 }
             } else if (format == MessageFormat.JSON) {
-                sampleSchema = jsonInferrer.infer(sample);
+                sampleSchema = jsonInferrer.inferWithNulls(sample);
             } else if (format == MessageFormat.XML) {
                 sampleSchema = xmlInferrer.infer(sample);
             }
@@ -71,6 +71,8 @@ public class SchemaInferenceService {
             mergeSchemas(mergedSchema, sampleSchema);
         }
 
+        // Fields that were null in every sampled message default to STRING.
+        mergedSchema.replaceAll((k, v) -> v != null ? v : "STRING");
         return mergedSchema;
     }
 
@@ -86,11 +88,21 @@ public class SchemaInferenceService {
     }
 
     private String resolveType(String t1, String t2) {
+        if (t1 == null) return t2;
+        if (t2 == null) return t1;
         if (t1.equals(t2)) return t1;
-        if (t1.equals("STRING") || t2.equals("STRING")) return "STRING";
-        if (t1.equals("DOUBLE") || t2.equals("DOUBLE")) return "DOUBLE";
-        if (t1.equals("BIGINT") || t2.equals("BIGINT")) return "BIGINT";
+        if (isNumericType(t1) && isNumericType(t2)) {
+            if (t1.equals("DOUBLE") || t2.equals("DOUBLE")) return "DOUBLE";
+            if (t1.equals("FLOAT") || t2.equals("FLOAT")) return "DOUBLE";
+            if (t1.equals("BIGINT") || t2.equals("BIGINT")) return "BIGINT";
+            return "INT";
+        }
         return "STRING";
+    }
+
+    private static boolean isNumericType(String type) {
+        return "INT".equals(type) || "BIGINT".equals(type)
+                || "FLOAT".equals(type) || "DOUBLE".equals(type);
     }
 
     public MessageFormat detectFormat(String topicName) {

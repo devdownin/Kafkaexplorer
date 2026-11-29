@@ -91,6 +91,20 @@ const STATEMENT_ICON: Record<string, string> = {
   skipped: 'remove',
 };
 
+/**
+ * Isolates the 4 Hz elapsed-time tick during query execution so the 2,500-line workbench does not
+ * re-render four times a second while a query is running.
+ */
+const ElapsedDuration: React.FC<{ since: number | null }> = ({ since }) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [since]);
+  return <>{formatDuration(since !== null ? Math.max(0, now - since) : 0)}</>;
+};
+
 /** Choix de plafond de lignes. La valeur part au backend en `maxRows` — voir runQuery. */
 const ROW_LIMITS = [50, 100, 500, 1000, 5000] as const;
 const DEFAULT_LIMIT = 50;
@@ -320,11 +334,14 @@ const QueryWorkbench: React.FC = () => {
    * — ce qui est perdu là est ce qu'on a explicitement confirmé vouloir fermer.
    */
   const [closedTabs, setClosedTabs] = useState<Tab[]>([]);
+  const tabsRef = useRef(tabs);
+  const evictTabViewRef = useRef<(id: string) => void>(() => {});
+  useEffect(() => { tabsRef.current = tabs; }, [tabs]);
 
   const closeTab = useCallback(async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const tab = tabs.find(t => t.id === id);
-    if (tabs.length === 1 || !tab) return;
+    const tab = tabsRef.current.find(t => t.id === id);
+    if (tabsRef.current.length === 1 || !tab) return;
     if (tab.sql.trim()) {
       const ok = await confirm({
         title: 'Close this tab?',
@@ -334,10 +351,13 @@ const QueryWorkbench: React.FC = () => {
       });
       if (!ok) return;
     }
-    setActiveTabId(prev => nextActiveTabId(tabs, id, prev));
+    const latest = tabsRef.current;
+    if (latest.length === 1) return;
+    setActiveTabId(prev => nextActiveTabId(latest, id, prev));
     setTabs(prev => prev.filter(t => t.id !== id));
     setClosedTabs(prev => [tab, ...prev].slice(0, CLOSED_TAB_CAP));
-  }, [tabs, confirm]);
+    evictTabViewRef.current(id);
+  }, [confirm]);
 
   /** Rouvre le dernier onglet fermé, tel qu'il était, et l'active. */
   const reopenClosedTab = useCallback(() => {
@@ -445,9 +465,9 @@ const QueryWorkbench: React.FC = () => {
   // Le fournisseur de formatage SQL vit dans `monaco-setup` : il est global à l'instance Monaco,
   // et l'enregistrer depuis cette page le retirait des trois autres éditeurs SQL de l'application.
 
-  /** Portée mémoïsée de l'autocomplétion — voir son usage dans le provider ci-dessous. */
-  const scopeCacheRef = useRef<{ version: number; catalogKey: string; scope: string[] }>(
-    { version: -1, catalogKey: '', scope: [] },
+  /** Portée mémoïsée de l'autocomplétion — inclut l'URI du modèle Monaco (un modèle par onglet). */
+  const scopeCacheRef = useRef<{ uri: string; version: number; catalogKey: string; scope: string[] }>(
+    { uri: '', version: -1, catalogKey: '', scope: [] },
   );
 
   /**
@@ -485,9 +505,11 @@ const QueryWorkbench: React.FC = () => {
          * modèle, ce qui en fait exactement la clé voulue.
          */
         const version = _model.getVersionId();
+        const uri = model.uri.toString();
         const catalogKey = Object.keys(loaded).join('|');
         const cache = scopeCacheRef.current;
-        if (cache.version !== version || cache.catalogKey !== catalogKey) {
+        if (cache.uri !== uri || cache.version !== version || cache.catalogKey !== catalogKey) {
+          cache.uri = uri;
           cache.version = version;
           cache.catalogKey = catalogKey;
           cache.scope = resolveScope(_model.getValue(), Object.keys(loaded));
@@ -543,7 +565,8 @@ const QueryWorkbench: React.FC = () => {
         const heading = isTable
           ? `**Flink Table** \`${word.word}\``
           : `**Kafka topic** \`${topic}\`\n\n_Registered as \`${word.word}\` on first use_`;
-        const body = cols
+        const hasCols = cols && Object.keys(cols).length > 0;
+        const body = hasCols
           ? `${heading}\n\n| Column | Type |\n|--------|------|\n${Object.entries(cols).map(([c, t]) => `| \`${c}\` | \`${t}\` |`).join('\n')}`
           : `${heading}\n\n_Expand in sidebar to load schema_`;
         return {
@@ -567,13 +590,6 @@ const QueryWorkbench: React.FC = () => {
    * secondes, et le panneau affichait « No results yet » à côté de « Execution … ».
    */
   const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!executing) return;
-    const id = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [executing]);
-  const elapsedMs = executing && runStartedAt !== null ? Math.max(0, now - runStartedAt) : null;
   /** SQL de la requête qui a produit `results` — sert à marquer l'affichage périmé. */
   const [ranSql, setRanSql] = useState<string | null>(null);
   /**
@@ -845,20 +861,42 @@ const QueryWorkbench: React.FC = () => {
     };
   }, [ddlPreviewTopic]);
 
+  const ddlAbortRef = useRef<AbortController | null>(null);
+  const ddlReqSeqRef = useRef(0);
+
+  const closeDdlPreview = useCallback(() => {
+    ddlAbortRef.current?.abort();
+    ddlReqSeqRef.current += 1;
+    setDdlPreviewTopic(null);
+  }, []);
+
   const fetchDdlPreview = async (topicName: string) => {
+    ddlAbortRef.current?.abort();
+    const controller = new AbortController();
+    ddlAbortRef.current = controller;
+    const seq = ++ddlReqSeqRef.current;
+
     ddlOpenerRef.current = document.activeElement as HTMLElement | null;
     setDdlPreviewTopic(topicName);
     setDdlPreview(null);
     setDdlPreviewError(null);
     setDdlPreviewLoading(true);
     try {
-      const res = await axios.get<DdlPreviewResponse>(`/api/query/ddl-preview?topic=${encodeURIComponent(topicName)}`);
+      const res = await axios.get<DdlPreviewResponse>(
+        `/api/query/ddl-preview?topic=${encodeURIComponent(topicName)}`,
+        { signal: controller.signal, timeout: 30_000 },
+      );
+      if (seq !== ddlReqSeqRef.current) return;
       setDdlPreview(res.data.ddl ?? null);
       // Le motif s'affiche *dans* la boîte, pas dans un toast qui s'efface derrière elle en trois
       // secondes en emportant la seule chose utile — pourquoi l'inférence n'a rien donné.
       if (res.data.error) setDdlPreviewError(describeQueryError(res.data.error));
-    } catch (e) { setDdlPreviewError(describeApiError(e, 'Failed to generate DDL preview')); }
-    finally { setDdlPreviewLoading(false); }
+    } catch (e) {
+      if (axios.isCancel(e) || seq !== ddlReqSeqRef.current) return;
+      setDdlPreviewError(describeApiError(e, 'Failed to generate DDL preview'));
+    } finally {
+      if (seq === ddlReqSeqRef.current) setDdlPreviewLoading(false);
+    }
   };
 
   // ── History ───────────────────────────────────────────────────────────────────
@@ -880,9 +918,11 @@ const QueryWorkbench: React.FC = () => {
    * corriger n'y était même pas.
    */
   const saveToHistory = (entry: HistoryEntry) => {
-    const next = pushHistory(history, entry);
-    setHistory(next);
-    writeStored(HISTORY_STORAGE_KEY, next);
+    setHistory(prev => {
+      const next = pushHistory(prev, entry);
+      writeStored(HISTORY_STORAGE_KEY, next);
+      return next;
+    });
   };
 
   /**
@@ -992,9 +1032,10 @@ const QueryWorkbench: React.FC = () => {
     try {
       const r = await axios.get<SchemaInfo>('/api/query/init');
       setSchema(r.data);
-      // Le catalogue a changé (CREATE TABLE, auto-enregistrement) : une table dont le schéma
-      // avait échoué faute d'existence mérite une nouvelle tentative.
+      // Le catalogue a changé (CREATE TABLE, auto-enregistrement, rafraîchissement manuel) :
+      // on vide le cache de colonnes pour recharger les tables créées ou modifiées.
       schemaFetchAttempted.current.clear();
+      setTableSchemas({});
     }
     catch (e) {
       // L'endpoint ne tombe plus sur un échec de Kafka ou de Flink — il les rapporte. S'il tombe
@@ -1045,21 +1086,29 @@ const QueryWorkbench: React.FC = () => {
       const known = [...catalog.tables, ...catalog.topics];
       for (const cited of resolveScope(sql, known)) {
         const table = toTableName(cited);
-        if (tableSchemasRef.current[table] || schemaFetchAttempted.current.has(table)) continue;
+        if (tableSchemasRef.current[table] && Object.keys(tableSchemasRef.current[table]).length > 0) continue;
+        if (schemaFetchAttempted.current.has(table)) continue;
         if (!known.some(k => toTableName(k) === table)) continue;
         schemaFetchAttempted.current.add(table);
         axios.get(`/api/query/schema/${encodeURIComponent(table)}`)
-          .then(r => setTableSchemas(prev => ({ ...prev, [table]: r.data })))
+          .then(r => {
+            // Un topic non encore enregistré renvoie HTTP 200 `{}` : ne pas empoisonner le cache,
+            // sinon l'autocomplétion et l'ouverture dans la sidebar ne rechargent jamais après auto-reg.
+            if (r.data && Object.keys(r.data).length > 0) {
+              setTableSchemas(prev => ({ ...prev, [table]: r.data }));
+            }
+          })
           .catch(() => { /* pas encore enregistrée côté Flink — l'autocomplétion s'en passe */ });
       }
     }, 500);
     return () => clearTimeout(handle);
-  }, [sql]);
+  }, [sql, schema]);
 
   const toggleTable = async (tableName: string) => {
     const isExpanded = !!expandedTables[tableName];
     setExpandedTables(prev => ({ ...prev, [tableName]: !isExpanded }));
-    if (!isExpanded && !tableSchemas[tableName]) {
+    const cached = tableSchemas[tableName];
+    if (!isExpanded && (!cached || Object.keys(cached).length === 0)) {
       // `encodeURIComponent`, comme l'autre appel au même endpoint : un nom de table qui n'est pas
       // sûr dans un chemin d'URL partait tel quel depuis ici seulement.
       try { const r = await axios.get(`/api/query/schema/${encodeURIComponent(tableName)}`); setTableSchemas(prev => ({ ...prev, [tableName]: r.data })); }
@@ -1224,7 +1273,7 @@ const QueryWorkbench: React.FC = () => {
     // Les lignes précédentes restent, estompées, jusqu'à la réponse (X4) : les effacer au clic
     // laissait un écran vide là où il y avait une réponse, et c'était tout ce qu'une relance
     // lente ou en échec laissait voir.
-    setExecuting(true); setRunStartedAt(start); setNow(start); setSortCol(null); setDetailIndex(null);
+    setExecuting(true); setRunStartedAt(start); setSortCol(null); setDetailIndex(null);
     // Ce qui a réellement été exécuté — c'est lui, et non le contenu courant de l'onglet, qui dit
     // si les lignes affichées répondent encore au texte sous les yeux.
     setRanSql(sqlToRun);
@@ -1468,13 +1517,40 @@ const QueryWorkbench: React.FC = () => {
       toast('A query is already running — stop it first', 'info');
       return;
     }
+    setRunTabId(activeTabId);
     setPanelError(null);
     setSelectedRun(index);
     setBatch(prev => prev && prev.map((r, j) => (j === index ? { ...r, status: 'running' as const } : r)));
-    const outcome = await executeStatement(run.sql);
-    setBatch(prev => prev && forgetOldestResults(
-      prev.map((r, j) => (j === index ? { ...r, ...outcome, forgotten: false } : r))));
+    try {
+      const outcome = await executeStatement(run.sql);
+      setBatch(prev => prev && forgetOldestResults(
+        prev.map((r, j) => (j === index ? { ...r, ...outcome, forgotten: false } : r)),
+        undefined,
+        index,
+      ));
+    } finally {
+      setRunTabId(null);
+    }
   };
+
+  // Libère les requêtes en cours et annule toute boucle de lot au démontage de la page.
+  useEffect(() => () => {
+    batchCancelRef.current = true;
+    abortRef.current?.abort();
+    ddlAbortRef.current?.abort();
+  }, []);
+
+  // Évite de retenir en mémoire les grilles de résultats des onglets fermés.
+  useEffect(() => {
+    evictTabViewRef.current = (closedId: string) => {
+      setTabViews(prev => {
+        if (!(closedId in prev)) return prev;
+        const next = { ...prev };
+        delete next[closedId];
+        return next;
+      });
+    };
+  }, []);
 
   /** Lien rejouable vers la requête de l'onglet courant. */
   const copyQueryLink = useCallback(() => {
@@ -1692,6 +1768,16 @@ const QueryWorkbench: React.FC = () => {
   const toggleTableStable = useStableCallback((table: string) => { void toggleTable(table); });
   const selectFromStable = useStableCallback((table: string) => openSelectFor(table));
   const dropTableStable = useStableCallback((table: string) => { void dropTable(table); });
+  const refreshTableStable = useStableCallback(async (table: string) => {
+    try {
+      const r = await axios.post<Record<string, string>>(`/api/query/table/${encodeURIComponent(table)}/refresh`);
+      setTableSchemas(prev => ({ ...prev, [table]: r.data }));
+      const count = Object.keys(r.data ?? {}).length;
+      toast(`Re-inferred schema for ${table} (${count} column${count === 1 ? '' : 's'})`, 'success');
+    } catch (e) {
+      toast(describeApiError(e, `Failed to re-infer schema for ${table}`).title, 'error');
+    }
+  });
   const previewDdlStable = useStableCallback((topic: string) => { void fetchDdlPreview(topic); });
   const loadSavedStable = useStableCallback((q: SavedQuery) => loadSavedQuery(q));
   const deleteSavedStable = useStableCallback((id: string) => { void deleteSavedQuery(id); });
@@ -1706,6 +1792,7 @@ const QueryWorkbench: React.FC = () => {
     toggleTable: toggleTableStable,
     selectFrom: selectFromStable,
     dropTable: dropTableStable,
+    refreshTable: refreshTableStable,
     previewDdl: previewDdlStable,
     loadSaved: loadSavedStable,
     deleteSaved: deleteSavedStable,
@@ -1713,7 +1800,7 @@ const QueryWorkbench: React.FC = () => {
     saveCancel: saveCancelStable,
     saveConfirm: saveConfirmStable,
   }), [refreshSchema, resizeSidebarStart, resizeSidebarKey, toggleTableStable, selectFromStable,
-    dropTableStable, previewDdlStable, loadSavedStable, deleteSavedStable, saveOpenStable,
+    dropTableStable, refreshTableStable, previewDdlStable, loadSavedStable, deleteSavedStable, saveOpenStable,
     saveCancelStable, saveConfirmStable]);
 
   /**
@@ -1761,9 +1848,19 @@ const QueryWorkbench: React.FC = () => {
    */
   const windowTable = useMemo(
     () => resolveScopeAsTables(sql, [...(schema?.tables ?? []), ...(schema?.topics ?? [])])[0]
-      ?? toTableName(schema?.tables[0] ?? 'source_table'),
+      ?? toTableName(schema?.tables[0] ?? schema?.topics[0] ?? 'source_table'),
     [sql, schema],
   );
+
+  const editorOptions = useMemo(() => ({
+    fontSize: 14, fontFamily: 'JetBrains Mono', minimap: { enabled: false },
+    padding: { top: 16 }, scrollBeyondLastLine: false, automaticLayout: true,
+    suggestOnTriggerCharacters: true,
+    quickSuggestions: { other: true, comments: false, strings: false },
+    // An empty editor says what to do: a blank pane with a blinking cursor gave no
+    // hint that the examples below, or the sidebar, are where a first query starts.
+    placeholder: `Write a Flink SQL query, or start from an example below — ${RUN_KEY} runs it`,
+  }), []);
 
 
   /**
@@ -1816,7 +1913,7 @@ const QueryWorkbench: React.FC = () => {
           ddl={ddlPreview}
           error={ddlPreviewError}
           loading={ddlPreviewLoading}
-          onClose={() => setDdlPreviewTopic(null)}
+          onClose={closeDdlPreview}
           onRetry={() => void fetchDdlPreview(ddlPreviewTopic)}
           onCopy={() => { if (ddlPreview) void copyText(ddlPreview).then(ok =>
             toast(ok ? 'DDL copied' : 'Could not copy to the clipboard', ok ? 'success' : 'error')); }}
@@ -1848,6 +1945,7 @@ const QueryWorkbench: React.FC = () => {
         onToggleTable={sidebar.toggleTable}
         onSelectFrom={sidebar.selectFrom}
         onDropTable={sidebar.dropTable}
+        onRefreshTable={sidebar.refreshTable}
         onPreviewDdl={sidebar.previewDdl}
         savedQueries={savedQueries}
         onLoadSaved={sidebar.loadSaved}
@@ -1900,7 +1998,7 @@ const QueryWorkbench: React.FC = () => {
                 {history.length > 0 && <span className="text-[11px] bg-primary text-on-primary font-semibold px-1.5 rounded-full tabular-nums">{history.length}</span>}
               </button>
               {showHistory && (
-                <div role="dialog" aria-label="Query history" className="absolute right-0 top-full mt-1.5 w-[32rem] max-h-96 overflow-y-auto bg-surface-container-high border border-outline-variant rounded-xl shadow-2xl z-30 animate-slide-up">
+                <div role="dialog" aria-label="Query history" className="absolute right-0 top-full mt-1.5 w-[32rem] max-w-[calc(100vw-2rem)] max-h-96 overflow-y-auto bg-surface-container-high border border-outline-variant rounded-xl shadow-2xl z-30 animate-slide-up">
                   <div className="px-3 py-2 border-b border-outline-variant/60 flex items-center justify-between sticky top-0 bg-surface-container-high">
                     <span className="text-[11px] font-medium text-on-surface-variant uppercase tracking-[0.05em]">Recent Queries</span>
                     <button onClick={() => { setHistory([]); removeStored(HISTORY_STORAGE_KEY); }} className="text-[11px] text-outline hover:text-error transition-colors">Clear</button>
@@ -2076,7 +2174,7 @@ const QueryWorkbench: React.FC = () => {
                       Link
                     </button>
                   </Tooltip>
-                  <Tooltip content="Reformats the SQL in the editor: one clause per line, one select item per line, keywords upper-cased. String literals and comments are left untouched. Shortcut: Shift + Alt + F.">
+                  <Tooltip content="Reformats the SQL in the editor: one clause per line, one select item per line, keywords upper-cased. String literals and comments are left untouched. Shortcut: Ctrl + Shift + F / ⌘ + Shift + F.">
                   <button type="button" onClick={() => void editorRef.current?.getAction('editor.action.formatDocument')?.run()}
                     className="min-h-6 px-1.5 flex items-center gap-1 text-[12px] text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors rounded">
                     <span className="material-symbols-outlined text-[16px]">auto_fix_high</span>
@@ -2094,6 +2192,7 @@ const QueryWorkbench: React.FC = () => {
                 aria-labelledby={`kse-tab-${activeTabId}`}>
                 <Editor
                   height="100%"
+                  path={`tab-${activeTabId}.sql`}
                   defaultLanguage="sql"
                   theme="kse-dark"
                   value={sql}
@@ -2114,15 +2213,7 @@ const QueryWorkbench: React.FC = () => {
                       if (model) setCursorOffset(model.getOffsetAt(e.selection.getPosition()));
                     });
                   }}
-                  options={{
-                    fontSize: 14, fontFamily: 'JetBrains Mono', minimap: { enabled: false },
-                    padding: { top: 16 }, scrollBeyondLastLine: false, automaticLayout: true,
-                    suggestOnTriggerCharacters: true,
-                    quickSuggestions: { other: true, comments: false, strings: false },
-                    // An empty editor says what to do: a blank pane with a blinking cursor gave no
-                    // hint that the examples below, or the sidebar, are where a first query starts.
-                    placeholder: 'Write a Flink SQL query, or start from an example below — Ctrl+Enter runs it',
-                  }}
+                  options={editorOptions}
                 />
               </div>
             </div>
@@ -2162,7 +2253,7 @@ const QueryWorkbench: React.FC = () => {
               <div className="flex items-center gap-5 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-on-surface-variant">timer</span>
-                  <span className="text-[11px] text-on-surface-variant">Execution <span className="text-on-surface tabular-nums">{executing ? formatDuration(elapsedMs ?? 0) : executionMs !== null ? formatDuration(executionMs) : '—'}</span></span>
+                  <span className="text-[11px] text-on-surface-variant">Execution <span className="text-on-surface tabular-nums">{executing ? <ElapsedDuration since={runStartedAt} /> : executionMs !== null ? formatDuration(executionMs) : '—'}</span></span>
                 </div>
                 {/* « Rows 0 » sur une requête qui n'a pas tourné n'est pas un fait (X9). */}
                 {!queryError && !executing && <div className="flex items-center gap-1.5">
@@ -2357,7 +2448,7 @@ const QueryWorkbench: React.FC = () => {
               <div role="status" className="flex items-center gap-3 px-4 py-2 border-b border-outline-variant/60 bg-primary/5 shrink-0">
                 <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-primary animate-spin">progress_activity</span>
                 <span className="text-[12px] text-on-surface shrink-0">
-                  Running <span className="tabular-nums">{formatDuration(elapsedMs ?? 0)}</span>
+                  Running <span className="tabular-nums"><ElapsedDuration since={runStartedAt} /></span>
                 </span>
                 {ranSql && (
                   <span className="font-mono text-[11px] text-on-surface-variant truncate min-w-0">{ranSql.replace(/\s+/g, ' ')}</span>

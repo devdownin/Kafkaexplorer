@@ -233,4 +233,36 @@ public class DdlGeneratorServiceTest {
         assertFalse(ddl.contains("WATERMARK"),
             "no watermark on a column this generator does not own, got:\n" + ddl);
     }
+
+    @Test
+    public void emptyJsonSchemaFallsBackToRawFormat() {
+        KafkaConfig config = new KafkaConfig();
+        config.setBootstrapServers("localhost:9092");
+        DdlGeneratorService service = new DdlGeneratorService(config, new NamingConventionService());
+
+        String ddl = service.generateDdl("empty_topic", Map.of(), MessageFormat.JSON);
+
+        assertTrue(ddl.contains("`raw_value` STRING"), ddl);
+        assertTrue(ddl.contains("'value.format' = 'raw'"), ddl);
+        assertFalse(ddl.contains("'value.format' = 'json'"), ddl);
+    }
+
+    @Test
+    public void quotesDigitLeadingTableAndRestoresMaskedCredentialsFromConfig() {
+        KafkaConfig config = new KafkaConfig();
+        config.setBootstrapServers("kafka-ssl:9093");
+        config.setMode("SSL");
+        config.setTruststorePath("/tmp/trust.jks");
+        config.setTruststorePassword("s3cr3t");
+        DdlGeneratorService service = new DdlGeneratorService(config, new NamingConventionService());
+
+        String rawDdl = service.generateDdl("2026-events", Map.of("id", "BIGINT"), MessageFormat.JSON);
+        assertTrue(rawDdl.contains("CREATE TABLE IF NOT EXISTS `2026_events`"), rawDdl);
+
+        String masked = DdlGeneratorService.maskSensitiveProperties(rawDdl);
+        assertTrue(masked.contains("'properties.ssl.truststore.password' = '******'"), masked);
+
+        String restored = service.restoreMaskedProperties(masked);
+        assertTrue(restored.contains("'properties.ssl.truststore.password' = 's3cr3t'"), restored);
+    }
 }

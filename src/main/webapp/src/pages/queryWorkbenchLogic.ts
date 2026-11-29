@@ -795,10 +795,12 @@ export const MAX_RETAINED_BATCH_ROWS = 10_000;
 export function forgetOldestResults(
   runs: readonly StatementRun[],
   budget = MAX_RETAINED_BATCH_ROWS,
+  protectIndex = runs.length - 1,
 ): StatementRun[] {
   const out = runs.map(r => ({ ...r }));
   let retained = out.reduce((n, r) => n + (r.forgotten ? 0 : r.result?.rows.length ?? 0), 0);
-  for (let i = 0; i < out.length - 1 && retained > budget; i += 1) {
+  for (let i = 0; i < out.length && retained > budget; i += 1) {
+    if (i === protectIndex) continue;
     const run = out[i];
     const held = run.forgotten ? 0 : run.result?.rows.length ?? 0;
     if (!held) continue;
