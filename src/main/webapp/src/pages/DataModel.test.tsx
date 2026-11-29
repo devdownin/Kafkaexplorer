@@ -814,4 +814,52 @@ describe('DataModel page', () => {
     // The comparison is a second, independent call — the model drawn on screen is untouched.
     expect(screen.getByText('2 entities · 1 relation deduced')).toBeInTheDocument();
   });
+
+  it('collapses multiple warnings behind a compact toggle so they do not cover the diagram', async () => {
+    const user = userEvent.setup();
+    stubApi({
+      ...model,
+      warnings: [
+        "Topic 'demo.empty.1' yielded no schema — not shown.",
+        "Topic 'demo.empty.2' yielded no schema — not shown.",
+        "Topic 'demo.empty.3' yielded no schema — not shown.",
+      ],
+      topicsRequested: 5,
+    });
+    await renderPage('/data-model?topics=demo.orders.1.received,demo.payments.authorized,demo.empty.1,demo.empty.2,demo.empty.3');
+
+    const toggle = await screen.findByRole('button', { name: /3 warnings/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/demo\.empty\.1/)).toBeNull();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/demo\.empty\.1/)).toBeInTheDocument();
+    expect(screen.getByText(/demo\.empty\.3/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Hide warnings' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/demo\.empty\.1/)).toBeNull();
+  });
+
+  it('lets the operator cancel an in-flight model build', async () => {
+    const user = userEvent.setup();
+    let aborted = false;
+    mockedAxios.get.mockResolvedValue({ data: {
+      maxTopics: 100, defaultMaxTopics: 30, perTopicTimeoutMs: 20_000, inferenceThreads: 4,
+    } });
+    mockedAxios.post.mockImplementation((_url, _body, config) => new Promise((_resolve, reject) => {
+      config?.signal?.addEventListener?.('abort', () => {
+        aborted = true;
+        reject(new Error('canceled'));
+      });
+    }));
+
+    await renderPage('/data-model?topics=demo.orders.1.received,demo.payments.authorized');
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    await user.click(cancel);
+
+    expect(aborted).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+  });
 });
