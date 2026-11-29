@@ -91,6 +91,20 @@ const STATEMENT_ICON: Record<string, string> = {
   skipped: 'remove',
 };
 
+/**
+ * Isolates the 4 Hz elapsed-time tick during query execution so the 2,500-line workbench does not
+ * re-render four times a second while a query is running.
+ */
+const ElapsedDuration: React.FC<{ since: number | null }> = ({ since }) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [since]);
+  return <>{formatDuration(since !== null ? Math.max(0, now - since) : 0)}</>;
+};
+
 /** Choix de plafond de lignes. La valeur part au backend en `maxRows` — voir runQuery. */
 const ROW_LIMITS = [50, 100, 500, 1000, 5000] as const;
 const DEFAULT_LIMIT = 50;
@@ -451,9 +465,9 @@ const QueryWorkbench: React.FC = () => {
   // Le fournisseur de formatage SQL vit dans `monaco-setup` : il est global à l'instance Monaco,
   // et l'enregistrer depuis cette page le retirait des trois autres éditeurs SQL de l'application.
 
-  /** Portée mémoïsée de l'autocomplétion — voir son usage dans le provider ci-dessous. */
-  const scopeCacheRef = useRef<{ version: number; catalogKey: string; scope: string[] }>(
-    { version: -1, catalogKey: '', scope: [] },
+  /** Portée mémoïsée de l'autocomplétion — inclut l'URI du modèle Monaco (un modèle par onglet). */
+  const scopeCacheRef = useRef<{ uri: string; version: number; catalogKey: string; scope: string[] }>(
+    { uri: '', version: -1, catalogKey: '', scope: [] },
   );
 
   /**
@@ -491,9 +505,11 @@ const QueryWorkbench: React.FC = () => {
          * modèle, ce qui en fait exactement la clé voulue.
          */
         const version = _model.getVersionId();
+        const uri = model.uri.toString();
         const catalogKey = Object.keys(loaded).join('|');
         const cache = scopeCacheRef.current;
-        if (cache.version !== version || cache.catalogKey !== catalogKey) {
+        if (cache.uri !== uri || cache.version !== version || cache.catalogKey !== catalogKey) {
+          cache.uri = uri;
           cache.version = version;
           cache.catalogKey = catalogKey;
           cache.scope = resolveScope(_model.getValue(), Object.keys(loaded));
@@ -574,13 +590,6 @@ const QueryWorkbench: React.FC = () => {
    * secondes, et le panneau affichait « No results yet » à côté de « Execution … ».
    */
   const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!executing) return;
-    const id = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [executing]);
-  const elapsedMs = executing && runStartedAt !== null ? Math.max(0, now - runStartedAt) : null;
   /** SQL de la requête qui a produit `results` — sert à marquer l'affichage périmé. */
   const [ranSql, setRanSql] = useState<string | null>(null);
   /**
@@ -1264,7 +1273,7 @@ const QueryWorkbench: React.FC = () => {
     // Les lignes précédentes restent, estompées, jusqu'à la réponse (X4) : les effacer au clic
     // laissait un écran vide là où il y avait une réponse, et c'était tout ce qu'une relance
     // lente ou en échec laissait voir.
-    setExecuting(true); setRunStartedAt(start); setNow(start); setSortCol(null); setDetailIndex(null);
+    setExecuting(true); setRunStartedAt(start); setSortCol(null); setDetailIndex(null);
     // Ce qui a réellement été exécuté — c'est lui, et non le contenu courant de l'onglet, qui dit
     // si les lignes affichées répondent encore au texte sous les yeux.
     setRanSql(sqlToRun);
@@ -1759,6 +1768,16 @@ const QueryWorkbench: React.FC = () => {
   const toggleTableStable = useStableCallback((table: string) => { void toggleTable(table); });
   const selectFromStable = useStableCallback((table: string) => openSelectFor(table));
   const dropTableStable = useStableCallback((table: string) => { void dropTable(table); });
+  const refreshTableStable = useStableCallback(async (table: string) => {
+    try {
+      const r = await axios.post<Record<string, string>>(`/api/query/table/${encodeURIComponent(table)}/refresh`);
+      setTableSchemas(prev => ({ ...prev, [table]: r.data }));
+      const count = Object.keys(r.data ?? {}).length;
+      toast(`Re-inferred schema for ${table} (${count} column${count === 1 ? '' : 's'})`, 'success');
+    } catch (e) {
+      toast(describeApiError(e, `Failed to re-infer schema for ${table}`).title, 'error');
+    }
+  });
   const previewDdlStable = useStableCallback((topic: string) => { void fetchDdlPreview(topic); });
   const loadSavedStable = useStableCallback((q: SavedQuery) => loadSavedQuery(q));
   const deleteSavedStable = useStableCallback((id: string) => { void deleteSavedQuery(id); });
@@ -1773,6 +1792,7 @@ const QueryWorkbench: React.FC = () => {
     toggleTable: toggleTableStable,
     selectFrom: selectFromStable,
     dropTable: dropTableStable,
+    refreshTable: refreshTableStable,
     previewDdl: previewDdlStable,
     loadSaved: loadSavedStable,
     deleteSaved: deleteSavedStable,
@@ -1780,7 +1800,7 @@ const QueryWorkbench: React.FC = () => {
     saveCancel: saveCancelStable,
     saveConfirm: saveConfirmStable,
   }), [refreshSchema, resizeSidebarStart, resizeSidebarKey, toggleTableStable, selectFromStable,
-    dropTableStable, previewDdlStable, loadSavedStable, deleteSavedStable, saveOpenStable,
+    dropTableStable, refreshTableStable, previewDdlStable, loadSavedStable, deleteSavedStable, saveOpenStable,
     saveCancelStable, saveConfirmStable]);
 
   /**
@@ -1925,6 +1945,7 @@ const QueryWorkbench: React.FC = () => {
         onToggleTable={sidebar.toggleTable}
         onSelectFrom={sidebar.selectFrom}
         onDropTable={sidebar.dropTable}
+        onRefreshTable={sidebar.refreshTable}
         onPreviewDdl={sidebar.previewDdl}
         savedQueries={savedQueries}
         onLoadSaved={sidebar.loadSaved}
@@ -2171,6 +2192,7 @@ const QueryWorkbench: React.FC = () => {
                 aria-labelledby={`kse-tab-${activeTabId}`}>
                 <Editor
                   height="100%"
+                  path={`tab-${activeTabId}.sql`}
                   defaultLanguage="sql"
                   theme="kse-dark"
                   value={sql}
@@ -2231,7 +2253,7 @@ const QueryWorkbench: React.FC = () => {
               <div className="flex items-center gap-5 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-on-surface-variant">timer</span>
-                  <span className="text-[11px] text-on-surface-variant">Execution <span className="text-on-surface tabular-nums">{executing ? formatDuration(elapsedMs ?? 0) : executionMs !== null ? formatDuration(executionMs) : '—'}</span></span>
+                  <span className="text-[11px] text-on-surface-variant">Execution <span className="text-on-surface tabular-nums">{executing ? <ElapsedDuration since={runStartedAt} /> : executionMs !== null ? formatDuration(executionMs) : '—'}</span></span>
                 </div>
                 {/* « Rows 0 » sur une requête qui n'a pas tourné n'est pas un fait (X9). */}
                 {!queryError && !executing && <div className="flex items-center gap-1.5">
@@ -2426,7 +2448,7 @@ const QueryWorkbench: React.FC = () => {
               <div role="status" className="flex items-center gap-3 px-4 py-2 border-b border-outline-variant/60 bg-primary/5 shrink-0">
                 <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-primary animate-spin">progress_activity</span>
                 <span className="text-[12px] text-on-surface shrink-0">
-                  Running <span className="tabular-nums">{formatDuration(elapsedMs ?? 0)}</span>
+                  Running <span className="tabular-nums"><ElapsedDuration since={runStartedAt} /></span>
                 </span>
                 {ranSql && (
                   <span className="font-mono text-[11px] text-on-surface-variant truncate min-w-0">{ranSql.replace(/\s+/g, ' ')}</span>

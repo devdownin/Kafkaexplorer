@@ -59,10 +59,26 @@ public class SchemaRegistryExplorerService {
     }
 
     public RegistrySubjects subjects() {
+        return subjects(null);
+    }
+
+    /**
+     * Lists Schema Registry subjects, optionally filtering server-side by substring {@code query}
+     * before applying the {@code MAX_SUBJECTS} cap so clusters with &gt;1,000 subjects stay navigable.
+     */
+    public RegistrySubjects subjects(String query) {
         JsonNode result = call("GET", "/subjects", null);
         if (!result.isArray()) throw new RegistryFailure(HttpStatus.BAD_GATEWAY, "Unexpected subject list from Schema Registry.");
+        String needle = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
         List<String> names = new ArrayList<>();
-        result.forEach(node -> { if (node.isTextual()) names.add(node.asText()); });
+        result.forEach(node -> {
+            if (node.isTextual()) {
+                String name = node.asText();
+                if (needle.isEmpty() || name.toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                    names.add(name);
+                }
+            }
+        });
         names.sort(Comparator.naturalOrder());
         return new RegistrySubjects(names.stream().limit(MAX_SUBJECTS).toList(),
                 names.size(), names.size() > MAX_SUBJECTS);
@@ -171,6 +187,12 @@ public class SchemaRegistryExplorerService {
             HttpRequest.Builder request = HttpRequest.newBuilder(uri)
                     .timeout(Duration.ofSeconds(6))
                     .header("Accept", "application/vnd.schemaregistry.v1+json");
+            String authUserInfo = config.getSchemaRegistryBasicAuthUserInfo();
+            if (authUserInfo != null && !authUserInfo.isBlank()) {
+                String encoded = java.util.Base64.getEncoder()
+                        .encodeToString(authUserInfo.trim().getBytes(StandardCharsets.UTF_8));
+                request.header("Authorization", "Basic " + encoded);
+            }
             if ("POST".equals(method)) {
                 request.header("Content-Type", "application/vnd.schemaregistry.v1+json")
                         .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)));

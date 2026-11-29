@@ -58,10 +58,11 @@ const TOPIC_ICON_BUTTON = `opacity-0 group-hover/topic:opacity-100 ${ICON_HIT}`;
 const REVEAL_ON_HOVER = 'group-hover/name:whitespace-normal group-hover/name:break-all '
   + 'group-focus-within/name:whitespace-normal group-focus-within/name:break-all';
 
-/** Les colonnes d'une table dépliée, et sa suppression quand elle est enregistrée. */
-function Columns({ table, columns, registered, onDropTable }: {
+/** Les colonnes d'une table dépliée, et ses actions quand elle est enregistrée. */
+function Columns({ table, columns, registered, onDropTable, onRefreshTable }: {
   table: string; columns: Record<string, string> | undefined; registered: boolean;
   onDropTable: (table: string) => void;
+  onRefreshTable?: (table: string) => void;
 }) {
   const entries = Object.entries(columns ?? {});
   return (
@@ -77,10 +78,19 @@ function Columns({ table, columns, registered, onDropTable }: {
         </div>
       ))}
       {registered && (
-        <button type="button" onClick={() => onDropTable(table)} aria-label={`Drop table ${table}`}
-          className="min-h-6 inline-flex items-center gap-1 text-[11px] text-outline hover:text-error rounded">
-          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">delete</span>Drop table
-        </button>
+        <div className="flex items-center gap-3 pt-0.5">
+          {onRefreshTable && (
+            <button type="button" onClick={() => onRefreshTable(table)} aria-label={`Re-infer schema for ${table}`}
+              title="Drop and re-infer this table from fresh Kafka samples"
+              className="min-h-6 inline-flex items-center gap-1 text-[11px] text-outline hover:text-primary rounded">
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">refresh</span>Re-infer
+            </button>
+          )}
+          <button type="button" onClick={() => onDropTable(table)} aria-label={`Drop table ${table}`}
+            className="min-h-6 inline-flex items-center gap-1 text-[11px] text-outline hover:text-error rounded">
+            <span aria-hidden="true" className="material-symbols-outlined text-[14px]">delete</span>Drop table
+          </button>
+        </div>
       )}
     </div>
   );
@@ -114,6 +124,7 @@ export interface SchemaBrowserProps {
    * un magasin qui ne saurait que grossir serait un défaut pire que celui qu'il corrige.
    */
   onDropTable: (table: string) => void;
+  onRefreshTable?: (table: string) => void;
   onPreviewDdl: (topic: string) => void;
   savedQueries: SavedQuery[];
   onLoadSaved: (q: SavedQuery) => void;
@@ -145,7 +156,7 @@ export interface SchemaBrowserProps {
  */
 const SchemaBrowserView = React.forwardRef<HTMLElement, SchemaBrowserProps>(function SchemaBrowser({
   schema, schemaLoading, onRefresh, width, onResizeStart, onResizeKey, widthMin, widthMax,
-  expandedTables, tableSchemas, onToggleTable, onSelectFrom, onDropTable, onPreviewDdl, actionLabelFor,
+  expandedTables, tableSchemas, onToggleTable, onSelectFrom, onDropTable, onRefreshTable, onPreviewDdl, actionLabelFor,
   savedQueries, onLoadSaved, onDeleteSaved,
   saveInputVisible, saveInputName, onSaveInputChange, onSaveOpen, onSaveCancel, onSaveConfirm,
   activeTabName,
@@ -330,7 +341,7 @@ const SchemaBrowserView = React.forwardRef<HTMLElement, SchemaBrowserProps>(func
                       </div>
                       {expandedTables[table] && (
                         <Columns table={table} columns={tableSchemas[table]}
-                          registered={registered.has(table)} onDropTable={onDropTable} />
+                          registered={registered.has(table)} onDropTable={onDropTable} onRefreshTable={onRefreshTable} />
                       )}
                     </div>
                   );

@@ -75,4 +75,44 @@ public class AvroSchemaInferrerTest {
 
         assertEquals("DOUBLE", schema.get("price"));
     }
+
+    @Test
+    public void testBlankSchemaRegistryUrlDoesNotThrow() {
+        KafkaConfig blankConfig = new KafkaConfig();
+        blankConfig.setSchemaRegistryUrl("   ");
+        AvroSchemaInferrer blankInferrer = new AvroSchemaInferrer(blankConfig);
+        assertEquals(Map.of(), blankInferrer.infer("any-topic"));
+    }
+
+    @Test
+    public void testInferAvroBytesLogicalAndComplexTypes() throws Exception {
+        String avroSchemaJson = """
+                {
+                  "type": "record",
+                  "name": "Event",
+                  "fields": [
+                    {"name": "payload", "type": "bytes"},
+                    {"name": "created_at", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+                    {"name": "day", "type": {"type": "int", "logicalType": "date"}},
+                    {"name": "tags", "type": {"type": "array", "items": "string"}},
+                    {"name": "attrs", "type": {"type": "map", "values": "long"}},
+                    {"name": "addr", "type": {"type": "record", "name": "Addr", "fields": [
+                      {"name": "city", "type": "string"},
+                      {"name": "zip", "type": "int"}
+                    ]}}
+                  ]
+                }
+                """;
+        SchemaMetadata metadata = new SchemaMetadata(1, 1, avroSchemaJson);
+        when(schemaRegistryClient.getLatestSchemaMetadata("events-value")).thenReturn(metadata);
+
+        Map<String, String> schema = inferrer.infer("events");
+
+        assertEquals("BYTES", schema.get("payload"));
+        assertEquals("TIMESTAMP(3)", schema.get("created_at"));
+        assertEquals("DATE", schema.get("day"));
+        assertEquals("ARRAY<STRING>", schema.get("tags"));
+        assertEquals("MAP<STRING, BIGINT>", schema.get("attrs"));
+        assertEquals("ROW<`city` STRING, `zip` INT>", schema.get("addr"));
+    }
 }

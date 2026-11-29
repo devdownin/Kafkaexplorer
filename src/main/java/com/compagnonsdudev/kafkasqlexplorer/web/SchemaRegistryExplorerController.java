@@ -28,8 +28,8 @@ public class SchemaRegistryExplorerController {
     }
 
     @GetMapping("/subjects")
-    public RegistrySubjects subjects() {
-        return service.subjects();
+    public RegistrySubjects subjects(@RequestParam(name = "q", required = false) String query) {
+        return service.subjects(query);
     }
 
     @GetMapping("/subjects/{subject}/versions")

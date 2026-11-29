@@ -58,9 +58,22 @@ export default function SchemaRegistryExplorer() {
 
   useEffect(() => () => checkAbortRef.current?.abort(), []);
 
+  const [serverQuery, setServerQuery] = useState('');
+  const truncatedRef = useRef(false);
+  useEffect(() => { truncatedRef.current = Boolean(catalog?.truncated); }, [catalog]);
+
+  // When the registry has >1,000 subjects, forward search to the server so subjects past the cap stay reachable.
+  useEffect(() => {
+    if (!truncatedRef.current && !serverQuery) return;
+    const trimmed = search.trim();
+    const timer = setTimeout(() => setServerQuery(trimmed), 250);
+    return () => clearTimeout(timer);
+  }, [search, serverQuery]);
+
   useEffect(() => {
     const abort = new AbortController();
-    axios.get<RegistrySubjects>('/api/schema-registry/subjects', { timeout: TIMEOUT, signal: abort.signal })
+    const params = serverQuery ? `?q=${encodeURIComponent(serverQuery)}` : '';
+    axios.get<RegistrySubjects>(`/api/schema-registry/subjects${params}`, { timeout: TIMEOUT, signal: abort.signal })
       .then(({ data }) => {
         setCatalog(data);
         setRegistryError('');
@@ -78,7 +91,7 @@ export default function SchemaRegistryExplorer() {
       })
       .catch(error => { if (!abort.signal.aborted) { setRegistryError(failureText(error)); setCatalog(null); } });
     return () => abort.abort();
-  }, [revision]);
+  }, [revision, serverQuery]);
 
   useEffect(() => {
     if (!subject) return;
