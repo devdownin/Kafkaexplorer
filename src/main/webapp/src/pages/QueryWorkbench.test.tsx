@@ -38,6 +38,13 @@ let cursorListeners: ((e: { selection: ReturnType<typeof makeSelection> }) => vo
 
 /** Éditions soumises à Monaco depuis le montage — voir `executeEdits` dans le stub. */
 let submittedEdits: { range: { _full?: boolean }; text: string }[] = [];
+// The completion provider the page registers. The stub used to swallow it, so the provider never ran
+// under test — which is how a reference to an undefined `model` reached main: the build failed on the
+// type check while every Vitest case stayed green, and in the browser each keystroke threw.
+type CompletionModel = { getWordUntilPosition: () => { startColumn: number; endColumn: number };
+  getVersionId: () => number; getValue: () => string; uri: { toString: () => string } };
+let completionProvider: { provideCompletionItems: (model: CompletionModel, position: { lineNumber: number; column: number })
+  => { suggestions: { label: string }[] } } | null = null;
 
 /** Poser une sélection, comme un glissement de souris dans l'éditeur. */
 const setSelection = (start: number, end: number) => {
@@ -121,7 +128,10 @@ vi.mock('@monaco-editor/react', () => {
     Range: class {},
     editor: { setModelMarkers: () => {} },
     languages: {
-      registerCompletionItemProvider: () => ({ dispose: () => {} }),
+      registerCompletionItemProvider: (_language: string, provider: typeof completionProvider) => {
+        completionProvider = provider;
+        return { dispose: () => {} };
+      },
       registerHoverProvider: () => ({ dispose: () => {} }),
       registerDocumentFormattingEditProvider: () => ({ dispose: () => {} }),
       CompletionItemKind: { Class: 1, Field: 2, Keyword: 3 },
@@ -205,6 +215,20 @@ describe('QueryWorkbench — the catalogue', () => {
     const starter = await screen.findByText('SELECT * FROM demo_orders_1_received LIMIT 50');
     expect(starter).toBeInTheDocument();
     expect(screen.queryByText(/internal_audit_history/)).not.toBeInTheDocument();
+  });
+
+  it('completes table names from the catalogue as the query is typed', async () => {
+    renderPage();
+    await screen.findByText('demo.orders.1.received');
+    await waitFor(() => expect(completionProvider).not.toBeNull());
+    const model: CompletionModel = {
+      getWordUntilPosition: () => ({ startColumn: 15, endColumn: 19 }),
+      getVersionId: () => 1,
+      getValue: () => 'SELECT * FROM demo',
+      uri: { toString: () => 'inmemory://tab-1' },
+    };
+    const { suggestions } = completionProvider!.provideCompletionItems(model, { lineNumber: 1, column: 19 });
+    expect(suggestions.map(s => s.label)).toContain('demo_orders_1_received');
   });
 });
 
