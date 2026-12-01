@@ -88,7 +88,13 @@ function New-Secret {
 # once and never overwritten, so the two scripts share .forecast-stack/ and either can start the
 # stack the other prepared.
 function Initialize-ForecastStack {
-    $config = Join-Path '.forecast-stack' 'config'
+    $stateDir = '.forecast-stack'
+    $config = Join-Path $stateDir 'config'
+    foreach ($dir in @($stateDir, $config)) {
+        if ((Test-Path -LiteralPath $dir) -and -not (Test-Path -LiteralPath $dir -PathType Container)) {
+            throw "Cannot prepare ${dir}: a file already exists at that path. Remove it (Remove-Item -LiteralPath '$dir') and rerun."
+        }
+    }
     New-Item -ItemType Directory -Force -Path $config | Out-Null
     $envFile = Join-Path '.forecast-stack' '.env'
     if (-not (Test-Path -LiteralPath $envFile)) {
