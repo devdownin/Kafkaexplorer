@@ -25,11 +25,12 @@ name: Image pins
 
 on:
   schedule:
-    # Weekly. The pin only moves when a release publishes, so a day's staleness costs nothing;
-    # what matters is that it is never a month. Wednesday 06:41 UTC — off the hour, and off
-    # the days CodeQL (Monday) and Scorecard (Tuesday) already use, so the three do not queue
-    # together.
-    - cron: '41 6 * * 3'
+    # Daily, 06:41 UTC — off the hour. It was weekly, on the reasoning that a pin only moves when a
+    # release publishes; but the Kex-anHarness agent publishes several times a week, and the demo
+    # sat on 0.31.0 while Docker Hub served 0.43.0. A day is the staleness this can afford. The
+    # cost is one registry round trip; the bump job below updates one standing pull request
+    # rather than opening one per day.
+    - cron: '41 6 * * *'
   # So the question can be asked straight after a release without waiting for Wednesday.
   workflow_dispatch:
 
@@ -107,12 +108,25 @@ jobs:
         if: steps.bump.outputs.moved == 'true'
         run: |
           set -euo pipefail
-          branch="chore/sibling-pins-$(date -u +%F)"
+          # One standing branch, not one per day: run daily, a dated branch opened a new pull request
+          # every time a sibling published, each superseding the last. The branch belongs to this
+          # job, so it is reset from the default branch and force-pushed; an open pull request on it
+          # simply shows the newer pins.
+          branch="chore/sibling-pins"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -am "Move the sibling projects' image pins to what Docker Hub serves"
-          git push -u origin "$branch"
+          git switch -C "$branch"
+          # The files --bump-siblings writes, and nothing else. `commit -a` also swept in whatever the
+          # checkout showed as modified — which is how v2.11.1's follow-up carried four files with
+          # stray CRLF endings, one a workflow that GITHUB_TOKEN may not push.
+          git add -- docker-compose.yml compose/*.yml .env.example
+          git commit -m "Move the sibling projects' image pins to what Docker Hub serves"
+          git push --force -u origin "$branch"
+          open=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            echo "Updated the open pull request #$open with the newer pins."
+            exit 0
+          fi
           if [ "$HAS_PR_TOKEN" = true ]; then
             note="CI starts on its own: this pull request was opened with AUTOMATION_PR_TOKEN."
           else

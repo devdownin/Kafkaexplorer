@@ -1422,6 +1422,34 @@ jobs:
           echo "$result" | head -c 600; echo
           echo "$result" | grep -q 'coverage'
 
+      # The supervised processes compose/ecosystem.yml declares, read back from the running agent.
+      # docs/demo-agent-check.py holds them to the seeder on the resolved model; this holds them to
+      # the container: the relaxed binding of KEX_AGENT_SUPERVISION_PROCESSES_<n>_*, and the image's
+      # UTF-8 locale, without which Java reads "Réception" from the environment as "R??ception"
+      # (measured under a POSIX locale). Compared with the resolved file, not with a copy of it.
+      - name: The agent supervises the processes the stack declares
+        run: |
+          set -euo pipefail
+          docker compose config --format json > resolved.json
+          curl -fsS -H 'Authorization: Bearer dev-only-agent-key' \
+            http://127.0.0.1:8081/api/agent/supervision/processes/definitions > definitions.json
+          python3 - <<'PY'
+          import json, re
+          env = json.load(open("resolved.json"))["services"]["agent"]["environment"]
+          declared = {}
+          for key, value in env.items():
+              match = re.fullmatch(r"KEX_AGENT_SUPERVISION_PROCESSES_(\d+)_(ID|NAME)", key)
+              if match:
+                  declared.setdefault(int(match.group(1)), {})[match.group(2)] = value
+          expected = {process["ID"]: process["NAME"] for process in declared.values()}
+          served = json.load(open("definitions.json"))
+          served = served if isinstance(served, list) else served.get("processes", [])
+          got = {process["id"]: process["name"] for process in served}
+          assert expected, "the stack declares no supervised process"
+          assert got == expected, f"declared {expected}, the agent serves {got}"
+          print(f"· the agent supervises {len(got)} processes, names intact: {sorted(got.values())}")
+          PY
+
       - name: Dump logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 200 explorer agent || true
