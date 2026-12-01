@@ -20,6 +20,17 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A release whose follow-up could not open now says so.** `release.yml`'s follow-up step (pin bump and changelog)
+  is `continue-on-error`, so when v2.11.1's push was refused the run stayed green and nobody learned the pin had
+  not moved. A step reading its `outcome` now opens one issue per release (`ci/report-followup-failure.py`), or
+  comments on the open one.
+- **Sibling pins are checked daily, on one standing pull request.** `image-pins.yml` ran weekly while the agent
+  publishes several times a week (the demo sat on 0.31.0 with 0.43.0 served). The bump job now force-updates a
+  single `chore/sibling-pins` branch and its open pull request, and commits only the files it writes.
+- **The three-project smoke test reads the supervised processes back from the agent.** The names and ids it
+  serves must match what `compose/ecosystem.yml` declares, accents included — which checks the relaxed binding
+  and the image's UTF-8 locale on the published container, not only on the resolved model.
+
 - **A release whose build failed no longer stays public.** Publishing a Release from the GitHub UI starts the
   workflow only afterwards, so a failing build left a page with no JAR, checksum or image, listed as the latest
   release — `v2.11.0` was that. `release.yml` has a `withdraw` job: when `guard` or `build` fails on a published

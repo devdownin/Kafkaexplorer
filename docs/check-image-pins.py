@@ -159,8 +159,8 @@ SIBLING_VARS = {"SpectraLLM": "SPECTRA_IMAGE_TAG", "Kex-anHarness": "KEX_AGENT_I
 def bump_siblings() -> list[str]:
     """Move every sibling pin that Docker Hub has overtaken to what it serves; say what moved.
 
-    Nothing else bumps them — no release of theirs opens a pull request here — so the weekly
-    `image-pins` run calls this and opens the pull request itself, rather than only going red.
+    Nothing else bumps them — no release of theirs opens a pull request here — so the daily
+    `image-pins` run calls this and updates one standing pull request, rather than only going red.
     A registry that cannot be reached moves nothing: "we could not ask" is not "it is current".
     """
     moved = []

@@ -196,6 +196,8 @@ jobs:
       contents: write
       pull-requests: write
       packages: write
+      # Only for the report below: an issue when the follow-up pull request could not be opened.
+      issues: write
 
     steps:
       - name: Checkout code
@@ -441,6 +443,7 @@ jobs:
       # action: this is the release path, and it already holds `contents: write` and a
       # registry login. One fewer external action with write scope in it is worth ten lines.
       - name: Open a pull request catching the repository up to the release
+        id: followup
         # Stable releases only — the same rule that gates `latest`. A pre-release must not
         # move the pin of the stack people actually run, and its entries belong to the stable
         # release that eventually carries them, not to a heading of their own.
@@ -615,6 +618,22 @@ jobs:
             echo "::error::The Explorer pin was bumped and the pull request opened, but CHANGELOG.md could not be closed — see the Python failure above. Close [Unreleased] as [${VERSION}] by hand on chore/release-followup-${VERSION}; CONTRIBUTING.md documents the three steps."
             exit 1
           fi
+
+      # `continue-on-error` above keeps the release green when the follow-up fails, which is right
+      # for the release and left the failure itself unseen: for v2.11.1 the push of the follow-up
+      # branch was refused (a workflow file with stray CRLF endings in the commit), the run stayed
+      # green, and nobody learned the pin had not moved until every pull request went red on it.
+      # `outcome`, not `conclusion`: under continue-on-error the conclusion of a failed step is
+      # `success`. This step is best-effort too — a report that cannot be filed must not fail the
+      # release either.
+      - name: Say so when the follow-up could not be opened
+        if: ${{ steps.followup.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.guard.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 ci/report-followup-failure.py
 
       # The Release carries SHA256SUMS.txt for the JAR, so the one file a user downloads can
       # be verified — while the image, the artefact most people actually consume, offered

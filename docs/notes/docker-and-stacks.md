@@ -241,7 +241,7 @@ file wires the pair. There were two, and the deletion of the other is the point:
   `DEGRADED` and says so. The section that presents the three is generated, not written: every
   README and Docker Hub page carries it between `ecosystem:start`/`end` markers, and
   `docs/check-ecosystem.py` — the same file in the three repositories — fails when one drifts;
-  its `--siblings` mode, on the weekly `image-pins` schedule, compares the script itself with the
+  its `--siblings` mode, on the daily `image-pins` schedule, compares the script itself with the
   other two copies. CI boots the overlay in `ecosystem-stack` (Kafka, the Explorer and the agent,
   without SpectraLLM's half, which `spectra-hub-stack` already covers), and `check-image-pins.py`
   holds the SpectraLLM and agent pins to the same rules as the Explorer's.
