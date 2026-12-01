@@ -16,6 +16,12 @@ for arg in "$@"; do
 done
 umask 077
 state_dir=.forecast-stack
+for dir in "$state_dir" "$state_dir/config"; do
+  if [[ ( -e "$dir" || -L "$dir" ) && ! -d "$dir" ]]; then
+    echo "Cannot prepare $dir: a file or broken symlink already exists at that path. Remove it (rm -f $dir) and rerun." >&2
+    exit 1
+  fi
+done
 mkdir -p "$state_dir/config"
 # Atomic no-clobber writes: subsequent runs retain credentials and reviewed configuration.
 if [[ ! -e "$state_dir/.env" ]]; then
