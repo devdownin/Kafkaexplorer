@@ -44,6 +44,8 @@ assert 'llama-cpp' in services['agent'].get('depends_on', {}), 'The agent starts
 assert agent['KEX_AGENT_REQUESTTIMEOUT'] and agent['SPRING_MVC_ASYNC_REQUESTTIMEOUT'], 'A model on CPU needs the longer timeouts'
 assert agent['SPRING_AI_OPENAI_TIMEOUT'], "The client's own 60 s cap on one call would cut a slow answer before the exchange does"
 assert agent['SPRING_AI_OPENAI_MAXRETRIES'] == '0', 'The client would replay the whole prompt 3 times on a model that is already slow'
+assert agent.get('KEX_AGENT_SUGGESTIONS_ENABLED') == 'false', \
+    'The follow-up questions are a second call after every answer: on one CPU slot they double the wait'
 def seconds(value):
     return int(str(value).rstrip('s'))
 assert seconds(agent['SPRING_AI_OPENAI_TIMEOUT']) <= seconds(agent['KEX_AGENT_REQUESTTIMEOUT']) < seconds(agent['SPRING_MVC_ASYNC_REQUESTTIMEOUT']), \

@@ -548,6 +548,8 @@ recap_llm() {
     printf '  %-36s %s\n' 'LLM (agent and Explorer)' "kex-llm, Gemma 4 E4B on llama.cpp, local ($where)"
     printf '  %-36s %s\n' '' 'a ~5.5 GB image, pulled once; no OpenRouter key; one slot serves both apps'
   fi
+  # Said before the run, not discovered during it: a first answer that takes minutes reads as a hang.
+  printf '  %-36s %s\n' '' 'on CPU: a first answer takes minutes, not seconds; chat follow-up suggestions are off'
 }
 
 # ── The model ────────────────────────────────────────────────────────────────

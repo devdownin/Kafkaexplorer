@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The local-model demo says it is slow before it starts, and skips the agent's follow-up questions.**
+  `demo-menu.sh` / `demo-menu.ps1` add to the recap of a local LLM that a first answer on CPU takes minutes,
+  not seconds — found out mid-run, that reads as a hang. `compose/demo-kex-llm.yml` turns the agent's chat
+  follow-up suggestions off (`KEX_AGENT_SUGGESTIONS_ENABLED`): a second model call after every answer, on the
+  one slot both apps share, doubles the wait. `docs/demo-kex-llm-check.py` asserts it on the resolved model.
+
 - **The demo menu selects SpectraLLM's local model.** In the full suite the chat model runs on this
   machine — the 7B by default (~16 GB of RAM) — and a laptop wants the 3B, which `.env.example` described
   as four variables to copy by hand. `demo-menu.sh` / `demo-menu.ps1` now ask for it (the last choice
