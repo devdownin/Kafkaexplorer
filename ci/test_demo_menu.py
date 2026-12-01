@@ -187,6 +187,8 @@ class Model(MenuCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.recap(out), 'openrouter/free (default)')
         self.assertNotIn('a first answer takes minutes', out, 'OpenRouter answers in seconds')
+        # The agent's supervision is pre-declared on the seeded flows, and the recap says so.
+        self.assertIn('supervises the seeded orders, reporting (stalled), validation and payments flows', out)
         self.assertEqual(self.handoff()['MODEL'], 'unset')  # demo.sh's own default applies
 
     def test_model_flag_wins_over_the_environment_and_is_handed_over(self):

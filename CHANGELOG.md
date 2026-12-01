@@ -20,6 +20,13 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The demo's agent supervises the seeded flows, and runs the current release.** It watched nothing:
+  no process was declared, so its supervision views stayed empty beside a seeder built for them.
+  `compose/ecosystem.yml` now declares four processes on the demo's topics and groups — order intake
+  (healthy), reporting (the stalled group), validation with its dead letters, payments — with links
+  into the Explorer, and the menu's recap says so. `docs/demo-agent-check.py` holds each topic and group
+  to what `setup-demo.sh` creates. The agent image moves from 0.31.0 to 0.43.0, which Docker Hub serves.
+
 - **The local-model demo says it is slow before it starts, and skips the agent's follow-up questions.**
   `demo-menu.sh` / `demo-menu.ps1` add to the recap of a local LLM that a first answer on CPU takes minutes,
   not seconds — found out mid-run, that reads as a hang. `compose/demo-kex-llm.yml` turns the agent's chat
