@@ -186,6 +186,7 @@ class Model(MenuCase):
         code, out = self.menu('--preset', 'forecast', '--yes')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.recap(out), 'openrouter/free (default)')
+        self.assertNotIn('a first answer takes minutes', out, 'OpenRouter answers in seconds')
         self.assertEqual(self.handoff()['MODEL'], 'unset')  # demo.sh's own default applies
 
     def test_model_flag_wins_over_the_environment_and_is_handed_over(self):
@@ -272,6 +273,8 @@ class Llm(MenuCase):
         self.assertIn('Command: ./demo.sh --prebuilt --qwen35-llm', out)
         self.assertEqual(self.handoff()['LLM'], 'qwen35')
         self.assertIn('Qwen3.5-4B on llama.cpp', self.recap(out))
+        # Said in the recap, before the run: a first answer that takes minutes otherwise reads as a hang.
+        self.assertIn('on CPU: a first answer takes minutes, not seconds', out)
         self.assertNotIn('Which OpenRouter model?', out)
         self.assertNotIn('OPENROUTER_API_KEY', out)
         self.assertIn('llm=qwen35', self.last_demo())
@@ -287,6 +290,7 @@ class Llm(MenuCase):
                               env=self.env(DEMO_LLM='qwen35'), capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('Command: .\\demo.ps1 -Prebuilt -Qwen35Llm', done.stdout.replace('\\r', ''))
+        self.assertIn('on CPU: a first answer takes minutes, not seconds', done.stdout)
         self.assertEqual(self.recap(done.stdout), 'kex-llm-qwen35, Qwen3.5-4B on llama.cpp, local (DEMO_LLM, from the environment)')
 
 

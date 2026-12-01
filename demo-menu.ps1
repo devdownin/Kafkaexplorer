@@ -516,6 +516,8 @@ function Show-LlmRecap {
         Write-Host ("  {0,-36} {1}" -f 'LLM (agent and Explorer)', "kex-llm, Gemma 4 E4B on llama.cpp, local ($where)")
         Write-Host ("  {0,-36} {1}" -f '', 'a ~5.5 GB image, pulled once; no OpenRouter key; one slot serves both apps')
     }
+    # Said before the run, not discovered during it: a first answer that takes minutes reads as a hang.
+    Write-Host ("  {0,-36} {1}" -f '', 'on CPU: a first answer takes minutes, not seconds; chat follow-up suggestions are off')
 }
 
 # -- The model -----------------------------------------------------------------

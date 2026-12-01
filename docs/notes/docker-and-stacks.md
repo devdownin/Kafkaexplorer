@@ -884,6 +884,11 @@ What `demo-kex-llm.yml` adds to the two existing overlays, and why each line is 
   0; the default of 3 replays the whole prompt on a model that has just shown it is slow). All by Spring's
   relaxed binding, so they reach the published agent image whatever its version. An earlier version of this
   overlay moved only the first two.
+- **The agent's follow-up questions are off** (`KEX_AGENT_SUGGESTIONS_ENABLED: "false"`). They are a second
+  model call after every chat answer; on the one slot both apps share, that doubles the wait. The agent's own
+  `ollama` / `vllm` profiles turn them off for the same reason, and this overlay reaches llama-server through
+  the OpenAI provider, so it has to say so itself. The menu's recap also warns, before the run, that a first
+  answer on CPU takes minutes: discovered during the run, that reads as a hang.
 
 `docs/demo-kex-llm-check.py` asserts all of it on the **resolved** model, in `compose-lint` and in
 `ci/test_demo_menu.py`: the overlay resolves cleanly while an app points somewhere else, which is what it

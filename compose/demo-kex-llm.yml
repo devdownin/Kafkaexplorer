@@ -60,3 +60,7 @@ services:
       SPRING_MVC_ASYNC_REQUESTTIMEOUT: 650s
       SPRING_AI_OPENAI_TIMEOUT: 600s
       SPRING_AI_OPENAI_MAXRETRIES: "0"
+      # The follow-up questions under a chat answer are a second model call after every answer: on one
+      # CPU slot shared by both apps, it doubles the wait. The agent's ollama/vllm profiles turn them off
+      # for the same reason; this overlay reaches llama-server through the OpenAI provider instead.
+      KEX_AGENT_SUGGESTIONS_ENABLED: "false"

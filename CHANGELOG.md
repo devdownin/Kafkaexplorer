@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The local-model demo says it is slow before it starts, and skips the agent's follow-up questions.**
+  `demo-menu.sh` / `demo-menu.ps1` add to the recap of a local LLM that a first answer on CPU takes minutes,
+  not seconds — found out mid-run, that reads as a hang. `compose/demo-kex-llm.yml` turns the agent's chat
+  follow-up suggestions off (`KEX_AGENT_SUGGESTIONS_ENABLED`): a second model call after every answer, on the
+  one slot both apps share, doubles the wait. `docs/demo-kex-llm-check.py` asserts it on the resolved model.
+
 - **SQL completion works again, and `main` builds.** The completion provider read `model.uri` where its
   parameter is `_model`: the type check failed every image build (`Build image and smoke-test the stack`,
   `Build and Release`), and in the browser each keystroke threw a `ReferenceError`, so the editor offered
