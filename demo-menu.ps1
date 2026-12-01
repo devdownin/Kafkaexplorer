@@ -784,6 +784,13 @@ function Get-RunningServices {
 
 # -- Main ----------------------------------------------------------------------
 
+# The state directory is written to at the very end (Save-Demo), after every question has been
+# answered: a file at that path would otherwise fail only then. A dry run writes nothing.
+if (-not $DryRun -and (Test-Path -LiteralPath $StateDir) -and -not (Test-Path -LiteralPath $StateDir -PathType Container)) {
+    Write-Host "Cannot use ${StateDir}: a file already exists at that path. Move it aside (Move-Item -LiteralPath '$StateDir' '$StateDir.bak') and rerun."
+    exit 1
+}
+
 $verb = 'up'
 $allTokens = @('KEX_AGENT_API_KEY', 'EXPLORER_MCP_AUTH_TOKEN', 'SPECTRA_API_KEY', 'OPENROUTER_API_KEY')
 $running = Get-RunningServices

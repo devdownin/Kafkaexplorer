@@ -243,6 +243,26 @@ class Model(MenuCase):
         self.menu('--preset', 'forecast', '--yes', '--model', 'openai/gpt-4o-mini')
         self.assertIn('model=vendor/plain', self.last_demo())
 
+    def test_a_file_where_the_state_directory_belongs_stops_before_any_question(self):
+        (self.work / '.forecast-stack').write_text('not a directory')
+        code, out = self.menu('--yes', stdin='1\n1\n1\n1\n')
+        self.assertEqual(code, 1, out)
+        self.assertIn('Cannot use .forecast-stack', out)
+        self.assertIn('mv .forecast-stack .forecast-stack.bak', out)
+        self.assertNotIn('Which OpenRouter model?', out)
+        self.assertIsNone(self.handoff())
+
+    def test_a_broken_symlink_at_the_state_path_is_refused_too(self):
+        (self.work / '.forecast-stack').symlink_to(self.work / 'nowhere')
+        code, out = self.menu('--preset', 'forecast', '--yes')
+        self.assertEqual(code, 1, out)
+        self.assertIn('Cannot use .forecast-stack', out)
+
+    def test_a_dry_run_does_not_need_the_state_directory(self):
+        (self.work / '.forecast-stack').write_text('not a directory')
+        code, out = self.menu('--dry-run', '--preset', 'forecast')
+        self.assertEqual(code, 0, out)
+
     def test_a_corrupt_remembered_model_is_ignored(self):
         state = self.work / '.forecast-stack'
         state.mkdir()

@@ -20,6 +20,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`demo-menu` refuses a file at `.forecast-stack` before the first question.** The menu writes its state
+  only after every answer is given, so a file or a broken symlink at that path surfaced as a bare
+  `mkdir: File exists` at the very end. `demo.sh`, `bin/forecast-stack.sh` and `demo.ps1` already checked;
+  the two menus did not. They now stop first, name the path and the command that moves it aside; a dry run,
+  which writes nothing, is left alone. Tests: `ci/test_demo_menu.py`, mutation-checked.
 - **A release whose follow-up could not open now says so.** `release.yml`'s follow-up step (pin bump and changelog)
   is `continue-on-error`, so when v2.11.1's push was refused the run stayed green and nobody learned the pin had
   not moved. A step reading its `outcome` now opens one issue per release (`ci/report-followup-failure.py`), or
