@@ -42,7 +42,7 @@ services:
   agent:
     # Pinned like every other image here: `latest` would serve whatever was published on the
     # day of the pull, and the agent's MCP contract is tested against a given Explorer release.
-    image: ${KEX_AGENT_IMAGE_NAMESPACE:-compagnonsdudev}/kex-agent-ai:${KEX_AGENT_IMAGE_TAG:-0.31.0}
+    image: ${KEX_AGENT_IMAGE_NAMESPACE:-compagnonsdudev}/kex-agent-ai:${KEX_AGENT_IMAGE_TAG:-0.43.0}
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${KEX_AGENT_PORT:-8081}:8081"
     # `service_started`: the agent's MCP clients connect lazily, at the first request, so
@@ -74,6 +74,40 @@ services:
       SPECTRA_API_KEY: ${SPECTRA_API_KEY:-dev-only-spectra-key}
       SPRING_AI_MCP_CLIENT_STREAMABLEHTTP_CONNECTIONS_SPECTRALLM_URL: http://spectra-api:8080
       SPRING_AI_MCP_CLIENT_STREAMABLEHTTP_CONNECTIONS_SPECTRALLM_ENDPOINT: /mcp
+      # What the Control Center supervises. The agent watches nothing it is not told about, so without
+      # these the demo's supervision views stayed empty while the seeder had built every case they exist
+      # for: setup-demo.sh's scenarios 1, 12 and 13 and the header-correlated payments. Each process names
+      # its topics and group in the hint, which the agent's tools take as structured arguments; a DLQ names
+      # its source topic too, so the dead-letter share is measured rather than guessed. The links open the
+      # Explorer from a process's "Voir aussi"; the model never receives them.
+      #   order-intake      demo.orders.processor read everything      → healthy
+      #   order-reporting   demo.orders.reporting stopped after 4      → STALLED, the incident to show
+      #   order-validation  ORD-102 rejected, ORD-107 retried then dead-lettered
+      #   payments          demo.payments.dlq beside its source
+      KEX_AGENT_SUPERVISION_PROCESSES_0_ID: order-intake
+      KEX_AGENT_SUPERVISION_PROCESSES_0_NAME: Réception des commandes
+      KEX_AGENT_SUPERVISION_PROCESSES_0_DESCRIPTION: Commandes reçues du site, lues par le traitement
+      KEX_AGENT_SUPERVISION_PROCESSES_0_HINT: topics [demo.orders.1.received], consumer group demo.orders.processor
+      KEX_AGENT_SUPERVISION_PROCESSES_0_LINKS_0_LABEL: Topic dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_0_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/topic/demo.orders.1.received
+      KEX_AGENT_SUPERVISION_PROCESSES_1_ID: order-reporting
+      KEX_AGENT_SUPERVISION_PROCESSES_1_NAME: Reporting des commandes
+      KEX_AGENT_SUPERVISION_PROCESSES_1_DESCRIPTION: Le reporting lit les mêmes commandes, à son rythme
+      KEX_AGENT_SUPERVISION_PROCESSES_1_HINT: topics [demo.orders.1.received], consumer group demo.orders.reporting
+      KEX_AGENT_SUPERVISION_PROCESSES_1_LINKS_0_LABEL: Topic dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_1_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/topic/demo.orders.1.received
+      KEX_AGENT_SUPERVISION_PROCESSES_2_ID: order-validation
+      KEX_AGENT_SUPERVISION_PROCESSES_2_NAME: Validation des commandes
+      KEX_AGENT_SUPERVISION_PROCESSES_2_DESCRIPTION: Commandes validées, rejouées puis mises en rejet
+      KEX_AGENT_SUPERVISION_PROCESSES_2_HINT: topics [demo.orders.2.validated, demo.orders.2.retry.5m, demo.orders.2.dlt], dead-letter topic demo.orders.2.dlt for source topic demo.orders.1.received
+      KEX_AGENT_SUPERVISION_PROCESSES_2_LINKS_0_LABEL: Rejets dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_2_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/dead-letter
+      KEX_AGENT_SUPERVISION_PROCESSES_3_ID: payments
+      KEX_AGENT_SUPERVISION_PROCESSES_3_NAME: Paiements
+      KEX_AGENT_SUPERVISION_PROCESSES_3_DESCRIPTION: Paiements autorisés puis encaissés, corrélés aux commandes par en-tête
+      KEX_AGENT_SUPERVISION_PROCESSES_3_HINT: topics [demo.payments.authorized, demo.payments.captured], dead-letter topic demo.payments.dlq for source topic demo.payments.authorized
+      KEX_AGENT_SUPERVISION_PROCESSES_3_LINKS_0_LABEL: Topic dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_3_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/topic/demo.payments.authorized
     volumes:
       - agent_state:/var/lib/kex
     healthcheck:

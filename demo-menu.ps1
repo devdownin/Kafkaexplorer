@@ -421,6 +421,9 @@ function Show-Recap {
     )
     if ($script:Agent -eq 'yes' -or $script:Mode -ne 'forecast') {
         $rows += , @('Kex-anHarness agent', ('http://localhost:' + (Get-Or 'KEX_AGENT_PORT' '8081')))
+        # The supervision is pre-declared on the seeded flows (compose/ecosystem.yml): said here, so the
+        # Control Center's processes are expected rather than a surprise, and their stalled group explained.
+        $rows += , @('', 'supervises the seeded orders, reporting (stalled), validation and payments flows')
     }
     if ($script:Mode -eq 'full') {
         $rows += , @('SpectraLLM', ('UI :' + (Get-Or 'SPECTRA_UI_PORT' '8088') + ', API :' + (Get-Or 'SPECTRA_API_PORT' '8089') + (Get-LocalWeights)))

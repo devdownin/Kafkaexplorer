@@ -1016,6 +1016,15 @@ jobs:
           done
           named="$named compose/demo-kex-llm.yml"
 
+          # What the demo's agent supervises: the processes compose/ecosystem.yml declares, checked against
+          # the topics and groups setup-demo.sh creates — in both shapes a demo starts the agent in.
+          for demo in "$DEMO_BASE -f compose/demo-no-spectra.yml -f compose/demo-agent-no-spectra.yml" \
+                      "$DEMO_BASE -f compose/demo.yml -f compose/spectra-hub.mcp.yml -f compose/spectra-hub.ingest.yml -f compose/ecosystem.yml"; do
+            echo "· $demo"
+            # shellcheck disable=SC2086 - the combination is a deliberate word list.
+            docker compose $demo config --format json | python3 docs/demo-agent-check.py
+          done
+
           # Every compose file in the tree is named above, as a base or as somebody's overlay.
           # A new one added without a line there would be checked by nothing, which is the
           # situation this job exists to end — so the omission fails rather than passing

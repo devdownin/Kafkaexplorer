@@ -457,6 +457,9 @@ recap() {
   printf '  %-36s %s\n' 'PostgreSQL + TimesFM + live traffic' "${TIMESFM_CPUS:-4.0} CPUs / ${TIMESFM_MEM_LIMIT:-8g} for TimesFM"
   if [[ $agent == yes || $mode != forecast ]]; then
     printf '  %-36s %s\n' 'Kex-anHarness agent' "http://localhost:${KEX_AGENT_PORT:-8081}"
+    # The supervision is pre-declared on the seeded flows (compose/ecosystem.yml): said here, so the
+    # Control Center's processes are expected rather than a surprise, and their stalled group explained.
+    printf '  %-36s %s\n' '' 'supervises the seeded orders, reporting (stalled), validation and payments flows'
   fi
   if model_involved; then recap_llm; fi
   if [[ $mode == full ]]; then recap_local; fi

@@ -246,6 +246,21 @@ file wires the pair. There were two, and the deletion of the other is the point:
   without SpectraLLM's half, which `spectra-hub-stack` already covers), and `check-image-pins.py`
   holds the SpectraLLM and agent pins to the same rules as the Explorer's.
 
+  **The agent's supervision is pre-declared on the seeded flows.** The agent watches nothing it is
+  not told about, so the demo's Control Center showed empty supervision views while `setup-demo.sh`
+  had built every case they exist for. `compose/ecosystem.yml` declares four processes, by relaxed
+  binding (`KEX_AGENT_SUPERVISION_PROCESSES_<n>_*`): order intake on `demo.orders.processor`
+  (healthy), reporting on `demo.orders.reporting` (the STALLED group, the incident to show),
+  validation with its retry and dead-letter topics, and payments beside `demo.payments.dlq`. Each
+  names its topics and group in its hint — the agent's tools take them as structured arguments —
+  and a DLQ names its source topic, so the dead-letter share is measured rather than guessed. Their
+  links open the Explorer (`/topic/…`, `/dead-letter`). `docs/demo-agent-check.py` holds every topic
+  and group a hint names to what the seeder creates, in both demo shapes, in `compose-lint`: a renamed
+  topic would otherwise leave the agent measuring nothing, read as `UNKNOWN` with no visible cause.
+  The cycle stays on demand (*Exécuter maintenant*): an autonomous one would spend the OpenRouter
+  quota every five minutes. Names carry accents; the agent image's locale is UTF-8, which Java needs
+  to read them from the environment (measured: under a POSIX locale they arrive mangled).
+
   `./demo.sh` is the one-command suite: `docker-compose.yml` with `schema-registry.yml`,
   `mcp.yml`, `forecasts.yml`, `compose/demo.yml`, `spectra-hub.mcp.yml`, `spectra-hub.ingest.yml`,
   `ecosystem.yml` and `compose/demo-llm.yml` last — Avro topics, MCP read-only, TimesFM with its
