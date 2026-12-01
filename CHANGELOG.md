@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A release whose build failed no longer stays public.** Publishing a Release from the GitHub UI starts the
+  workflow only afterwards, so a failing build left a page with no JAR, checksum or image, listed as the latest
+  release — `v2.11.0` was that. `release.yml` has a `withdraw` job: when `guard` or `build` fails on a published
+  Release, `ci/withdraw-release.py` takes it back to draft with a note saying why (idempotent, run from the
+  default branch). A failing image build, a plain tag push and a cancelled run are left alone.
+
 - **The demo's agent supervises the seeded flows, and runs the current release.** It watched nothing:
   no process was declared, so its supervision views stayed empty beside a seeder built for them.
   `compose/ecosystem.yml` now declares four processes on the demo's topics and groups — order intake

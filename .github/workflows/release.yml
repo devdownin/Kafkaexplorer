@@ -639,3 +639,43 @@ jobs:
             a tag can be moved, a digest cannot.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A Release published from the GitHub UI exists before this workflow has built anything: the
+  # `release: published` event is what starts it. When the build then fails, the Release stays
+  # public with nothing attached and GitHub lists it as the latest one — v2.11.0 was exactly
+  # that, a page with no JAR, no checksum and no image, for the version people look for first.
+  # The workflow did its job (`build` runs `verify`, so nothing was published from a commit that
+  # does not build); what it left behind was the page. This takes it back to draft.
+  #
+  # Only for a failure that left nothing published — `guard` (a tag that cannot release) or
+  # `build` (no JAR attached). A failing `docker` job is not one: the Release then carries its
+  # JAR and checksum, and hiding it would withdraw a release that is half there. Only for the
+  # `release` event: a tag pushed on its own has no Release until `build` creates one. A run
+  # cancelled by the concurrency group is not a failure, and is not withdrawn.
+  withdraw:
+    name: Withdraw a release that failed to build
+    runs-on: ubuntu-latest
+    needs: [guard, build]
+    if: ${{ always() && github.event_name == 'release' && (needs.guard.result == 'failure' || needs.build.result == 'failure') }}
+    timeout-minutes: 5
+    permissions:
+      # Editing a Release (draft and its notes) is a write to repository contents. Nothing else.
+      contents: write
+    steps:
+      # The default branch, never the tagged commit: a tag may point at a commit that predates
+      # this script, and a release run executes whatever the tag carries.
+      - name: Check out the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # Values reach the script as environment variables, not as text spliced into the command:
+      # a tag name is chosen by whoever pushes it.
+      - name: Take the Release back to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 ci/withdraw-release.py
