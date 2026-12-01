@@ -505,7 +505,7 @@ const QueryWorkbench: React.FC = () => {
          * modèle, ce qui en fait exactement la clé voulue.
          */
         const version = _model.getVersionId();
-        const uri = model.uri.toString();
+        const uri = _model.uri.toString();
         const catalogKey = Object.keys(loaded).join('|');
         const cache = scopeCacheRef.current;
         if (cache.uri !== uri || cache.version !== version || cache.catalogKey !== catalogKey) {

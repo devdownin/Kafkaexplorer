@@ -26,6 +26,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   follow-up suggestions off (`KEX_AGENT_SUGGESTIONS_ENABLED`): a second model call after every answer, on the
   one slot both apps share, doubles the wait. `docs/demo-kex-llm-check.py` asserts it on the resolved model.
 
+- **SQL completion works again, and `main` builds.** The completion provider read `model.uri` where its
+  parameter is `_model`: the type check failed every image build (`Build image and smoke-test the stack`,
+  `Build and Release`), and in the browser each keystroke threw a `ReferenceError`, so the editor offered
+  no completion at all. Every Vitest case stayed green because the Monaco stub swallowed the provider
+  without ever calling it; `QueryWorkbench.test.tsx` now captures it and asks it for a table name.
+
 - **The demo menu selects SpectraLLM's local model.** In the full suite the chat model runs on this
   machine — the 7B by default (~16 GB of RAM) — and a laptop wants the 3B, which `.env.example` described
   as four variables to copy by hand. `demo-menu.sh` / `demo-menu.ps1` now ask for it (the last choice
