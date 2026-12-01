@@ -827,6 +827,14 @@ running_services() {
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
+# The state directory is written to at the very end (remember_demo), after every question has been
+# answered: a file or a broken symlink at that path would otherwise surface as a bare `mkdir: File
+# exists` once the person has already chosen. A dry run writes nothing, so it is left alone.
+if [[ $dry_run != true && ( -e $state_dir || -L $state_dir ) && ! -d $state_dir ]]; then
+  echo "Cannot use $state_dir: a file or broken symlink already exists at that path. Move it aside (mv $state_dir $state_dir.bak) and rerun." >&2
+  exit 1
+fi
+
 verb=up
 running=$(running_services)
 if [[ -n $preset ]]; then
