@@ -744,10 +744,12 @@ describe('l’éditeur : les labels et le pied du modal', () => {
       const topic = within(dialog).getByLabelText(/Kafka Topic/);
       await user.type(topic, 'x');
       await vi.advanceTimersByTimeAsync(450);
-      expect(within(dialog).getByText('No recent message available on this topic.')).toBeInTheDocument();
+      // The debounce only starts the preview; its answer lands on later ticks, so wait for it rather
+      // than read the DOM on the tick the timer fired (it failed in CI under load, never locally).
+      expect(await within(dialog).findByText('No recent message available on this topic.')).toBeInTheDocument();
       await user.type(topic, '{Backspace}');
       await vi.advanceTimersByTimeAsync(450);
-      expect(within(dialog).getByRole('checkbox', { name: /region/ })).toBeChecked();
+      expect(await within(dialog).findByRole('checkbox', { name: /region/ })).toBeChecked();
 
       // A different topic that really has a message: `region` is not on it.
       await user.clear(topic);
