@@ -50,3 +50,20 @@ for index, process in sorted(processes.items()):
             assert re.match(r'https?://', url), f'Process {name}: link {url} is not an absolute http(s) URL'
 
 print(f'· the agent supervises {len(processes)} processes, each on topics and groups the seeder creates')
+
+# The read cache knows tools by name, and a name it does not know is treated as a possible write that
+# empties what it holds for the connection. A typo here is therefore silent twice over: the tool it
+# meant goes uncached, and every call to it wipes the rest. So the names must be exactly the Explorer's.
+if agent.get('KEX_AGENT_TOOLS_READ_CACHE_ENABLED', 'false') == 'true':
+    ttl = json.loads(agent['SPRING_APPLICATION_JSON'])['kex']['agent']['tools']['read-cache']['ttl']
+    sources = '\n'.join(path.read_text(encoding='utf-8')
+                        for path in (ROOT / 'src/main/java').rglob('*.java') if '/mcp/' in path.as_posix())
+    tools = set(re.findall(r'@McpTool\(\s*name\s*=\s*"(kex_[a-z_]+)"', sources))
+    assert tools, 'No @McpTool found: the scan path is wrong'
+    unknown = sorted(set(ttl) - tools)
+    assert not unknown, f'The read cache names tools the Explorer does not have: {unknown}'
+    missing = sorted(tools - set(ttl))
+    assert not missing, (f'Explorer tools missing from the read cache, which would empty it at each call: {missing}'
+                         ' (declare them, at 0s if they must not be kept)')
+    kept = sorted(name for name, value in ttl.items() if value not in ('0', '0s'))
+    print(f'· the read cache knows all {len(tools)} Explorer tools and keeps {len(kept)}: {", ".join(kept)}')
