@@ -88,7 +88,6 @@ public class McpToolInvoker {
     }
 
     private List<SyncToolSpecification> specifications() {
-        List<SyncToolSpecification> specs = toolSpecs.getIfAvailable();
-        return specs == null ? List.of() : specs;
+        return com.compagnonsdudev.kafkasqlexplorer.mcp.McpSpecifications.all(toolSpecs);
     }
 }

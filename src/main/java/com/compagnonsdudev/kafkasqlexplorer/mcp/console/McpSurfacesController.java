@@ -42,19 +42,19 @@ public class McpSurfacesController {
     @GetMapping
     public List<Surface> list() {
         List<Surface> surfaces = new ArrayList<>();
-        List<SyncResourceSpecification> r = resources.getIfAvailable();
+        List<SyncResourceSpecification> r = com.compagnonsdudev.kafkasqlexplorer.mcp.McpSpecifications.all(resources);
         if (r != null) for (var spec : r) {
             var resource = spec.resource();
             surfaces.add(new Surface("RESOURCE", resource.name(), resource.uri(),
                     resource.description()));
         }
-        List<SyncResourceTemplateSpecification> t = templates.getIfAvailable();
+        List<SyncResourceTemplateSpecification> t = com.compagnonsdudev.kafkasqlexplorer.mcp.McpSpecifications.all(templates);
         if (t != null) for (var spec : t) {
             var resource = spec.resourceTemplate();
             surfaces.add(new Surface("RESOURCE_TEMPLATE", resource.name(),
                     resource.uriTemplate(), resource.description()));
         }
-        List<SyncPromptSpecification> p = prompts.getIfAvailable();
+        List<SyncPromptSpecification> p = com.compagnonsdudev.kafkasqlexplorer.mcp.McpSpecifications.all(prompts);
         if (p != null) for (var spec : p) {
             var prompt = spec.prompt();
             surfaces.add(new Surface("PROMPT", prompt.name(), null, prompt.description()));
