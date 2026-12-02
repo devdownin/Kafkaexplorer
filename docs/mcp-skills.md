@@ -57,15 +57,20 @@ For current Java MCP clients, the supported discovery/read flow is:
    Its read-only API is `GET /api/mcp/skills` and `GET /api/mcp/skills/{name}`.
    The REST catalogue is empty while MCP is disabled. Unknown names return HTTP 404.
 
-**Interoperability limit:** These resources deliberately **do not** declare
-`io.modelcontextprotocol/skills` in `server/discover` and do **not** implement
-`skills/list` or `skills/get`. This is a compatible Resources-based distribution,
-**not full SEP-2640 compliance**. The current Java MCP SDK does not yet offer native
-extension negotiation/handlers. Do not claim Skills are auto-installed or auto-activated.
-When native support is available, the existing manifest record is designed to back
-`skills/list` / `skills/get` without changing the source files.
-See [SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension)
-and the [Java SDK status](https://github.com/modelcontextprotocol/java-sdk/issues/1140).
+**Skills extension (SEP-2640) on MCP 2026-07-28.** A 2026-07-28 client finds
+`io.modelcontextprotocol/skills` declared in `server/discover` (without `directoryRead`: every skill
+is a single file) and can call `skills/list` and `skills/get`. Each entry is the `SKILL.md` URI, the
+frontmatter unchanged, and the complete manifest. Both results carry `resultType`, `ttlMs` (five
+minutes) and `cacheScope: public`, and an unknown URI is `-32602`. The Java SDK has no
+implementation of the extension, so `SkillsFeature` is one, built on the same manifest record. The
+files themselves stay on `resources/read`, as the extension specifies, and 2025 clients keep the
+`kex://skills` catalogue resource. Listing or reading a skill activates nothing: loading and consent
+belong to the host. Contract: `McpModernTransportContractTest`, on the wire.
+
+**Only the `kafka-*` skills are published over MCP.** The `kafkaexplorer-*` skills (CI repair,
+release) operate on this repository, not on a cluster an agent is operating, so they are absent from
+`kex://skills`, `skills/list` and `skill://` reads. They stay in `.agents/skills/` for agents working on
+the repository, and in the console, which labels them `ENGINEERING`.
 
 The runtime source is an immutable reviewed classpath resource, never a path supplied by
 a request, an upload, or a Kafka payload. Only `SKILL.md` is packaged in this initial

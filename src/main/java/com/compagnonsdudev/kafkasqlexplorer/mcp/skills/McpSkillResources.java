@@ -13,11 +13,13 @@ import org.springframework.ai.mcp.annotation.McpResource;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Portable Skills over the currently supported MCP Resources primitive.
+ * Portable Skills over the MCP Resources primitive.
  *
- * <p>This is deliberately NOT an implementation of the SEP-2640 skills/list and skills/get
- * extension. Java SDK support and capability negotiation are still pending. Advertise the
- * template and catalogue as ordinary resources until both extension methods are available.
+ * <p>The files themselves are always served here, through {@code resources/read} on
+ * {@code skill://{name}/SKILL.md}, which is what the Skills extension (SEP-2640) specifies too. The
+ * catalogue resource is for 2025 clients, which have no {@code skills/list}: on MCP 2026-07-28 the
+ * same entries come from {@code SkillsFeature}, negotiated in {@code server/discover}. Both read
+ * {@link McpSkillCatalog#publishedEntries()}, so the two protocols cannot offer different skills.
  */
 public final class McpSkillResources {
     private final McpSkillCatalog skills;
@@ -31,11 +33,11 @@ public final class McpSkillResources {
 
     @McpResource(uri = "kex://skills", name = "KafkaExplorer Agent Skills catalogue",
             description = "Immutable skill manifests, SHA-256 digests and skill:// URIs. "
-                    + "The Skills extension is NOT negotiated on this Java transport.",
+                    + "MCP 2026-07-28 clients get the same entries through skills/list and skills/get.",
             mimeType = "application/json")
     public String catalogue() {
         try {
-            return bounded(json.writeValueAsString(skills.entries()));
+            return bounded(json.writeValueAsString(skills.publishedEntries()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Unable to serialize Agent Skills catalogue", e);
         }
@@ -46,7 +48,7 @@ public final class McpSkillResources {
                     + "resource does not activate the skill: loading and consent belong to the host.",
             mimeType = "text/markdown")
     public String read(String name) {
-        var detail = skills.find(name).orElseThrow(() ->
+        var detail = skills.findPublished(name).orElseThrow(() ->
                 new McpToolException(McpErrorCode.VALIDATION_FAILED, McpGuard.POLICY,
                         "Unknown Agent Skill. Read kex://skills for the published names."));
         // These bytes are code-reviewed, packaged static documentation, not cluster-derived data.

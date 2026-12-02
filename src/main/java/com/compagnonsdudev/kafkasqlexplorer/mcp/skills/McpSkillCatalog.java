@@ -86,6 +86,28 @@ public final class McpSkillCatalog {
     public List<Entry> entries() { return entries; }
     public Optional<Detail> find(String name) { return Optional.ofNullable(details.get(name)); }
 
+    /**
+     * What MCP clients are offered: the {@code KAFKA} skills, not the {@code ENGINEERING} ones.
+     *
+     * <p>{@code kafkaexplorer-ci-repair} and {@code kafkaexplorer-release} operate on this
+     * repository and its CI. An agent that reaches this server is operating a cluster, and a
+     * description it is shown is a workflow it may pick: offering it "repair the Explorer's CI"
+     * was noise at best. They stay in {@code .agents/skills/} for agents working on the repository,
+     * and in the console, which labels them.
+     */
+    public List<Entry> publishedEntries() {
+        return entries.stream().filter(entry -> published(entry.name())).toList();
+    }
+
+    public Optional<Detail> findPublished(String name) {
+        return find(name).filter(detail -> "KAFKA".equals(detail.skill().audience()));
+    }
+
+    private boolean published(String name) {
+        Detail detail = details.get(name);
+        return detail != null && "KAFKA".equals(detail.skill().audience());
+    }
+
     private static Map<String, String> frontmatter(String markdown) {
         String[] lines = markdown.split("\\R", -1);
         if (lines.length < 4 || !"---".equals(lines[0])) {

@@ -559,6 +559,15 @@ declares two beans of the same list type (`toolSpecs` and `syncTools`), which it
 try-it and surfaces pages had the same blind spot; `McpSpecifications.all` is the one reader now.
 `McpModernTransportContractTest` is the proof, and it uses the SDK's own 2026 client.
 
+## Skills over MCP: the extension on 2026, the resources on both
+
+`SkillsFeature` implements the Skills extension (SEP-2640, Final) on the 2026-07-28 server, which the
+SDK does not: `skills/list` and `skills/get` from `McpSkillCatalog.publishedEntries()`, the same
+entries the 2025 `kex://skills` resource lists, so the two protocols cannot offer different skills.
+Two details cost a round each. A result's `resultType` must be a record **component**: Jackson writes
+components only, and a constant accessor left the field out of the wire. And the engineering skills
+are filtered at the catalogue, not at each reader, so the console keeps them and no MCP surface can.
+
 ## The bearer boundary, and the four places it met code that assumed there was none
 
 `/mcp` is behind a bearer token (`explorer.mcp.auth-token`, refused in cleartext unless

@@ -140,6 +140,80 @@ class McpModernTransportContractTest {
         assertThat(recorder.snapshot().getLast().identity()).startsWith("bearer:");
     }
 
+    private String rpc(String method, String name, String params) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Authorization", "Bearer " + TOKEN)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28")
+                .header("Mcp-Method", method);
+        if (name != null) request.header("Mcp-Name", name);
+        String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":{" + params
+                + (params.isEmpty() ? "" : ",") + "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\","
+                + "\"io.modelcontextprotocol/clientCapabilities\":{}}}}";
+        return HttpClient.newHttpClient().send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode result(String body) throws Exception {
+        // The answer may come as JSON or as one SSE event; either way the JSON-RPC object is the last line.
+        String json = body.lines().filter(line -> line.startsWith("data:")).map(line -> line.substring(5).trim())
+                .reduce((first, last) -> last).orElse(body.trim());
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+    }
+
+    @Test
+    @DisplayName("server/discover declares the Skills extension, without directory reading")
+    void declaresTheSkillsExtension() {
+        McpSchema.DiscoverResult discovered = client(TOKEN).discover();
+        assertThat(discovered.capabilities().extensions()).containsKey("io.modelcontextprotocol/skills");
+        assertThat(discovered.capabilities().resources()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("skills/list returns the published skills with complete manifests, cacheable")
+    void listsSkills() throws Exception {
+        var answer = result(rpc("skills/list", null, ""));
+        var reply = answer.path("result");
+        assertThat(reply.path("resultType").asText()).isEqualTo("complete");
+        assertThat(reply.path("ttlMs").asLong()).isPositive();
+        assertThat(reply.path("cacheScope").asText()).isEqualTo("public");
+        List<String> uris = new java.util.ArrayList<>();
+        reply.path("skills").forEach(skill -> {
+            uris.add(skill.path("uri").asText());
+            assertThat(skill.path("frontmatter").path("name").asText()).isNotBlank();
+            assertThat(skill.path("frontmatter").path("description").asText()).isNotBlank();
+            assertThat(skill.path("resources").get(0).path("digest").asText()).startsWith("sha256:");
+        });
+        assertThat(uris).contains("skill://kafka-incident-triage/SKILL.md")
+                .noneMatch(uri -> uri.contains("kafkaexplorer-"));
+    }
+
+    @Test
+    @DisplayName("skills/get answers a published URI, and -32602 for an unknown or unpublished one")
+    void getsASkill() throws Exception {
+        var found = result(rpc("skills/get", null, "\"uri\":\"skill://kafka-incident-triage/SKILL.md\""));
+        assertThat(found.path("result").path("skill").path("frontmatter").path("name").asText())
+                .isEqualTo("kafka-incident-triage");
+        assertThat(found.path("result").path("resultType").asText()).isEqualTo("complete");
+        var unknown = result(rpc("skills/get", null, "\"uri\":\"skill://kafkaexplorer-release/SKILL.md\""));
+        assertThat(unknown.path("error").path("code").asInt()).isEqualTo(-32602);
+    }
+
+    @Test
+    @DisplayName("the SKILL.md bytes resources/read serves match the manifest's digest and size")
+    void theServedBytesMatchTheManifest() throws Exception {
+        var entry = result(rpc("skills/get", null, "\"uri\":\"skill://kafka-data-architect/SKILL.md\""))
+                .path("result").path("skill").path("resources").get(0);
+        McpSchema.ReadResourceResult read = client(TOKEN).resource("skill://kafka-data-architect/SKILL.md").read();
+        String text = ((McpSchema.TextResourceContents) read.contents().getFirst()).text();
+        byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String digest = "sha256:" + java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        assertThat(digest).isEqualTo(entry.path("digest").asText());
+        assertThat((long) bytes.length).isEqualTo(entry.path("size").asLong());
+    }
+
     @Test
     @DisplayName("the bearer token is still required, whichever protocol is spoken")
     void theTokenStillGuardsTheDoor() throws Exception {

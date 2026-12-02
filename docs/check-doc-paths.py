@@ -99,7 +99,7 @@ NOT_A_PATH = {
     # registration-time hiding actually achieves without naming it. Its siblings
     # (`tools/call`, `resources/read`, ...) are deliberately absent: this list expires what
     # nothing cites, so they are added the day a document names one.
-    'tools/list',
+    'tools/list', 'skills/list', 'skills/get',
     # Files this application CREATES at runtime under its `data/` volume, which is
     # gitignored — so they are real paths on a running deployment and never in a checkout.
     # The Docker Hub page documents them because an operator has to know what the volume
