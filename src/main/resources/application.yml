@@ -352,6 +352,12 @@ explorer:
     # audit replay.
     auth-token: ${EXPLORER_MCP_AUTH_TOKEN:}
     require-tls: true
+    # Browser origins /mcp accepts (scheme://host[:port]). A request with any other Origin header is
+    # refused with 403, as the MCP specification requires, before the token is even read; one with
+    # no Origin — an agent, a server — is not concerned. Empty: no web page has a reason to drive an
+    # agent endpoint, and a page the operator merely visits could otherwise reach a local one through
+    # DNS rebinding. Spring AI's transport does not check it (its validator defaults to NOOP).
+    allowed-origins: []
 
     tools:
       # Enforced by absence, not by refusal: a tool these lists keep out is not in tools/list at

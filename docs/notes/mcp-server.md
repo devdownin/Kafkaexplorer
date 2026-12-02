@@ -575,6 +575,15 @@ is a rule the next change has to keep:
     failure this module spends its time removing.
   A 401 then has two readings and they need different gestures, so `explainHttpRefusal` takes
   whether a token is held: paste one, or paste a different one.
+- **A foreign browser `Origin` is refused before the token is read.** The specification makes it a
+  MUST (403), and the transport does not do it: Spring AI 2.0.2's `WebMvcStreamableServerTransportProvider`
+  takes `ServerTransportSecurityValidator.NOOP` unless a builder says otherwise, and no
+  auto-configuration does. Without the check a page the operator merely visits can reach a loopback
+  `/mcp` through DNS rebinding, and the only thing in its way is a token the development overlay
+  publishes. `explorer.mcp.allowed-origins` is empty by default; a request with no `Origin` — every
+  agent and server — is not concerned, and neither is the console under `/api/mcp/**`, whose page
+  carries this application's own origin. Checked first, so the refusal says nothing about whether
+  the token guessed alongside it was right.
 - **A harness that talks to the endpoint carries the credential.** `McpTransportContractTest` — the
   only test that crosses a socket — met `426` then `503` and failed at the handshake, so the
   wire-level `Measured` / `Coverage` serialisation it exists to check went unverified while the

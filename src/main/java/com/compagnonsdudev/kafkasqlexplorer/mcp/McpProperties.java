@@ -33,6 +33,12 @@ public class McpProperties {
     public void setOauth2(Oauth2 oauth2) { this.oauth2 = oauth2; }
     /** Production HTTP MCP requires TLS; local development may explicitly opt out. */
     private boolean requireTls = true;
+    /**
+     * Browser origins allowed to call {@code /mcp}. A request carrying any other {@code Origin} is
+     * refused with 403; a request carrying none (an agent, a server) is not concerned. Empty by
+     * default: no web page has a reason to reach an agent endpoint.
+     */
+    private List<String> allowedOrigins = List.of();
     private Tools tools = new Tools();
     private RateLimit rateLimit = new RateLimit();
     private Console console = new Console();
@@ -180,6 +186,10 @@ public class McpProperties {
     public String getAuthToken() { return authToken; }
     public void setAuthToken(String authToken) { this.authToken = authToken; }
     public boolean isRequireTls() { return requireTls; }
+    public List<String> getAllowedOrigins() { return allowedOrigins; }
+    public void setAllowedOrigins(List<String> allowedOrigins) {
+        this.allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
+    }
     public void setRequireTls(boolean requireTls) { this.requireTls = requireTls; }
     public Tools getTools() { return tools; }
     public void setTools(Tools tools) { this.tools = tools; }

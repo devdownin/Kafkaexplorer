@@ -27,6 +27,33 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
     private final boolean requireTls;
     private final org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder;
     private final String requiredAudience;
+    private java.util.Set<String> allowedOrigins = java.util.Set.of();
+
+    /**
+     * The browser origins {@code /mcp} accepts. The MCP specification requires the server to check
+     * {@code Origin} and answer 403 to one it does not recognise, and Spring AI's WebMvc transport
+     * does not: its security validator defaults to {@code NOOP} and no auto-configuration sets one.
+     * Without this check a page the operator merely visits can drive a local MCP server through the
+     * browser (DNS rebinding) — the bearer token stops it only while it stays secret, and a
+     * development stack ships a default one.
+     */
+    public void setAllowedOrigins(java.util.Collection<String> origins) {
+        java.util.Set<String> normalised = new java.util.HashSet<>();
+        if (origins != null) {
+            for (String origin : origins) {
+                String value = normaliseOrigin(origin);
+                if (value != null) normalised.add(value);
+            }
+        }
+        this.allowedOrigins = java.util.Set.copyOf(normalised);
+    }
+
+    static String normaliseOrigin(String origin) {
+        if (origin == null) return null;
+        String value = origin.trim().toLowerCase(java.util.Locale.ROOT);
+        while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+        return value.isEmpty() ? null : value;
+    }
 
     public McpHttpAuthFilter(String configuredToken) { this(configuredToken, true); }
 
@@ -76,6 +103,16 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
 
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                                 FilterChain filterChain) throws ServletException, IOException {
+        // Before the transport and the credential: a foreign page is refused whatever it presents,
+        // and a 403 tells it nothing about whether the token it guessed was right. The console's own
+        // calls under /api/mcp/** come from this application's page and are not concerned.
+        String origin = request.getHeader("Origin");
+        if (origin != null && isMcpEndpoint(request) && !allowedOrigins.contains(normaliseOrigin(origin))) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"error\":\"mcp_origin_forbidden\",\"message\":\"this Origin is not in explorer.mcp.allowed-origins\"}");
+            return;
+        }
         if (requireTls && !request.isSecure()) {
             response.setStatus(HttpServletResponse.SC_UPGRADE_REQUIRED);
             response.setHeader("Upgrade", "TLS/1.2, TLS/1.3");
@@ -133,6 +170,13 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
         McpCallerContext.set(identity);
         try { filterChain.doFilter(request, response); }
         finally { McpCallerContext.clear(); request.removeAttribute(IDENTITY_ATTRIBUTE); }
+    }
+
+    private static boolean isMcpEndpoint(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String context = request.getContextPath();
+        if (context != null && !context.isEmpty() && path.startsWith(context)) path = path.substring(context.length());
+        return "/mcp".equals(path) || path.startsWith("/mcp/");
     }
 
     private static void unauthorized(HttpServletResponse response) throws IOException {

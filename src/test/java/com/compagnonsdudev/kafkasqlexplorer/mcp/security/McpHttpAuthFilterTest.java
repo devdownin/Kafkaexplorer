@@ -105,6 +105,60 @@ class McpHttpAuthFilterTest {
         }
     }
 
+    @Test
+    void aForeignBrowserOriginIsRefusedBeforeTheTokenIsRead() throws Exception {
+        // A valid token and TLS do not help: the specification asks for a 403 on an unknown Origin,
+        // and Spring AI's transport leaves that check to us (its validator defaults to NOOP).
+        MockHttpServletRequest request = request("/mcp", "POST");
+        request.setSecure(true);
+        request.addHeader("Authorization", "Bearer " + TOKEN);
+        request.addHeader("Origin", "https://evil.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        RecordingFilterChain chain = new RecordingFilterChain();
+        filter.doFilter(request, response, chain);
+        assertEquals(403, response.getStatus());
+        assertTrue(response.getContentAsString().contains("mcp_origin_forbidden"));
+        assertFalse(chain.called);
+    }
+
+    @Test
+    void anAllowedOriginAndARequestWithoutOriginPassThrough() throws Exception {
+        McpHttpAuthFilter configured = new McpHttpAuthFilter(TOKEN);
+        configured.setAllowedOrigins(java.util.List.of(" https://Console.example/ "));
+        for (String origin : new String[] {"https://console.example", null}) {
+            MockHttpServletRequest request = request("/mcp", "POST");
+            request.setSecure(true);
+            request.addHeader("Authorization", "Bearer " + TOKEN);
+            if (origin != null) request.addHeader("Origin", origin);
+            RecordingFilterChain chain = new RecordingFilterChain();
+            configured.doFilter(request, new MockHttpServletResponse(), chain);
+            assertTrue(chain.called, "origin " + origin);
+        }
+    }
+
+    @Test
+    void theConsolesOwnCallsAreNotJudgedOnTheirOrigin() throws Exception {
+        // The console's switches come from this application's page, which carries its own Origin.
+        MockHttpServletRequest request = request("/api/mcp/tools/kex_list_topics/toggle", "POST");
+        request.setSecure(true);
+        request.addHeader("Authorization", "Bearer " + TOKEN);
+        request.addHeader("Origin", "https://explorer.example");
+        RecordingFilterChain chain = new RecordingFilterChain();
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+        assertTrue(chain.called);
+    }
+
+    @Test
+    void anOpaqueNullOriginIsForeignToo() throws Exception {
+        MockHttpServletRequest request = request("/mcp", "POST");
+        request.setSecure(true);
+        request.addHeader("Authorization", "Bearer " + TOKEN);
+        request.addHeader("Origin", "null");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new RecordingFilterChain());
+        assertEquals(403, response.getStatus());
+    }
+
     private void assertProtected(MockHttpServletRequest request) throws Exception {
         request.setSecure(true);
         MockHttpServletResponse response = new MockHttpServletResponse();

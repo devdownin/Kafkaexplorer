@@ -20,6 +20,14 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`/mcp` refuses a foreign browser `Origin` with 403.** The MCP specification requires the server to check
+  `Origin`, and Spring AI's WebMvc transport does not (its security validator defaults to `NOOP`, measured in
+  the 2.0.2 bytecode), so a page the operator merely visits could drive a local MCP server through DNS
+  rebinding — stopped by the bearer token only while it stays secret, and the development stack ships one.
+  `explorer.mcp.allowed-origins` (empty) names the pages allowed; a request with no `Origin` (an agent, a
+  server) is not concerned, and the console under `/api/mcp/**` neither. `verify-offline.sh` now packages
+  the skills catalogue and stubs the three-argument `CachedSchemaRegistryClient`, without which every
+  context that enabled MCP, and the compile itself, failed offline while CI was green.
 - **The demo's agent moves to 0.50.0 and turns its read cache on.** Topics and tables are kept 60 s; a topic's
   configuration and description, a schema and the forecastable metrics 5 min; every other Explorer tool is
   declared at 0 s, since the cache empties itself on a tool it does not know. Supervision bypasses it.

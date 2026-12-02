@@ -50,6 +50,7 @@ public class McpHttpSecurityConfiguration {
         } else {
             throw new IllegalStateException("Unsupported explorer.mcp.auth-mode; expected bearer or oauth2");
         }
+        filter.setAllowedOrigins(properties.getAllowedOrigins());
         registration.setFilter(filter);
         registration.addUrlPatterns("/mcp", "/mcp/*", "/api/mcp/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);

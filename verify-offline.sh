@@ -84,6 +84,7 @@ cat > "$WORK/stubs/io/confluent/kafka/schemaregistry/client/CachedSchemaRegistry
 package io.confluent.kafka.schemaregistry.client;
 public class CachedSchemaRegistryClient implements SchemaRegistryClient {
     public CachedSchemaRegistryClient(String baseUrl, int identityMapCapacity) {}
+    public CachedSchemaRegistryClient(String baseUrl, int identityMapCapacity, java.util.Map<String, ?> configs) {}
     public SchemaMetadata getLatestSchemaMetadata(String subject) throws Exception { return null; }
 }
 EOF
@@ -146,6 +147,12 @@ fi
 #   ./verify-offline.sh --include-tag=mcp-agent-eval
 #
 # The `=` form is the one recognised, which is the form every invocation in this repository uses.
+# The pom packages the reviewed skills from .agents/skills under mcp-skills/ (a second <resource>);
+# javac knows nothing of it, so every context that enables MCP failed on a missing catalog.txt here
+# while CI, which builds through Maven, was green.
+mkdir -p "$WORK/classes/mcp-skills"
+(cd .agents/skills && find . \( -name catalog.txt -o -name SKILL.md \) -exec cp --parents {} "$WORK/classes/mcp-skills/" \;)
+
 echo "==> Running tests"
 EXCLUDE_TAGS=""
 for tag in llm-eval mcp-agent-eval assistant-eval; do

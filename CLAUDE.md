@@ -354,7 +354,8 @@ The rules below bind before that note has been read:
   holds no token) and covers every non-GET plus `/calls/replay`; an endpoint added later is
   therefore covered by default rather than left open by omission. `explorer.mcp.auth-token` empty
   means **503**, not an open endpoint, and a cleartext request means **426** unless
-  `explorer.mcp.require-tls` is off. It is a static token an operator distributes, not OAuth —
+  `explorer.mcp.require-tls` is off. A browser `Origin` not in `explorer.mcp.allowed-origins` is **403**
+  on `/mcp`, checked first, because Spring AI's transport validates none. It is a static token an operator distributes, not OAuth —
   phase 5b still stands.
 - **One identity, and it is the authenticated one.** `McpToolInterceptor` reads
   `McpCallerContext.authenticated()` and falls back to the MCP session id only for transports that
