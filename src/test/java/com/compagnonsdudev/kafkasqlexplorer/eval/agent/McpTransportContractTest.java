@@ -115,7 +115,9 @@ class McpTransportContractTest {
                 org.springframework.web.servlet.function.RouterFunction.class))
                 .withFailMessage("the bound transport is not the streamable one, so /mcp is not an "
                         + "endpoint at all — check spring.ai.mcp.server.protocol")
-                .containsExactly("webMvcStreamableServerRouterFunction");
+                // The streamable router, and the 2026-07-28 one nested under its version predicate:
+                // McpModernTransportContractTest is the other half.
+                .containsExactlyInAnyOrder("webMvcStreamableServerRouterFunction", "mcpModernRouterFunction");
     }
 
     @AfterAll

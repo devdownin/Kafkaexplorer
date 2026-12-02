@@ -20,6 +20,19 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`/mcp` speaks MCP 2026-07-28 beside 2025-11-25.** Spring AI moves to 2.1.0 (MCP Java SDK 2.2.0), whose
+  new-protocol server can only *replace* the old one; so the 2025 server stays as it was and a stateless
+  2026-07-28 server is routed beside it on the same path, chosen by the request's `MCP-Protocol-Version`
+  (no `initialize`, no session, `server/discover`, `-32022` naming the versions served). Its tools,
+  resources and prompts are the 2025 server's specifications, adapted **after** `McpToolInterceptor` has
+  wrapped them: quarantine, the runtime switch, per-tool authorisation, approval tokens, the rate limit,
+  the output ceiling, DLP and the audit record apply to both protocols through one code path, and the
+  bearer, TLS and `Origin` filters cover both. `McpModernTransportContractTest` drives it with the SDK's
+  own 2026 client: same tool list as 2025, a switched-off tool refused with the same `-32044`, a call
+  recorded under the credential.
+- **The console's try-it and surfaces pages read every specification list.** Spring AI declares two
+  beans of the same list type (`toolSpecs` and `syncTools`), and `getIfAvailable()` answers `null` when
+  there are two, so a reader that asked for "the" list got none. `McpSpecifications.all` merges them.
 - **`/mcp` refuses a foreign browser `Origin` with 403.** The MCP specification requires the server to check
   `Origin`, and Spring AI's WebMvc transport does not (its security validator defaults to `NOOP`, measured in
   the 2.0.2 bytecode), so a page the operator merely visits could drive a local MCP server through DNS

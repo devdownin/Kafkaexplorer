@@ -536,6 +536,29 @@ N'EXISTE", with the tooltip saying the setting is the posture for when the first
 flip on their own the day it does, because both ask the catalogue rather than a constant — and the
 "hidden by read-only" row stops being a branch only a test can reach.
 
+## Two protocols on one path, one set of guards
+
+`/mcp` serves MCP 2025-11-25 (and earlier) and MCP 2026-07-28. Spring AI 2.1.0 can serve the new
+protocol, but `spring.ai.mcp.server.protocol` takes one value and `MODERN` drops every 2025 client, so
+`McpModernServerConfiguration` builds a stateless 2026 server beside the autoconfigured one and nests
+its router under a predicate on `MCP-Protocol-Version`: a version that is not one of the four 2025
+ones goes to the new server (an unknown one included, which it answers with `-32022` and the versions
+it serves); `initialize`, which carries no version, and every later 2025 request stay where they were.
+
+**The new server's tools are the old server's specifications, already wrapped.** Scanning the
+`@McpTool` methods a second time would have produced tools without one guard. Adapting the list
+`McpToolInterceptor` has wrapped means the two protocols reach one implementation through one set of
+guards, and a guard added later covers both without anyone remembering the second. The adapters call
+the legacy handler with a `null` exchange — nothing here reads it, and the identity comes from the
+bearer filter — and re-raise a legacy `McpError` with the same code, except `-32002` (resource not
+found), which 2026-07-28 replaced with `-32602`.
+
+**The lists are read once every singleton exists**, and **all of them**: the first version read them
+at bean creation and got nothing, and `ObjectProvider.getIfAvailable()` answers `null` when Spring AI
+declares two beans of the same list type (`toolSpecs` and `syncTools`), which it does. The console's
+try-it and surfaces pages had the same blind spot; `McpSpecifications.all` is the one reader now.
+`McpModernTransportContractTest` is the proof, and it uses the SDK's own 2026 client.
+
 ## The bearer boundary, and the four places it met code that assumed there was none
 
 `/mcp` is behind a bearer token (`explorer.mcp.auth-token`, refused in cleartext unless

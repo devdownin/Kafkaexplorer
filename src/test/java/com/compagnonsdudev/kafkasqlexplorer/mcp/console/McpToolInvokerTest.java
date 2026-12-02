@@ -50,6 +50,11 @@ class McpToolInvokerTest {
             public List<SyncToolSpecification> getIfAvailable() {
                 return specs;
             }
+
+            @Override
+            public java.util.stream.Stream<List<SyncToolSpecification>> orderedStream() {
+                return java.util.stream.Stream.of(specs);
+            }
         });
     }
 
