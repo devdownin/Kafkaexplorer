@@ -257,6 +257,10 @@ file wires the pair. There were two, and the deletion of the other is the point:
   links open the Explorer (`/topic/…`, `/dead-letter`). `docs/demo-agent-check.py` holds every topic
   and group a hint names to what the seeder creates, in both demo shapes, in `compose-lint`: a renamed
   topic would otherwise leave the agent measuring nothing, read as `UNKNOWN` with no visible cause.
+  **The agent talks MCP 2026-07-28 to the Explorer** (agent 0.60.0 onwards,
+  `KEX_MCP_KAFKA_EXPLORER_PROTOCOL=MODERN`): no `initialize`, no session, the version and capabilities on
+  every request. The Explorer serves it beside 2025-11-25 on the same `/mcp`, through the same guards, so
+  `LEGACY` puts the agent back on the older protocol without touching the Explorer.
   **The agent's read cache is on in the demo** (agent 0.50.0 onwards, `KEX_AGENT_TOOLS_READ_CACHE_ENABLED`,
   `false` turns it off): a conversation that asks for the topic list twice in a minute reads the cluster
   once. Supervision and automations bypass it — they conclude on the present state. Only what changes

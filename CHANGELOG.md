@@ -20,6 +20,8 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The demo's agent talks MCP 2026-07-28 to the Explorer.** Agent pinned to 0.60.0, the first release that opens
+  a 2026-07-28 connection, with `KEX_MCP_KAFKA_EXPLORER_PROTOCOL=MODERN` (`LEGACY` goes back to 2025-11-25).
 - **`/mcp` refuses a foreign browser `Origin` with 403.** The MCP specification requires the server to check
   `Origin`, and Spring AI's WebMvc transport does not (its security validator defaults to `NOOP`, measured in
   the 2.0.2 bytecode), so a page the operator merely visits could drive a local MCP server through DNS
