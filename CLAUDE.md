@@ -420,7 +420,10 @@ The rules below bind before that note has been read:
   endpoint** (SSE bound where `/mcp` was advertised, and the SPA catch-all swallowing the path), and
   ~1500 tests reading beans could not see it. So one test talks to a bound port as a third-party
   client — the handshake, `tools/list`, a real call — and the two together are what "the tool works"
-  means. `docs/notes/mcp-server.md` carries what each found.
+  means. `docs/notes/mcp-server.md` carries what each found. **MCP 2026-07-28 is served beside it on
+  the same path** (`McpModernServerConfiguration`, routed by `MCP-Protocol-Version`), built from the
+  *wrapped* specifications so every guard covers both protocols; `McpModernTransportContractTest` is its
+  wire-level half, with the SDK's own 2026 client. Never scan `@McpTool` a second time for it.
 
 ## Security
 
