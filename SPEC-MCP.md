@@ -97,6 +97,8 @@ Transports :
 
 > **État livré (2026-09).** OAuth 2.1 n'est pas implémenté — c'est la phase 5b, et elle change le contrat de déploiement. Ce qui est livré à sa place est un **jeton bearer statique** (`explorer.mcp.auth-token`), fail-closed — sans jeton configuré, `/mcp` répond 503 plutôt que de s'ouvrir — sur TLS exigé par défaut (`explorer.mcp.require-tls`, 426 en clair). Le jeton n'est jamais retenu tel quel : son empreinte SHA-256 est l'identité que porte le trail et sur laquelle mordent la quarantaine et la limite de débit. C'est un intérim, pas la cible : il ne valide ni issuer ni audience et ne se révoque que par redéploiement. `docs/notes/mcp-server.md` est le registre d'implémentation.
 
+> **État livré (2026-12).** Le même `/mcp` sert deux révisions du protocole, distinguées par l'en-tête `MCP-Protocol-Version` : 2025-11-25 et antérieures (avec `initialize` et session, ce que décrit ce document) et 2026-07-28 (sans `initialize` ni session : `server/discover`, version et capacités dans chaque requête, `-32020` / `-32022` sur un désaccord d'en-tête ou de version). La seconde est construite à partir des mêmes outils déjà gardés : l'identité, la quarantaine, la limite de débit, le DLP et l'audit s'appliquent aux deux. Détail et raisons : `docs/notes/mcp-server.md`.
+
 > Conséquence sur la supervision : en HTTP stateless, une « session » est une abstraction de l'écran, reconstruite depuis les appels partageant la même identité et le même `client_info` de l'`initialize`. L'écran le dit (§6.4) plutôt que de laisser croire à un suivi de session serveur.
 
 ### 5.3 Contrats communs

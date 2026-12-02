@@ -260,6 +260,14 @@ JSON-RPC — `list_topics`, `consume`, `describe_consumer_group` — which answe
 questions an engineer actually asks. What is exposed here is SQL over vanilla Kafka, schema
 inference, and the correlation tools; the Kafka control plane is deliberately delegated elsewhere.
 
+**Two protocol revisions on one endpoint.** `/mcp` speaks MCP 2025-11-25 (and the three before it, with
+a session) and MCP 2026-07-28 (stateless: `server/discover`, the version and capabilities on every
+request), told apart by the `MCP-Protocol-Version` header. The 2026 server is built from the same,
+already guarded tool specifications, so quarantine, the runtime switch, the rate limit, DLP and the
+audit trail cover both, and the bearer, TLS and `Origin` checks run before routing. On 2026-07-28 the
+server also declares the Skills extension (`io.modelcontextprotocol/skills`) and answers `skills/list`
+and `skills/get` for its five `kafka-*` skills; 2025 clients read the same list from `kex://skills`.
+
 For an interactive, source-backed walkthrough of Skills, Tools, Resources, Prompts and
 the Kex-anHarness → KafkaExplorer call graph, open **MCP → MCP Guide** in the app,
 or read the [public illustrated guide](mcp-guide.html).
