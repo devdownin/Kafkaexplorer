@@ -570,6 +570,30 @@ Two details cost a round each. A result's `resultType` must be a record **compon
 components only, and a constant accessor left the field out of the wire. And the engineering skills
 are filtered at the catalogue, not at each reader, so the console keeps them and no MCP surface can.
 
+## The 2026 server, finished: who called, what it may send, what a client may keep
+
+Four things the first cut of `McpModernServerConfiguration` left open, each closed where it is observable:
+
+- **The audit names the client.** The 2025 handler this module reuses asks an exchange for the client's
+  name, and a stateless request has no exchange — so a 2026 call was recorded with no client, and the
+  console could not tell two agents apart. The adapter reads `clientInfo` from the request context and
+  carries it (`McpCallerContext.withClient`) to the interceptor, as `name/version (MCP 2026-07-28)`: the
+  revision is part of what the trail says.
+- **A body is bounded.** `explorer.mcp.modern.max-request-bytes` (1 MiB; the SDK's own default is 16 MiB)
+  answers `413` past it. A request body is read whole before it is parsed, and the arguments here are a
+  topic name and a limit.
+- **Arguments are validated against the tool's schema**, by the SDK's default validator, the same one the
+  2025 server uses; a wrong type is a tool error that names the field (`/limit: string found, integer
+  expected`), not a deserialisation failure inside the tool. `McpModernTransportContractTest` holds it.
+- **Lists carry their freshness.** `tools/list` and `prompts/list` answer `ttlMs` 300000 and
+  `cacheScope: private` (`explorer.mcp.modern.list-ttl-ms`, 0 turns it off): what exists is fixed at
+  registration, and a runtime switch refuses a call rather than removing the tool, so a client that
+  re-asks every turn only spends a round trip. **Resources are not cached** — `kafka://topics` and its
+  siblings are live snapshots — and `ttlMs` never applies to `tools/call`.
+
+`mcp-probe.sh` reports whether 2026-07-28 is served, and whether the Skills extension is declared, without
+failing an Explorer that predates it.
+
 ## The bearer boundary, and the four places it met code that assumed there was none
 
 `/mcp` is behind a bearer token (`explorer.mcp.auth-token`, refused in cleartext unless

@@ -20,6 +20,13 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The MCP 2026-07-28 server, finished.** A 2026 call is now audited with the client it declared and the
+  revision it came in on (`name/version (MCP 2026-07-28)`; it was recorded with no client). A request body
+  past `explorer.mcp.modern.max-request-bytes` (1 MiB, the SDK default being 16 MiB) is refused with 413.
+  `tools/list` and `prompts/list` answer `ttlMs` 300000 with `cacheScope: private`
+  (`explorer.mcp.modern.list-ttl-ms`); resources stay uncached since some are live snapshots. Tool
+  arguments are validated against the tool's schema and the refusal names the field. `mcp-probe.sh`
+  reports whether 2026-07-28 and the Skills extension are served, without failing an older Explorer.
 - **The MCP Skills extension (SEP-2640) on MCP 2026-07-28.** `server/discover` declares
   `io.modelcontextprotocol/skills`, and `skills/list` / `skills/get` return each skill's URI, unchanged
   frontmatter and complete manifest (SHA-256 digest and size of the bytes `resources/read` serves), with

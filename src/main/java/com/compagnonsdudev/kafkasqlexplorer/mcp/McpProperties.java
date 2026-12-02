@@ -41,6 +41,7 @@ public class McpProperties {
     private List<String> allowedOrigins = List.of();
     private Tools tools = new Tools();
     private RateLimit rateLimit = new RateLimit();
+    private Modern modern = new Modern();
     private Console console = new Console();
     private Dlp dlp = new Dlp();
     private List<String> allowedTopicPrefixes = List.of(ANY);
@@ -148,6 +149,26 @@ public class McpProperties {
         public String getDenied() { return denied; }
         public void setDenied(String denied) { this.denied = denied; }
     }
+    /**
+     * The MCP 2026-07-28 server, beside the 2025 one on the same path.
+     *
+     * <p>{@code maxRequestBytes} bounds a request body: the SDK's own default is 16 MiB, which is
+     * generous for tool arguments that are a topic name and a limit, and a body is read whole before
+     * it is parsed. {@code listTtlMs} is how long a client may keep {@code tools/list} and
+     * {@code prompts/list} (the answer's {@code ttlMs}, {@code cacheScope: private}): both are fixed
+     * at registration — the allow/deny lists and read-only decide what exists, and a runtime switch
+     * refuses a call rather than removing the tool — so a client that re-asks every turn only spends
+     * a round trip. Resources are deliberately not cached: {@code kafka://topics} and its siblings
+     * are live snapshots. {@code ttlMs} never applies to {@code tools/call}.
+     */
+    public static class Modern {
+        private int maxRequestBytes = 1_048_576;
+        private long listTtlMs = 300_000L;
+        public int getMaxRequestBytes() { return maxRequestBytes; }
+        public void setMaxRequestBytes(int maxRequestBytes) { this.maxRequestBytes = Math.max(1_024, maxRequestBytes); }
+        public long getListTtlMs() { return listTtlMs; }
+        public void setListTtlMs(long listTtlMs) { this.listTtlMs = Math.max(0L, listTtlMs); }
+    }
     public static class RateLimit {
         private int callsPerMinute = 120;
         private int burst = 20;
@@ -220,6 +241,8 @@ public class McpProperties {
     public long getHardMaxBudgetMs() { return hardMaxBudgetMs; }
     public void setHardMaxBudgetMs(long hardMaxBudgetMs) { this.hardMaxBudgetMs = hardMaxBudgetMs; }
     public RateLimit getRateLimit() { return rateLimit; }
+    public Modern getModern() { return modern; }
+    public void setModern(Modern modern) { this.modern = modern; }
     public void setRateLimit(RateLimit rateLimit) { this.rateLimit = rateLimit; }
     public String getAuditTopic() { return auditTopic; }
     public void setAuditTopic(String auditTopic) { this.auditTopic = auditTopic; }

@@ -11,6 +11,7 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecificatio
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceTemplateSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpError;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.security.McpCallerContext;
 import org.springframework.ai.mcp.modern.McpSchemaConverter;
 import org.springframework.ai.mcp.modern.SyncResourceRegistration;
 import org.springframework.ai.mcp.modern.SyncResourceTemplateRegistration;
@@ -39,9 +40,9 @@ final class LegacySpecificationAdapters {
 
     static List<McpSyncTool> tools(List<SyncToolSpecification> specifications) {
         return specifications.stream().map(spec -> McpSyncTool.of(McpSchemaConverter.toModern(spec.tool()),
-                (context, request) -> McpSyncResponse.result(translated(() -> McpSchemaConverter.toModern(
-                        spec.callHandler().apply(null, McpSchemaConverter.toLegacy(request)))))))
-                .toList();
+                (context, request) -> McpSyncResponse.result(translated(() -> McpCallerContext.withClient(
+                        client(context), () -> McpSchemaConverter.toModern(
+                                spec.callHandler().apply(null, McpSchemaConverter.toLegacy(request)))))))).toList();
     }
 
     static List<SyncResourceRegistration> resources(List<SyncResourceSpecification> specifications) {
@@ -65,6 +66,14 @@ final class LegacySpecificationAdapters {
                 (context, request) -> McpSyncResponse.result(translated(() -> McpSchemaConverter.toModern(
                         spec.promptHandler().apply(null, McpSchemaConverter.toLegacy(request)))))))
                 .toList();
+    }
+
+    /** {@code name/version}, as the 2025 path records it, plus the revision the call came in on. */
+    static String client(io.modelcontextprotocol.modern.server.McpRequestContext context) {
+        var info = context == null ? null : context.clientInfo();
+        if (info == null || info.name() == null) return null;
+        String name = info.version() == null ? info.name() : info.name() + "/" + info.version();
+        return name + " (MCP " + McpModernServerConfiguration.VERSION + ")";
     }
 
     static <T> T translated(Supplier<T> call) {
