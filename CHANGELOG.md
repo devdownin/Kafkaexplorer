@@ -20,6 +20,14 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The MCP Skills extension (SEP-2640) on MCP 2026-07-28.** `server/discover` declares
+  `io.modelcontextprotocol/skills`, and `skills/list` / `skills/get` return each skill's URI, unchanged
+  frontmatter and complete manifest (SHA-256 digest and size of the bytes `resources/read` serves), with
+  `resultType`, `ttlMs` and `cacheScope`; an unknown URI is `-32602`. The Java SDK has no implementation,
+  so `SkillsFeature` is one. 2025 clients keep the `kex://skills` resource.
+- **The engineering skills are no longer published over MCP.** `kafkaexplorer-ci-repair` and
+  `kafkaexplorer-release` operate on this repository, not on a cluster; they stay in `.agents/skills/` and
+  in the console.
 - **The demo's agent talks MCP 2026-07-28 to the Explorer.** Agent pinned to 0.60.0, the first release that opens
   a 2026-07-28 connection, with `KEX_MCP_KAFKA_EXPLORER_PROTOCOL=MODERN` (`LEGACY` goes back to 2025-11-25).
 - **`/mcp` speaks MCP 2026-07-28 beside 2025-11-25.** Spring AI moves to 2.1.0 (MCP Java SDK 2.2.0), whose

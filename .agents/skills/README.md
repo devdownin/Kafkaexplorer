@@ -7,6 +7,8 @@ See [MCP and Skills guide](../../docs/mcp-skills.md) for supported MCP tools,
 setup, testing and client installation. The `kafka-*` skills use the scoped,
 read-only KafkaExplorer MCP server; `kafkaexplorer-*` skills operate on the
 authorized repository and its CI. No skill makes cluster writes by default.
+Only the `kafka-*` skills are published over MCP; the `kafkaexplorer-*` ones are
+for agents working on this repository.
 
 Use client-native discovery of `.agents/skills/` where supported; otherwise
 copy/symlink the selected skill folder to the client's supported skill directory.

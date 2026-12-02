@@ -118,8 +118,12 @@ public class McpModernServerConfiguration {
     @Bean
     McpServer mcpModernServer(McpServerProperties server, InMemorySyncToolRepository toolRepository,
                               InMemorySyncResourceRepository resourceRepository,
-                              InMemorySyncPromptRepository promptRepository) {
-        return McpServer.builder()
+                              InMemorySyncPromptRepository promptRepository,
+                              ObjectProvider<com.compagnonsdudev.kafkasqlexplorer.mcp.skills.McpSkillCatalog> skills) {
+        var builder = McpServer.builder();
+        // The Skills extension only where the skills are: its declaration promises skills/list.
+        skills.ifAvailable(catalog -> builder.feature(new SkillsFeature(catalog, jsonMapper())));
+        return builder
                 .serverInfo(McpSchema.Implementation.builder(server.getName(), server.getVersion()).build())
                 .instructions(server.getInstructions())
                 .supportedVersions(List.of(VERSION))

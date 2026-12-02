@@ -25,7 +25,7 @@ class McpSkillCatalogTest {
                         "kafka-security-review", "kafka-schema-evolution");
         var resources = new McpSkillResources(catalogue, new McpProperties());
 
-        for (var entry : catalogue.entries()) {
+        for (var entry : catalogue.publishedEntries()) {
             String name = entry.name();
             String content = resources.read(name);
             byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
@@ -39,6 +39,19 @@ class McpSkillCatalogTest {
             assertThat(entry.resources().getFirst().size()).isEqualTo(bytes.length);
             assertThat(entry.resources().getFirst().digest()).isEqualTo(digest);
         }
+    }
+
+    @Test
+    void the_engineering_skills_are_not_published_over_mcp() {
+        // They operate on this repository's CI and release, not on a cluster an agent is operating.
+        assertThat(catalogue.publishedEntries()).extracting(McpSkillCatalog.Entry::name)
+                .containsExactlyInAnyOrder("kafka-incident-triage", "kafka-forecast-analyst",
+                        "kafka-data-architect", "kafka-security-review", "kafka-schema-evolution");
+        var resources = new McpSkillResources(catalogue, new McpProperties());
+        assertThat(resources.catalogue()).doesNotContain("kafkaexplorer-");
+        assertThatThrownBy(() -> resources.read("kafkaexplorer-release")).isInstanceOf(RuntimeException.class);
+        // Still known to the console, which labels them.
+        assertThat(catalogue.find("kafkaexplorer-release")).isPresent();
     }
 
     @Test

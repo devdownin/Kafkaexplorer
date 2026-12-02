@@ -225,7 +225,7 @@ public class McpServerConfiguration {
 
     /**
      * Skills are immutable packaged resources; they have no access to Kafka or credentials.
-     * MCP extension negotiation stays disabled until the Java SDK supports SEP-2640 methods.
+     * Served as resources to every client, and as the Skills extension (SEP-2640) to 2026-07-28 ones.
      */
     @Bean
     McpSkillCatalog mcpSkillCatalog() {
