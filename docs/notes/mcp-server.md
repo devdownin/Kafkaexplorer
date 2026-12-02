@@ -121,7 +121,9 @@ narrow, and the caller pays one round trip to keep the truth.
 takes the list the framework built and hands back the same tools with wrapped handlers. It wraps the
 **stateful** specification, which is what the shipped `STREAMABLE` protocol produces; switching
 `spring.ai.mcp.server.protocol` to `STATELESS` produces a different type this does not see, and
-would silently drop all three guarantees above.
+would silently drop all three guarantees above. The 2026-07-28 server is built **from this wrapped
+list** (see *Two protocols on one path*), never from a second scan of the `@McpTool` methods: the
+protocol changes, the tools and their guards do not.
 
 ## MCP has two error channels, and which one a refusal takes decides who reads it
 
