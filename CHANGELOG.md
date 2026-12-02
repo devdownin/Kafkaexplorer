@@ -20,6 +20,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The demo's agent moves to 0.50.0 and turns its read cache on.** Topics and tables are kept 60 s; a topic's
+  configuration and description, a schema and the forecastable metrics 5 min; every other Explorer tool is
+  declared at 0 s, since the cache empties itself on a tool it does not know. Supervision bypasses it.
+  `KEX_AGENT_TOOLS_READ_CACHE_ENABLED=false` turns it off. `docs/demo-agent-check.py` now holds the declared
+  names to the Explorer's `@McpTool`s in both directions.
 - **`demo-menu` refuses a file at `.forecast-stack` before the first question.** The menu writes its state
   only after every answer is given, so a file or a broken symlink at that path surfaced as a bare
   `mkdir: File exists` at the very end. `demo.sh`, `bin/forecast-stack.sh` and `demo.ps1` already checked;

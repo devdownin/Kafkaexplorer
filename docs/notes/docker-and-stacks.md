@@ -257,6 +257,18 @@ file wires the pair. There were two, and the deletion of the other is the point:
   links open the Explorer (`/topic/…`, `/dead-letter`). `docs/demo-agent-check.py` holds every topic
   and group a hint names to what the seeder creates, in both demo shapes, in `compose-lint`: a renamed
   topic would otherwise leave the agent measuring nothing, read as `UNKNOWN` with no visible cause.
+  **The agent's read cache is on in the demo** (agent 0.50.0 onwards, `KEX_AGENT_TOOLS_READ_CACHE_ENABLED`,
+  `false` turns it off): a conversation that asks for the topic list twice in a minute reads the cluster
+  once. Supervision and automations bypass it — they conclude on the present state. Only what changes
+  slowly is kept (topics and tables 60 s; a topic's configuration and description, a schema and the
+  forecastable metrics 5 min), through `SPRING_APPLICATION_JSON`, because relaxed binding turns the
+  underscores of a map key from an environment variable into dots. **Every other Explorer tool is
+  declared at 0 s, and that is load-bearing**: the cache treats a tool it does not know as a possible
+  write and empties what it holds for the connection, so an undeclared measurement tool would wipe the
+  cache at every call. `docs/demo-agent-check.py` holds the list to the Explorer's `@McpTool` names in
+  both directions, so a renamed or added tool fails `compose-lint` instead of silently uncaching. The
+  cost, measured by the agent's conversation evaluation: a topic created less than 60 s ago can be
+  answered missing.
   The cycle stays on demand (*Exécuter maintenant*): an autonomous one would spend the OpenRouter
   quota every five minutes. Names carry accents; the agent image's locale is UTF-8, which Java needs
   to read them from the environment (measured: under a POSIX locale they arrive mangled).

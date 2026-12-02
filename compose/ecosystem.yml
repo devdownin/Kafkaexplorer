@@ -42,7 +42,7 @@ services:
   agent:
     # Pinned like every other image here: `latest` would serve whatever was published on the
     # day of the pull, and the agent's MCP contract is tested against a given Explorer release.
-    image: ${KEX_AGENT_IMAGE_NAMESPACE:-compagnonsdudev}/kex-agent-ai:${KEX_AGENT_IMAGE_TAG:-0.43.0}
+    image: ${KEX_AGENT_IMAGE_NAMESPACE:-compagnonsdudev}/kex-agent-ai:${KEX_AGENT_IMAGE_TAG:-0.50.0}
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${KEX_AGENT_PORT:-8081}:8081"
     # `service_started`: the agent's MCP clients connect lazily, at the first request, so
@@ -66,6 +66,16 @@ services:
       # The bearer the Control Center and /api/** ask for. Without one the agent answers 503.
       KEX_AGENT_API_KEY: ${KEX_AGENT_API_KEY:-dev-only-agent-key}
       KAFKA_EXPLORER_URL: http://explorer:8080
+      # The agent's read cache (0.50.0 onwards): a conversation that asks for the topic list twice in a
+      # minute reads the cluster once. Supervision and automations bypass it by construction (they
+      # conclude on the present state). Only what changes slowly is kept — topics, tables, a topic's
+      # configuration, a schema, the forecastable metrics; every other Explorer tool is declared at 0s,
+      # because a tool the cache does not know is treated as a possible write and empties what it holds
+      # for the connection. A tool added later is therefore safe, just uncached until listed here.
+      # The cost, measured by the agent's conversation eval: a topic created less than 60 s ago can be
+      # answered missing. false turns it off.
+      KEX_AGENT_TOOLS_READ_CACHE_ENABLED: ${KEX_AGENT_TOOLS_READ_CACHE_ENABLED:-true}
+      SPRING_APPLICATION_JSON: '{"kex":{"agent":{"tools":{"read-cache":{"ttl":{"kex_build_join":"0s","kex_compare_process_state":"0s","kex_compare_traces":"0s","kex_compare_windows":"0s","kex_consumer_lag":"0s","kex_consumer_lag_trend":"0s","kex_deduce_data_model":"0s","kex_describe_topic":"5m","kex_diagnose_consumer":"0s","kex_dlq_diagnosis":"0s","kex_dlq_review":"0s","kex_flow_health":"0s","kex_forecast_metric":"0s","kex_get_audit":"0s","kex_get_forecast_quality":"0s","kex_get_shadow_comparison":"0s","kex_incident_evidence":"0s","kex_infer_schema":"5m","kex_list_forecast_threshold_reaches":"0s","kex_list_forecastable_metrics":"5m","kex_list_predicted_threshold_breaches":"0s","kex_list_tables":"60s","kex_list_topics":"60s","kex_metric_history":"0s","kex_preview_messages":"0s","kex_process_health":"0s","kex_resume_trace":"0s","kex_run_audit":"0s","kex_sql_query":"0s","kex_suggest_kpis":"0s","kex_topic_activity":"0s","kex_topic_configuration":"5m","kex_topic_policy_review":"0s","kex_trace_key":"0s"}}}}}}'
       EXPLORER_MCP_AUTH_TOKEN: ${EXPLORER_MCP_AUTH_TOKEN:-dev-only-mcp-token}
       # SpectraLLM as a second MCP server, through the agent's own relaxed binding. The agent
       # keeps spectra_search, spectra_list_documents and spectra_preview_document, and refuses
