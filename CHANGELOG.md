@@ -20,6 +20,8 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The demo's agent talks MCP 2026-07-28 to the Explorer.** Agent pinned to 0.60.0, the first release that opens
+  a 2026-07-28 connection, with `KEX_MCP_KAFKA_EXPLORER_PROTOCOL=MODERN` (`LEGACY` goes back to 2025-11-25).
 - **`/mcp` speaks MCP 2026-07-28 beside 2025-11-25.** Spring AI moves to 2.1.0 (MCP Java SDK 2.2.0), whose
   new-protocol server can only *replace* the old one; so the 2025 server stays as it was and a stateless
   2026-07-28 server is routed beside it on the same path, chosen by the request's `MCP-Protocol-Version`
