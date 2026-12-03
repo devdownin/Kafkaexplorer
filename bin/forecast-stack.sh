@@ -16,6 +16,11 @@ for arg in "$@"; do
 done
 umask 077
 state_dir=.forecast-stack
+# 32 random bytes as hex: openssl when present, /dev/urandom otherwise (Git Bash on Windows ships no openssl).
+random_hex() {
+  if command -v openssl >/dev/null; then openssl rand -hex 32
+  else head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; fi
+}
 for dir in "$state_dir" "$state_dir/config"; do
   if [[ ( -e "$dir" || -L "$dir" ) && ! -d "$dir" ]]; then
     echo "Cannot prepare $dir: a file or broken symlink already exists at that path. Remove it (rm -f $dir) and rerun." >&2
@@ -25,14 +30,13 @@ done
 mkdir -p "$state_dir/config"
 # Atomic no-clobber writes: subsequent runs retain credentials and reviewed configuration.
 if [[ ! -e "$state_dir/.env" ]]; then
-  command -v openssl >/dev/null || { echo 'openssl is required to generate credentials.' >&2; exit 1; }
   env_tmp=$(mktemp "$state_dir/.env.XXXXXX")
   trap 'rm -f "$env_tmp"' EXIT
   {
-    echo "FORECAST_POSTGRES_PASSWORD=$(openssl rand -hex 32)"
-    echo "TIMESFM_TOKEN=$(openssl rand -hex 32)"
-    echo "EXPLORER_MCP_AUTH_TOKEN=$(openssl rand -hex 32)"
-    echo "KEX_AGENT_API_KEY=$(openssl rand -hex 32)"
+    echo "FORECAST_POSTGRES_PASSWORD=$(random_hex)"
+    echo "TIMESFM_TOKEN=$(random_hex)"
+    echo "EXPLORER_MCP_AUTH_TOKEN=$(random_hex)"
+    echo "KEX_AGENT_API_KEY=$(random_hex)"
     echo 'FORECAST_ENVIRONMENTS=local'
   } > "$env_tmp"
   if ln "$env_tmp" "$state_dir/.env" 2>/dev/null; then :; fi
@@ -41,8 +45,7 @@ if [[ ! -e "$state_dir/.env" ]]; then
 fi
 # A state file written before the agent joined the demos has no bearer for it: add one, once.
 if ! grep -q '^KEX_AGENT_API_KEY=' "$state_dir/.env"; then
-  command -v openssl >/dev/null || { echo 'openssl is required to generate credentials.' >&2; exit 1; }
-  printf 'KEX_AGENT_API_KEY=%s\n' "$(openssl rand -hex 32)" >> "$state_dir/.env"
+  printf 'KEX_AGENT_API_KEY=%s\n' "$(random_hex)" >> "$state_dir/.env"
 fi
 if [[ ! -e "$state_dir/config/forecasts.yml" ]]; then
   (set -o noclobber; printf '# Save the reviewed configuration assistant export here.\n{}\n' > "$state_dir/config/forecasts.yml") || true

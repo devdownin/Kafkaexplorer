@@ -351,7 +351,10 @@ copy_to_clipboard() { # the value goes through stdin, never through the argument
   else return 1; fi
 }
 
-random_token() { openssl rand -hex 32; }
+random_token() { # openssl when present, /dev/urandom otherwise (Git Bash on Windows has no openssl)
+  if command -v openssl > /dev/null; then openssl rand -hex 32
+  else head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; fi
+}
 
 renew_tokens() {
   local f=$state_dir/.env tmp key note=''
@@ -359,7 +362,6 @@ renew_tokens() {
     echo 'No generated credentials yet: they are created at the first start. Start the demo once, then renew.'
     return 0
   fi
-  command -v openssl > /dev/null || { echo 'openssl is required to generate a token: install it, then run this again.' >&2; return 1; }
   for key in KEX_AGENT_API_KEY EXPLORER_MCP_AUTH_TOKEN; do
     [[ $(origin_of "$key") == generated ]] || note="$note $key"
   done
