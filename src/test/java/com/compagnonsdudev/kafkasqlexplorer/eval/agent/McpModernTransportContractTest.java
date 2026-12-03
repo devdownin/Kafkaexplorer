@@ -214,6 +214,62 @@ class McpModernTransportContractTest {
         assertThat((long) bytes.length).isEqualTo(entry.path("size").asLong());
     }
 
+    private McpSyncClient namedClient(String name, String version) {
+        var transport = HttpClientMcpTransport.builder("http://localhost:" + port + "/mcp")
+                .requestCustomizer(McpHttpRequestCustomizer.fromSync((r, h, c) -> h.set("Authorization", "Bearer " + TOKEN)))
+                .build();
+        return McpClient.sync(transport).clientInfo(McpSchema.Implementation.builder(name, version).build()).build();
+    }
+
+    @Test
+    @DisplayName("a 2026 call is audited with the client it declared and the revision it came in on")
+    void theAuditNamesTheClient() {
+        namedClient("probe-agent", "9.9").tool("kex_list_topics").arguments(Map.of("prefix", "demo.")).call();
+
+        assertThat(recorder.snapshot().getLast().clientInfo()).isEqualTo("probe-agent/9.9 (MCP 2026-07-28)");
+    }
+
+    @Test
+    @DisplayName("arguments are validated against the tool's schema, and the refusal says which")
+    void invalidArgumentsAreRefusedByTheSchema() {
+        McpSchema.CallToolResult result = (McpSchema.CallToolResult) namedClient("probe-agent", "1").tool("kex_list_topics")
+                .arguments(Map.of("prefix", 42, "limit", "abc")).call();
+
+        assertThat(result.isError()).isTrue();
+        assertThat(((McpSchema.TextContent) result.content().getFirst()).text())
+                .contains("Invalid arguments").contains("/limit").contains("/prefix");
+    }
+
+    @Test
+    @DisplayName("tools/list and prompts/list may be kept (private), resources/list may not")
+    void listsCarryTheirFreshness() throws Exception {
+        var tools = result(rpc("tools/list", null, "")).path("result");
+        assertThat(tools.path("ttlMs").asLong()).isEqualTo(300_000L);
+        assertThat(tools.path("cacheScope").asText()).isEqualTo("private");
+        var prompts = result(rpc("prompts/list", null, "")).path("result");
+        assertThat(prompts.path("ttlMs").asLong()).isEqualTo(300_000L);
+        // Live snapshots such as kafka://topics: kept for no time at all.
+        assertThat(result(rpc("resources/list", null, "")).path("result").path("ttlMs").asLong()).isZero();
+    }
+
+    @Test
+    @DisplayName("a request body past explorer.mcp.modern.max-request-bytes is refused with 413")
+    void anOversizedBodyIsRefused() throws Exception {
+        String padding = "x".repeat(2 * 1024 * 1024);
+        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/mcp"))
+                .header("Authorization", "Bearer " + TOKEN)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28")
+                .header("Mcp-Method", "tools/list")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\","
+                        + "\"params\":{\"pad\":\"" + padding + "\"}}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(413);
+    }
+
     @Test
     @DisplayName("the bearer token is still required, whichever protocol is spoken")
     void theTokenStillGuardsTheDoor() throws Exception {

@@ -387,7 +387,8 @@ public class McpToolInterceptor {
     /** What the client declared at {@code initialize}, e.g. {@code claude-code/1.4.2}. */
     private static String clientInfoOf(McpSyncServerExchange exchange) {
         if (exchange == null) {
-            return null;
+            // No initialize, so no exchange: a 2026-07-28 request carries it in _meta (see McpCallerContext).
+            return McpCallerContext.client().orElse(null);
         }
         Implementation client = exchange.getClientInfo();
         if (client == null) {

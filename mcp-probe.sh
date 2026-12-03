@@ -164,5 +164,22 @@ PROMPT=$(payload "$WORK/prompt.json")
 printf '%s' "$PROMPT" | grep -q 'probe-correlation' || fail "prompts/get did not interpolate the correlation key"
 printf '%s' "$PROMPT" | grep -q '"error"' && fail "prompts/get was refused"
 
+# MCP 2026-07-28 is served beside 2025 on the same path (an Explorer from 2.13 on). It is reported,
+# never required: an older Explorer answers this with a refusal, and the probe's job is to say what
+# is bound, not to fail a server that predates the revision.
+echo "→ MCP 2026-07-28 (server/discover)"
+SESSION="" PROTOCOL_VERSION="2026-07-28" call \
+    '{"jsonrpc":"2.0","id":11,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}' \
+    "$WORK/discover.json" "$WORK/discover.headers" 2>/dev/null || true
+DISCOVER=$(payload "$WORK/discover.json" 2>/dev/null || true)
+case "$DISCOVER" in
+    *'"supportedVersions"'*2026-07-28*)
+        case "$DISCOVER" in
+            *'io.modelcontextprotocol/skills'*) echo "   served, with the Skills extension (skills/list, skills/get)" ;;
+            *)                                  echo "   served" ;;
+        esac ;;
+    *) echo "   not served by this Explorer (2025 only) — upgrade to 2.13 or later for 2026-07-28" ;;
+esac
+
 echo
 echo "OK — tools, resources, templates and prompts answer at $ENDPOINT"
