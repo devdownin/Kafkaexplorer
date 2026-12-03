@@ -31,7 +31,7 @@
 # are for --forecast only.
 #
 # Precedence: exported variable > .env at the root > .forecast-stack/.env > default below.
-# Requires Docker Compose v2, curl and openssl (credentials are generated on the first run).
+# Requires Docker Compose v2, curl (credentials are generated on the first run).
 set -euo pipefail
 
 repo_dir=$(cd "$(dirname "$0")" && pwd)
