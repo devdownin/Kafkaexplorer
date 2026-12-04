@@ -815,7 +815,7 @@ l'interprétation de `coverage` ; ils s'exécutent avec le profil optionnel `mcp
 | 5 — Entreprise | per-tool allow/deny enforced by absence, kill switch (read-only lock, per-tool off, quarantine), approval token, rate limit, audit topic + replay | **done** |
 | 5a — Bearer boundary | `McpHttpAuthFilter`: a static token on `/mcp` and on every state-changing `/api/mcp/**` call, TLS required by default, the credential hashed into an identity | **done** |
 | 5b — OAuth 2.1 | `explorer.mcp.auth-mode=oauth2`: JWT resource server (signature, issuer, time, RFC 8707 audience, route and per-tool scopes), RFC 9728 metadata, spec challenges, 503 on an unreachable IdP. Opt-in; the static token stays the default. No authorization server here, and read-only only | **done** |
-| 5c — Taint guard | blocked: nothing to guard until a mutating tool exists | not started |
+| 5c — Taint guard | unblocked by `kex_dlq_replay`, the first mutating tool; until it is built, the `dlq-routes` binding, the `planDigest` and the approval token stand in for it | not started |
 
 Phase 2 before phase 3 is the spec's ordering and it is kept: instrumentation added after the
 fact is instrumentation that never gets added.

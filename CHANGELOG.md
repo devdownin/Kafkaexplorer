@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A metric refresh cycle is bounded by its own tick (D10 closed).** The refresh loop stops
+  *starting* metrics once the cycle has used its tick — at most the tick plus the one metric that
+  crossed it, where it used to hold the refresh lock through every due metric — least recently
+  refreshed first so nothing starves, at least one per cycle. A deferred metric keeps its state;
+  `explorer_metrics_refresh_deferred` counts what waits. Measured against a real broker
+  (`KafkaClusterIntegrationTest`): five template metrics on ~20 000 records take 1.6 s of a 30 s tick.
 - **The MCP server as an OAuth 2.1 resource server (phase 5b), coherent end to end.**
   `explorer.mcp.auth-mode=oauth2` now reads one block, `explorer.mcp.oauth.*` (`issuer-uri`,
   `resource-uri`, optional `jwk-set-uri` — discovered lazily from the issuer otherwise —, `audience`

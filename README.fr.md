@@ -323,9 +323,12 @@ Lancez **`mvn verify`** avant d'ouvrir une pull request : c'est la porte complè
 
 ### Authentification MCP Enterprise (optionnelle)
 
-Un fournisseur d'identité OAuth de confiance peut émettre des jetons JWT validés contre
-une URL JWKS HTTPS configurée, avec découverte RFC 9728 et contrôle de l'émetteur, de l'audience et des permissions
-par route. Le mode OAuth est actuellement limité à la **lecture seule** ; les permissions
-supplémentaires OAuth permettent de limiter chaque outil en lecture, mais les outils
-d'écriture et MCP Tasks ne sont pas encore disponibles.
+`explorer.mcp.auth-mode=oauth2` fait de `/mcp` un serveur de ressources OAuth 2.1 configuré par un seul
+bloc, `explorer.mcp.oauth.*` : les jetons JWT signés sont vérifiés (clés de `jwk-set-uri`, ou découvertes
+depuis l'émetteur), ainsi que l'émetteur, l'expiration, l'audience RFC 8707 (la `resource-uri` par défaut)
+et les scopes `mcp.read` / `mcp.admin` / `mcp.audit`, avec métadonnées RFC 9728 et challenges conformes ;
+un fournisseur d'identité injoignable répond 503. Le mode OAuth reste en **lecture seule** (`readonly=false`
+est refusé au démarrage), donc `kex_dlq_replay` reste sur le jeton statique ; MCP Tasks n'est pas disponible.
+Depuis `explorer.mcp.oauth2.*` : ces clés fonctionnent encore mais sont dépréciées, et `resource-uri` est
+désormais obligatoire.
 Consultez la [documentation de l'authentification MCP Enterprise](docs/mcp-enterprise-auth.md).
