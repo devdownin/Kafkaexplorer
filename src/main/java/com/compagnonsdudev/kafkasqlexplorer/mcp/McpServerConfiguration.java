@@ -37,6 +37,7 @@ import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ConsumerImpactMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.LagSampleStore;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OffsetHistoryStore;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ReadOnlyMcpTools;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.RecentChangesMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.SchemaMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.SqlMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.StreamFlowMcpTools;
@@ -341,6 +342,11 @@ public class McpServerConfiguration {
     @Bean
     ClusterHealthMcpTools clusterHealthMcpTools(KafkaAdminService kafka, ToolGuard guard) {
         return new ClusterHealthMcpTools(kafka, guard);
+    }
+
+    @Bean
+    RecentChangesMcpTools recentChangesMcpTools(KafkaAdminService kafka, ToolGuard guard) {
+        return new RecentChangesMcpTools(kafka, guard);
     }
 
     /**
