@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Kafka Explorer Contributors
 package com.compagnonsdudev.kafkasqlexplorer.mcp.modern;
 
+import com.compagnonsdudev.kafkasqlexplorer.mcp.McpProperties;
+import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -116,7 +118,8 @@ public class McpModernServerConfiguration {
     }
 
     @Bean
-    McpServer mcpModernServer(McpServerProperties server, InMemorySyncToolRepository toolRepository,
+    McpServer mcpModernServer(McpServerProperties server, McpProperties properties,
+                              InMemorySyncToolRepository toolRepository,
                               InMemorySyncResourceRepository resourceRepository,
                               InMemorySyncPromptRepository promptRepository,
                               ObjectProvider<com.compagnonsdudev.kafkasqlexplorer.mcp.skills.McpSkillCatalog> skills) {
@@ -128,17 +131,23 @@ public class McpModernServerConfiguration {
                 .instructions(server.getInstructions())
                 .supportedVersions(List.of(VERSION))
                 .jsonMapper(jsonMapper())
-                .feature(ToolsFeature.ofSync(toolRepository))
+                // tools/list and prompts/list are fixed at registration, so a client may keep them; the
+                // arguments of a call are validated against the tool's schema by the same default
+                // validator the 2025 server uses. Resources stay uncached: some are live snapshots.
+                .feature(ToolsFeature.ofSync(toolRepository, jsonMapper(), McpJsonDefaults.getSchemaValidator(),
+                        properties.getModern().getListTtlMs(), McpSchema.CacheScope.PRIVATE))
                 .feature(ResourcesFeature.ofSync(resourceRepository))
-                .feature(PromptsFeature.ofSync(promptRepository))
+                .feature(PromptsFeature.ofSync(promptRepository, jsonMapper(),
+                        properties.getModern().getListTtlMs(), McpSchema.CacheScope.PRIVATE))
                 .build();
     }
 
     @Bean
-    WebMvcModernServerTransport mcpModernTransport(McpServer mcpModernServer) {
+    WebMvcModernServerTransport mcpModernTransport(McpServer mcpModernServer, McpProperties properties) {
         return WebMvcModernServerTransport.builder(mcpModernServer)
                 .jsonMapper(jsonMapper())
                 .messageEndpoint(ENDPOINT)
+                .maxRequestSize(properties.getModern().getMaxRequestBytes())
                 .build();
     }
 

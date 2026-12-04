@@ -59,8 +59,33 @@ public final class McpCallerContext {
                 : Optional.of(identity);
     }
 
+    /**
+     * What the caller declared about itself, for a transport that has no {@code initialize} to read it
+     * from. MCP 2026-07-28 sends {@code clientInfo} in {@code _meta} on every request, and the 2025
+     * handler this module reuses asks an exchange that a stateless request does not have — so without
+     * this a 2026 call was audited with no client at all, and the console's client list could not tell
+     * the agents apart.
+     */
+    private static final ThreadLocal<String> CLIENT = new ThreadLocal<>();
+
+    public static <T> T withClient(String client, java.util.function.Supplier<T> body) {
+        String previous = CLIENT.get();
+        if (client == null || client.isBlank()) CLIENT.remove(); else CLIENT.set(client);
+        try {
+            return body.get();
+        } finally {
+            if (previous == null) CLIENT.remove(); else CLIENT.set(previous);
+        }
+    }
+
+    public static Optional<String> client() {
+        String client = CLIENT.get();
+        return client == null || client.isBlank() ? Optional.empty() : Optional.of(client);
+    }
+
     public static void clear() {
         CURRENT.remove();
         VERIFIED_SCOPES.remove();
+        CLIENT.remove();
     }
 }

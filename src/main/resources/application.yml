@@ -378,6 +378,18 @@ explorer:
       # no burst turns that ordinary sequence into a refusal.
       burst: 20
 
+    # The MCP 2026-07-28 server, beside the 2025 one on /mcp (McpModernServerConfiguration).
+    #   max-request-bytes — a request body is read whole before it is parsed, and the SDK's own
+    #                       default is 16 MiB for arguments that are a topic name and a limit.
+    #   list-ttl-ms       — how long a client may keep tools/list and prompts/list (the answer's ttlMs,
+    #                       cacheScope private). Both are fixed at registration: allow/deny and read-only
+    #                       decide what exists, and a runtime switch refuses a call rather than removing
+    #                       the tool. Resources are not cached — some are live snapshots — and ttlMs
+    #                       never applies to tools/call. 0 turns it off.
+    modern:
+      max-request-bytes: 1048576
+      list-ttl-ms: 300000
+
     # Resource scope, checked before any Kafka call rather than after: a scope check that runs
     # after the read has already disclosed what it was refusing. "*" places no restriction; a list
     # restricts every tool at once, e.g. "demo.,sandbox.".
@@ -388,7 +400,7 @@ explorer:
     # Every call of a tool named here needs a token an operator mints from the MCP console, good
     # for one call of that one tool within fifteen minutes. Any tool may be listed, not only the
     # mutating ones: a read is the sensitive gesture on a cluster whose payloads are regulated.
-    approval-required-tools: "kex_produce_message,kex_set_cluster_target,kex_create_metric"
+    approval-required-tools: "kex_produce_message,kex_set_cluster_target,kex_create_metric,kex_dlq_replay"
 
     # Ceilings a tool cannot be argued out of. A caller asking for more is clamped and *told* —
     # not refused, which costs a round trip and teaches nothing, and not silently cut, which hands
@@ -416,6 +428,9 @@ explorer:
     # lag-history-directory: /shared/kafkaexplorer/lag
     # Shared baseline validity (default: 48 hours, suitable for daily scheduled checks).
     # lag-history-ttl-ms: 172800000
+    # Brokers this cluster should have. Without it kex_cluster_health cannot see a missing
+    # broker, only the ones that answer.
+    # brokers-expected: 3
 
     # Define environment-specific expectations explicitly. Without a matching policy the
     # kex_topic_policy_review tool reports NOT_CONFIGURED, not a guessed default.
