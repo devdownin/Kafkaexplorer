@@ -2472,6 +2472,117 @@ public class KafkaAdminService {
         }
     }
 
+    /** A record exactly as stored: bytes, not a deserialized rendering, so it can be republished. */
+    public record RawRecord(int partition, long offset, byte[] key, byte[] value,
+                            List<Map.Entry<String, byte[]>> headers) { }
+
+    /** The raw records of one partition between two offsets, and whether the range was read to its end. */
+    public record RawScan(List<RawRecord> records, boolean complete) { }
+
+    /**
+     * Reads one partition's records as bytes, from {@code fromInclusive} up to {@code toExclusive}
+     * or {@code maxMessages}. For a replay: a re-serialized value (an Avro record rendered as JSON)
+     * would publish something other than what failed.
+     */
+    public RawScan readRawRange(String topicName, int partition, long fromInclusive, long toExclusive,
+                                int maxMessages) {
+        List<RawRecord> out = new ArrayList<>();
+        if (toExclusive <= fromInclusive || maxMessages <= 0) return new RawScan(out, toExclusive <= fromInclusive);
+        Properties props = new Properties();
+        props.putAll(kafkaConfig.getKafkaProperties());
+        ExplorerConsumerGroups.configure(props, "records");
+        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        KafkaConsumerPool.Lease lease = consumerPool.lease(props);
+        try {
+            Consumer<byte[], byte[]> consumer = lease.consumer();
+            TopicPartition tp = new TopicPartition(topicName, partition);
+            consumer.assign(List.of(tp));
+            consumer.seek(tp, fromInclusive);
+            long next = fromInclusive;
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DRAIN_BUDGET_MS);
+            int emptyPolls = 0;
+            while (next < toExclusive && out.size() < maxMessages && System.nanoTime() < deadline) {
+                ConsumerRecords<byte[], byte[]> polled = consumer.poll(DRAIN_POLL_TIMEOUT);
+                if (polled.isEmpty()) {
+                    if (++emptyPolls >= DRAIN_MAX_EMPTY_POLLS) break;
+                    continue;
+                }
+                emptyPolls = 0;
+                for (ConsumerRecord<byte[], byte[]> record : polled) {
+                    if (record.offset() >= toExclusive) {
+                        next = toExclusive;
+                        break;
+                    }
+                    if (out.size() >= maxMessages) break;
+                    List<Map.Entry<String, byte[]>> headers = new ArrayList<>();
+                    record.headers().forEach(h -> headers.add(Map.entry(h.key(), h.value() == null ? new byte[0] : h.value())));
+                    out.add(new RawRecord(record.partition(), record.offset(), record.key(), record.value(),
+                            List.copyOf(headers)));
+                    next = record.offset() + 1;
+                }
+            }
+            // Compaction and transaction markers leave gaps no record fills: when every record was
+            // kept, the client's position is what says the range was walked to its end.
+            if (next < toExclusive && out.size() < maxMessages && consumer.position(tp) >= toExclusive) {
+                next = toExclusive;
+            }
+            return new RawScan(out, next >= toExclusive);
+        } catch (Exception e) {
+            lease.discard();
+            throw new IllegalStateException("Could not read " + topicName + "[" + partition + "]", e);
+        } finally {
+            lease.close();
+        }
+    }
+
+    /**
+     * Publishes raw records to a topic with extra headers, waiting for every acknowledgement.
+     * Returns the offsets (in the source) whose send was acknowledged, in order: a failure part-way
+     * leaves the caller able to say exactly what went out.
+     */
+    public List<Long> publishRaw(String topicName, List<RawRecord> records, Map<String, byte[]> extraHeaders) {
+        Properties props = new Properties();
+        props.putAll(kafkaConfig.getKafkaProperties());
+        props.put(org.apache.kafka.clients.producer.ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
+                org.apache.kafka.common.serialization.ByteArraySerializer.class.getName());
+        props.put(org.apache.kafka.clients.producer.ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
+                org.apache.kafka.common.serialization.ByteArraySerializer.class.getName());
+        props.put(org.apache.kafka.clients.producer.ProducerConfig.ACKS_CONFIG, "all");
+        props.put(org.apache.kafka.clients.producer.ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
+        props.put(org.apache.kafka.clients.producer.ProducerConfig.MAX_BLOCK_MS_CONFIG, "5000");
+        List<Long> sent = new ArrayList<>();
+        try (var producer = createRawProducer(props)) {
+            List<Map.Entry<Long, java.util.concurrent.Future<org.apache.kafka.clients.producer.RecordMetadata>>> futures = new ArrayList<>();
+            for (RawRecord record : records) {
+                var out = new org.apache.kafka.clients.producer.ProducerRecord<byte[], byte[]>(topicName, record.key(), record.value());
+                record.headers().forEach(h -> out.headers().add(h.getKey(), h.getValue()));
+                extraHeaders.forEach((k, v) -> out.headers().add(k, v));
+                out.headers().add("kex-replay-source-offset",
+                        Long.toString(record.offset()).getBytes(StandardCharsets.UTF_8));
+                out.headers().add("kex-replay-source-partition",
+                        Integer.toString(record.partition()).getBytes(StandardCharsets.UTF_8));
+                futures.add(Map.entry(record.offset(), producer.send(out)));
+            }
+            producer.flush();
+            for (var future : futures) {
+                try {
+                    future.getValue().get(30, TimeUnit.SECONDS);
+                    sent.add(future.getKey());
+                } catch (Exception e) {
+                    if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                    log.warn("Replay of offset {} to {} failed: {}", future.getKey(), LogSafe.name(topicName), rootMessage(e));
+                }
+            }
+        }
+        return sent;
+    }
+
+    /** Test seam. */
+    protected org.apache.kafka.clients.producer.Producer<byte[], byte[]> createRawProducer(Properties props) {
+        return new org.apache.kafka.clients.producer.KafkaProducer<>(props);
+    }
+
     public RecordScan scanRecentRecords(String topicName, int maxMessages) {
         return scanRecordsWithPredicate(topicName, maxMessages, null);
     }

@@ -192,12 +192,15 @@ class McpServerBootTest {
 
     @Test
     void the_shipped_posture_publishes_no_mutating_tool() {
-        // readonly=true withholds the write surface at bean registration. Today that surface is
-        // empty — no MutatingMcpTools exists — so this pins the fact rather than the mechanism:
-        // when the first write tool lands, this test is what says whether it stayed withheld.
+        // readonly=true withholds the write surface at bean registration. kex_dlq_replay is the
+        // first write tool: it is not registered, and the catalogue keeps its row with the reason.
         assertThat(catalog.writeSurfaceOpen()).isFalse();
+        assertThat(catalog.writeSurfaceExists()).isTrue();
         assertThat(catalog.exposed()).extracting(ToolDescriptor::name)
                 .containsExactlyInAnyOrderElementsOf(EXPECTED);
+        assertThat(toolSpecs).extracting(spec -> spec.tool().name()).doesNotContain("kex_dlq_replay");
+        assertThat(catalog.catalog()).filteredOn(d -> d.name().equals("kex_dlq_replay")).singleElement()
+                .satisfies(d -> assertThat(d.visibility().reason()).contains("explorer.mcp.readonly"));
     }
 
     @Test

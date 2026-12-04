@@ -700,7 +700,7 @@ contract — a new starter, a filter chain, and a direct contradiction of `SECUR
 authentication out of the box" — and that deserves its own review rather than riding in behind a
 guard-pipeline change.
 
-## Business impact: catch-up, pending keys, progress after an action
+## Business impact, cluster health, recent changes and a bounded DLQ replay
 
 `kex_catch_up_estimate`, `kex_pending_business_keys` and `kex_consumer_progress`
 (`ConsumerImpactMcpTools`) answer what the agent's supervision asks once a lag is known: will it be
@@ -734,7 +734,31 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
   an action with what the group did before it. The description tells the caller to call the tool
   just before acting. A partition with nothing to consume is `idle`, not stalled, and an all-idle
   group answers `IDLE` rather than failing the verification.
-- **The three declare an output schema** (`generateOutputSchema = true`), derived from the records,
+- **`kex_cluster_health` (point 4)** reads brokers, the controller and the leadership and ISR of every
+  topic in scope, in one describe call and one describe-configs call. Unreadable metadata is
+  `UNKNOWN`, and so is a scan that found nothing wrong without reaching every topic — the topics
+  left out are named in `topicsNotReached`. A missing broker is visible only against
+  `explorer.mcp.brokers-expected`: the metadata lists the brokers that answer, so without it
+  `brokersExpected` is unmeasured rather than assumed equal.
+- **`kex_recent_changes` (point 5)** reports a change between two of its own readings, dated by
+  that interval: configuration, partition count, a committed offset moving backwards, members
+  joining or leaving, groups and topics appearing or disappearing. Before a topic's first reading
+  nothing is claimed — `observations[].observedSince` says from when, and a window starting earlier
+  is not `EXHAUSTED`. The readings stay in the process (96 per topic, 24 hours): that is stated in
+  the description rather than hidden behind a file store nobody asked for yet.
+- **`kex_dlq_replay` (point 6) is the first `MutatingMcpTools`**, so it is a bean only with
+  `readonly=false`; under the shipped posture the catalogue gets a placeholder and the console names
+  the setting. Its target is not an argument the model can steer: it must equal the source the
+  operator declared in `dlq-routes`, otherwise `POLICY_DENIED`. A real run must carry the
+  `planDigest` of a simulation — SHA-256 over the parameters and every selected record, bytes and
+  headers included — and an idempotency key; the ledger keeps the source offsets acknowledged under
+  that key (in `dlq-replays` beneath `lag-history-directory` when set), so a rerun publishes
+  nothing already sent and a run interrupted part-way resumes with the rest. Records are read and
+  republished as bytes: a value rendered for display (Avro as JSON) would replay something else
+  than what failed. Phase 5c's taint guard is still not built; the route binding is what stands in
+  for it on this tool.
+
+- **All of them declare an output schema** (`generateOutputSchema = true`), derived from the records,
   so a field added to a record is a field the schema carries; `McpServerBootTest` checks it.
 
 ## Phases
@@ -768,7 +792,7 @@ l'interprétation de `coverage` ; ils s'exécutent avec le profil optionnel `mcp
 
 | 3b — `kex_analyze_dead_letters` | blocked: automatic source pairing still lives only in `deadLetterSupervision.ts`; a Java service is needed before exposing that inference | not started |
 | 3d — DLQ diagnosis | `kex_dlq_diagnosis` measures an explicit source and inspects a bounded recent sample without replicating the UI pairing heuristics | **done** |
-| 3f — Impact métier | `kex_catch_up_estimate`, `kex_pending_business_keys`, `kex_consumer_progress`, on a multi-reading offset history | **done** |
+| 3f — Impact métier | `kex_catch_up_estimate`, `kex_pending_business_keys`, `kex_consumer_progress`, on a multi-reading offset history; `kex_cluster_health`, `kex_recent_changes`; `kex_dlq_replay`, the first write tool, withheld under read-only | **done** |
 | 4 — Modélisation | `kex_deduce_data_model`, `kex_build_join`, `kex_run_audit`/`kex_get_audit`, `kex_suggest_kpis` | **done** |
 | 5 — Entreprise | per-tool allow/deny enforced by absence, kill switch (read-only lock, per-tool off, quarantine), approval token, rate limit, audit topic + replay | **done** |
 | 5a — Bearer boundary | `McpHttpAuthFilter`: a static token on `/mcp` and on every state-changing `/api/mcp/**` call, TLS required by default, the credential hashed into an identity | **done** |

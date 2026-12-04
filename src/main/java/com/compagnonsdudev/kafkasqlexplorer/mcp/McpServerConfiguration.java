@@ -26,6 +26,8 @@ import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.AuditMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ConsumerLagMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.DataModelMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.DeadLetterMcpTools;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.DlqReplayMcpTools;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ReplayLedger;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.KpiMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.McpToolset;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.McpTraceStore;
@@ -344,6 +346,21 @@ public class McpServerConfiguration {
         return new ClusterHealthMcpTools(kafka, guard);
     }
 
+    /**
+     * The first mutating toolset, and a bean only when read-only is off: Spring AI lists every
+     * {@code @McpTool} of every bean, so a refusal inside the method would still advertise it. The
+     * catalogue gets a placeholder otherwise, so the console can say why the agent does not see it.
+     * The idempotency ledger shares {@code lag-history-directory} when set, so a key survives a restart.
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = "explorer.mcp", name = "readonly", havingValue = "false")
+    DlqReplayMcpTools dlqReplayMcpTools(KafkaAdminService kafka, ToolGuard guard, McpProperties properties) {
+        String directory = properties.getLagHistoryDirectory();
+        return new DlqReplayMcpTools(kafka, guard, properties,
+                directory == null || directory.isBlank() ? ReplayLedger.inMemory()
+                        : ReplayLedger.shared(java.nio.file.Path.of(directory).resolve("dlq-replays")));
+    }
+
     @Bean
     RecentChangesMcpTools recentChangesMcpTools(KafkaAdminService kafka, ToolGuard guard) {
         return new RecentChangesMcpTools(kafka, guard);
@@ -401,6 +418,9 @@ public class McpServerConfiguration {
         all.addAll(mutating);
         if (!properties.isReadonly()) {
             exposed.addAll(mutating);
+        } else if (mutating.stream().noneMatch(DlqReplayMcpTools.class::isInstance)) {
+            // Not a bean under read-only, on purpose; the row stays so the console can say why.
+            all.add(new DlqReplayMcpTools(null, null, null, null));
         }
 
         // A pilot that is on but approves nothing registers no forecast tool; the catalogue keeps
