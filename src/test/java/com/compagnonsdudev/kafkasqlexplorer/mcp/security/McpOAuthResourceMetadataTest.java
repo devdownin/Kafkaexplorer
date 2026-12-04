@@ -58,13 +58,13 @@ class McpOAuthResourceMetadataTest {
             McpProperties props = properties();
             props.getOauth().setResourceUri(resource);
             assertThrows(IllegalStateException.class,
-                    () -> new McpOAuthProtectedResourceMetadata(props.getOauth()), resource);
+                    () -> McpOAuthSettings.resolve(props).metadata(), resource);
         }
     }
 
     @Test void challengeUrlIsCanonicalAndMatchesDiscoveredPath() {
         McpOAuthProtectedResourceMetadata metadata =
-                new McpOAuthProtectedResourceMetadata(properties().getOauth());
+                McpOAuthSettings.resolve(properties()).metadata();
         assertEquals("https://api.example.test:9443/.well-known/oauth-protected-resource/kafka/mcp",
                 metadata.metadataUrl());
         assertTrue(metadata.matchesPath("/.well-known/oauth-protected-resource/kafka/mcp"));

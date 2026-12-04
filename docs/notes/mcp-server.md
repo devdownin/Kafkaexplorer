@@ -600,8 +600,8 @@ failing an Explorer that predates it.
 `explorer.mcp.require-tls=false`) — `McpHttpAuthFilter`, with
 `docs/notes/mcp-security-p0.md` / `-p1.md` as its own record. It is **not** OAuth 2.1: a static
 credential an operator distributes, fail-closed (no token configured is a 503, not an open
-endpoint), hashed into an identity so the credential itself never reaches the audit trail. Phase 5b
-below stands.
+endpoint), hashed into an identity so the credential itself never reaches the audit trail. It stays
+the default; phase 5b below is the OAuth 2.1 alternative behind `explorer.mcp.auth-mode=oauth2`.
 
 The boundary was correct in isolation and wrong in every place it had to meet code written when
 there was none. `MCP-AUDIT.md` is the finding list; what the fixes settled is here, because each one
@@ -695,10 +695,28 @@ mutating tools in this tree. Under the shipped `readonly=true` there is nothing 
 on, so shipping it now would be dead code rather than a control, and a guard that has never had
 anything to guard is one nobody has ever seen work. It lands with the write surface it protects.
 
-**OAuth 2.1 is separate**, and not for want of anything to build on: it changes the deployment
-contract — a new starter, a filter chain, and a direct contradiction of `SECURITY.md`'s "no
-authentication out of the box" — and that deserves its own review rather than riding in behind a
-guard-pipeline change.
+**OAuth 2.1 (phase 5b) is opt-in**, `explorer.mcp.auth-mode=oauth2`, and the bearer token stays the
+default — it changes the deployment contract (an identity provider becomes part of it), so nobody
+gets it by upgrading. What it is, and what it cost to get right:
+
+- **One resolution.** A first cut shipped two blocks: the filter validated tokens from
+  `explorer.mcp.oauth2.*` and asked for `mcp:invoke` / `mcp:admin`, while the RFC 9728 metadata and
+  `McpToolScopeAuthorizer` read `explorer.mcp.oauth.*` and advertised `mcp.read` / `mcp.admin`. The
+  filter never recorded the scopes it verified, so with per-tool scopes on, every tool call was
+  refused; with them off, no metadata was published and the 401 pointed nowhere. `McpOAuthSettings`
+  is now the only reader; `oauth2.*` and `oauth.enabled` are deprecated spellings it still honours.
+- **The challenge is the specification's.** A 401 carries `resource_metadata` and `scope`, an invalid
+  token adds `error="invalid_token"`, a missing scope is a 403 `insufficient_scope` naming it — the
+  step-up a client needs. The audience defaults to the `resource-uri`, which is what RFC 8707 has a
+  client request; a token for another resource is refused however validly signed.
+- **An identity provider that is down is a 503, not a 401.** Nimbus raises `BadJwtException` for a
+  bad token and a plain `JwtException` when it cannot fetch the keys; answering both with 401 sent
+  every agent to re-authenticate against the very thing that was down. `McpOAuthJwksInteropTest`
+  proves the split against a real JWKS on loopback, since the filter tests inject a decoder.
+- **Discovery is lazy.** Without `jwk-set-uri` the keys come from the issuer's metadata at the first
+  call, not at boot: an IdP that is briefly down must not take the Explorer's UI with it.
+- **Read-only is enforced, not documented.** Startup refuses `oauth2` with `readonly=false`; the page
+  said so and no code did. Tool scopes only ever narrow.
 
 ## Phases
 
@@ -734,7 +752,7 @@ l'interprétation de `coverage` ; ils s'exécutent avec le profil optionnel `mcp
 | 4 — Modélisation | `kex_deduce_data_model`, `kex_build_join`, `kex_run_audit`/`kex_get_audit`, `kex_suggest_kpis` | **done** |
 | 5 — Entreprise | per-tool allow/deny enforced by absence, kill switch (read-only lock, per-tool off, quarantine), approval token, rate limit, audit topic + replay | **done** |
 | 5a — Bearer boundary | `McpHttpAuthFilter`: a static token on `/mcp` and on every state-changing `/api/mcp/**` call, TLS required by default, the credential hashed into an identity | **done** |
-| 5b — OAuth 2.1 | separate: it changes the deployment contract and contradicts `SECURITY.md`'s "no authentication". The static token above is the interim, not this | not started |
+| 5b — OAuth 2.1 | `explorer.mcp.auth-mode=oauth2`: JWT resource server (signature, issuer, time, RFC 8707 audience, route and per-tool scopes), RFC 9728 metadata, spec challenges, 503 on an unreachable IdP. Opt-in; the static token stays the default. No authorization server here, and read-only only | **done** |
 | 5c — Taint guard | blocked: nothing to guard until a mutating tool exists | not started |
 
 Phase 2 before phase 3 is the spec's ordering and it is kept: instrumentation added after the

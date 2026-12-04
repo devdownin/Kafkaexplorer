@@ -2,10 +2,8 @@
 // Copyright (C) 2026 Kafka Explorer Contributors
 package com.compagnonsdudev.kafkasqlexplorer.mcp.security;
 
-import com.compagnonsdudev.kafkasqlexplorer.mcp.McpProperties;
-
 import java.net.URI;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -19,34 +17,44 @@ public final class McpOAuthProtectedResourceMetadata {
     private final String resourcePath;
     private final Map<String, Object> document;
 
-    public McpOAuthProtectedResourceMetadata(McpProperties.OAuth oauth) {
-        if (oauth.getResourceUri() == null || oauth.getResourceUri().isBlank()) {
+    /**
+     * @param allowHttp accepts an {@code http} resource only where the operator already declared
+     *                  the transport cleartext ({@code explorer.mcp.require-tls=false}): a loopback
+     *                  stack with a local identity provider. Everywhere else the resource is HTTPS.
+     */
+    public McpOAuthProtectedResourceMetadata(String configuredResourceUri, String issuerUri,
+                                             Collection<String> routeScopes, Collection<String> toolScopes,
+                                             boolean allowHttp) {
+        if (configuredResourceUri == null || configuredResourceUri.isBlank()) {
             throw new IllegalStateException("MCP OAuth requires explorer.mcp.oauth.resource-uri");
         }
         URI uri;
         try {
-            uri = URI.create(oauth.getResourceUri());
+            uri = URI.create(configuredResourceUri.trim());
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException("MCP OAuth resource-uri must be a canonical HTTPS URL", exception);
         }
         String path = uri.getRawPath();
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+        boolean schemeOk = "https".equalsIgnoreCase(uri.getScheme())
+                || (allowHttp && "http".equalsIgnoreCase(uri.getScheme()));
+        if (!schemeOk || uri.getHost() == null
                 || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
                 || path == null || !path.endsWith("/mcp")) {
             throw new IllegalStateException("MCP OAuth resource-uri must be a public HTTPS endpoint ending in /mcp");
         }
         this.resourceUri = uri.toString();
         this.resourcePath = path;
-        this.metadataUrl = uri.getScheme() + "://" + uri.getRawAuthority() + WELL_KNOWN + path;
+        this.metadataUrl = uri.getScheme().toLowerCase(java.util.Locale.ROOT) + "://" + uri.getRawAuthority()
+                + WELL_KNOWN + path;
 
-        TreeSet<String> scopes = new TreeSet<>();
-        scopes.add(oauth.getReadScope());
-        scopes.add(oauth.getAdminScope());
-        scopes.add(oauth.getAuditScope());
-        scopes.addAll(oauth.getToolScopes().values());
+        // Only the basic scopes and the ones an operator attached to tools. offline_access is never
+        // advertised: the MCP authorization specification asks a resource not to.
+        TreeSet<String> scopes = new TreeSet<>(routeScopes);
+        scopes.addAll(toolScopes);
+        scopes.remove("offline_access");
         this.document = Map.of(
                 "resource", this.resourceUri,
-                "authorization_servers", List.of(oauth.getIssuerUri()),
+                "authorization_servers", List.of(issuerUri),
                 "scopes_supported", List.copyOf(scopes),
                 "bearer_methods_supported", List.of("header"));
     }

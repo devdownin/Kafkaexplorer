@@ -20,6 +20,19 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The MCP server as an OAuth 2.1 resource server (phase 5b), coherent end to end.**
+  `explorer.mcp.auth-mode=oauth2` now reads one block, `explorer.mcp.oauth.*` (`issuer-uri`,
+  `resource-uri`, optional `jwk-set-uri` — discovered lazily from the issuer otherwise —, `audience`
+  defaulting to the resource URI, `read-scope` / `admin-scope` / `audit-scope`, `tool-scopes`,
+  `jws-algorithms`). Challenges follow the MCP authorization specification (`resource_metadata`,
+  `scope`, `invalid_token`, 403 `insufficient_scope`); an unreachable identity provider answers 503
+  instead of 401; verified scopes reach the per-tool authorizer, which refused every call before;
+  the RFC 9728 metadata is served under `auth-mode=oauth2` too; `readonly=false` is refused at
+  startup as documented. **Migration:** `explorer.mcp.oauth2.*` and `explorer.mcp.oauth.enabled`
+  still work but are deprecated, `resource-uri` is now required, and the default scopes are
+  `mcp.read` / `mcp.admin` / `mcp.audit` — a provider still issuing `mcp:invoke` / `mcp:admin`
+  sets `read-scope: mcp:invoke` and `admin-scope: mcp:admin`. The static bearer token stays the default.
+
 - **The MCP 2026-07-28 server, finished.** A 2026 call is now audited with the client it declared and the
   revision it came in on (`name/version (MCP 2026-07-28)`; it was recorded with no client). A request body
   past `explorer.mcp.modern.max-request-bytes` (1 MiB, the SDK default being 16 MiB) is refused with 413.

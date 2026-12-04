@@ -16,6 +16,11 @@ public class McpProperties {
     private Oauth2 oauth2 = new Oauth2();
     private OAuth oauth = new OAuth();
 
+    /**
+     * The 2.x spelling of the OAuth issuer, keys and audience. Read only where
+     * {@code explorer.mcp.oauth.*} leaves them unset, and logged as deprecated.
+     */
+    @Deprecated
     public static class Oauth2 {
         private String issuerUri;
         private String jwkSetUri;
@@ -106,9 +111,15 @@ public class McpProperties {
         public void setReplayRunbook(String replayRunbook) { this.replayRunbook = replayRunbook; }
     }
 
-    /** Explicitly configured JWT resource-server mode; never auto-discovers an untrusted issuer. */
+    /**
+     * The OAuth 2.1 resource server, active under {@code auth-mode: oauth2}. Discovery only ever
+     * follows the operator-configured issuer, never a URL a caller supplies.
+     */
     public static class OAuth {
+        /** Deprecated spelling of {@code auth-mode: oauth2}. */
         private boolean enabled = false;
+        /** Accepted JWS algorithms. Asymmetric only: a shared HMAC secret would let the resource forge tokens. */
+        private List<String> jwsAlgorithms = List.of("RS256");
         private String issuerUri;
         private String jwkSetUri;
         private String audience;
@@ -136,6 +147,10 @@ public class McpProperties {
         public java.util.Map<String, String> getToolScopes() { return toolScopes; }
         public void setToolScopes(java.util.Map<String, String> toolScopes) {
             this.toolScopes = toolScopes == null ? java.util.Map.of() : java.util.Map.copyOf(toolScopes);
+        }
+        public List<String> getJwsAlgorithms() { return jwsAlgorithms; }
+        public void setJwsAlgorithms(List<String> jwsAlgorithms) {
+            this.jwsAlgorithms = jwsAlgorithms == null ? List.of() : List.copyOf(jwsAlgorithms);
         }
         public String getAuditScope() { return auditScope; }
         public void setAuditScope(String auditScope) { this.auditScope = auditScope; }

@@ -4,7 +4,7 @@ package com.compagnonsdudev.kafkasqlexplorer.mcp.security;
 
 import com.compagnonsdudev.kafkasqlexplorer.mcp.McpProperties;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,12 +19,12 @@ import java.util.Map;
  * neither Host nor forwarded proxy headers influence the metadata or OAuth challenge.
  */
 @RestController
-@ConditionalOnProperty(prefix = "explorer.mcp", name = {"enabled", "oauth.enabled"}, havingValue = "true")
+@Conditional(OnMcpOAuthCondition.class)
 public final class McpOAuthResourceMetadataController {
     private final McpOAuthProtectedResourceMetadata metadata;
 
     public McpOAuthResourceMetadataController(McpProperties properties) {
-        this.metadata = new McpOAuthProtectedResourceMetadata(properties.getOauth());
+        this.metadata = McpOAuthSettings.resolve(properties).metadata();
     }
 
     @GetMapping(path = {

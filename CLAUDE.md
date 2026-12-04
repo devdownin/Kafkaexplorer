@@ -355,8 +355,13 @@ The rules below bind before that note has been read:
   therefore covered by default rather than left open by omission. `explorer.mcp.auth-token` empty
   means **503**, not an open endpoint, and a cleartext request means **426** unless
   `explorer.mcp.require-tls` is off. A browser `Origin` not in `explorer.mcp.allowed-origins` is **403**
-  on `/mcp`, checked first, because Spring AI's transport validates none. It is a static token an operator distributes, not OAuth —
-  phase 5b still stands.
+  on `/mcp`, checked first, because Spring AI's transport validates none. The static token is the
+  default (`explorer.mcp.auth-mode: bearer`); `oauth2` makes the same boundary an OAuth 2.1
+  resource server (phase 5b) whose settings resolve in **one** place, `McpOAuthSettings` — the
+  filter, the RFC 9728 metadata and the per-tool authorizer once read two different blocks and
+  disagreed on scope names, so every tool was refused. OAuth never falls back to the static token,
+  an unreachable identity provider is a **503** rather than a 401, and `docs/mcp-enterprise-auth.md`
+  is the operator's page.
 - **One identity, and it is the authenticated one.** `McpToolInterceptor` reads
   `McpCallerContext.authenticated()` and falls back to the MCP session id only for transports that
   present no credential. A session id changes on reconnect, so keying quarantine, the rate limit or
