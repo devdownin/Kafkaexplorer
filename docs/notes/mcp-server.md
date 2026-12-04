@@ -755,7 +755,7 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
   that key (in `dlq-replays` beneath `lag-history-directory` when set), so a rerun publishes
   nothing already sent and a run interrupted part-way resumes with the rest. Records are read and
   republished as bytes: a value rendered for display (Avro as JSON) would replay something else
-  than what failed. Phase 5c's taint guard is still not built; the route binding is what stands in
+  than what failed. It is in the default `approval-required-tools`, so every call — the simulation included, a token being spent per call — needs a token an operator minted. Phase 5c's taint guard is still not built; the route binding is what stands in
   for it on this tool.
 
 - **All of them declare an output schema** (`generateOutputSchema = true`), derived from the records,

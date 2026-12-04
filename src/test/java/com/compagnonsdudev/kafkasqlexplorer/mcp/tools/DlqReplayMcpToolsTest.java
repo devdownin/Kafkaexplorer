@@ -61,6 +61,11 @@ class DlqReplayMcpToolsTest {
     }
 
     @Test
+    void the_replay_needs_an_operator_approval_by_default() {
+        assertThat(new McpProperties().getApprovalRequiredTools()).contains("kex_dlq_replay");
+    }
+
+    @Test
     void a_dry_run_writes_nothing_and_returns_a_digest() throws Exception {
         queueHolds(List.of(raw(3, "a"), raw(4, "b")));
         var data = tools(ReplayLedger.inMemory()).replay(DLQ, SOURCE, null, 0L, 10L, null, null, null, null).data();

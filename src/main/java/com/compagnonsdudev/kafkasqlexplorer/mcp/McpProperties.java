@@ -47,7 +47,7 @@ public class McpProperties {
     private List<String> allowedTopicPrefixes = List.of(ANY);
     private List<String> allowedGroupPrefixes = List.of(ANY);
     private List<String> allowedForecastEnvironments = List.of();
-    private Set<String> approvalRequiredTools = Set.of("kex_produce_message", "kex_set_cluster_target", "kex_create_metric");
+    private Set<String> approvalRequiredTools = Set.of("kex_produce_message", "kex_set_cluster_target", "kex_create_metric", "kex_dlq_replay");
     private int hardMaxRows = 1000;
     private int hardMaxRecords = 50;
     private int hardMaxOutputBytes = 1_048_576;

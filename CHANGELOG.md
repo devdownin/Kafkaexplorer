@@ -35,7 +35,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   readings, and says from when it has been watching. The third is the first write tool: registered
   only with `explorer.mcp.readonly=false`, it republishes a bounded DLQ range to the source declared in
   `dlq-routes` and nowhere else, simulation first, a real run bound to the simulation's `planDigest` and
-  an idempotency key.
+  an idempotency key. It is in the default `explorer.mcp.approval-required-tools`.
 - **The MCP 2026-07-28 server, finished.** A 2026 call is now audited with the client it declared and the
   revision it came in on (`name/version (MCP 2026-07-28)`; it was recorded with no client). A request body
   past `explorer.mcp.modern.max-request-bytes` (1 MiB, the SDK default being 16 MiB) is refused with 413.
