@@ -109,7 +109,9 @@ plainly because it decides how the app must be deployed:
   `explorer.mcp.enabled=true`, `/mcp` and every state-changing `/api/mcp/**` call require a bearer
   token (`explorer.mcp.auth-token` / `EXPLORER_MCP_AUTH_TOKEN`) over TLS
   (`explorer.mcp.require-tls`, true by default). With no token configured the endpoint answers 503
-  rather than opening. That token authenticates an *agent*, not a person: the console's own reads
+  rather than opening. With `explorer.mcp.auth-mode=oauth2` the static token is replaced by OAuth 2.1
+  access tokens from your identity provider — signature, issuer, expiry, audience and scope checked,
+  see `docs/mcp-enterprise-auth.md` — and the static token is no longer accepted. Either credential authenticates an *agent*, not a person: the console's own reads
   are unauthenticated like the rest of this application, and the paragraph above still decides how
   the whole thing must be deployed. The MCP console can hold that token to use its own switches; it
   keeps it in the tab's `sessionStorage`, never in `localStorage` and never in a URL, and never

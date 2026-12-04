@@ -1,98 +1,121 @@
-# Enterprise MCP authentication — OAuth JWT resource server (Phase 1)
+# Enterprise MCP authentication — OAuth 2.1 resource server (phase 5b)
 
-KafkaExplorer supports **two mutually exclusive HTTP MCP authentication modes**:
+KafkaExplorer's HTTP MCP surface (`/mcp`, plus every state-changing `/api/mcp/**` call) has **two
+mutually exclusive authentication modes**, chosen by `explorer.mcp.auth-mode`:
 
-- Default: a deployment-specific static bearer token (`explorer.mcp.auth-token`).
-- Opt-in: signed JWT access tokens validated against a **pinned HTTPS JWKS endpoint**, with issuer, audience, expiry and route-specific scopes. Static tokens are **not** accepted in OAuth mode.
+| Mode | Credential | Default |
+| --- | --- | --- |
+| `bearer` | A deployment-specific static token (`explorer.mcp.auth-token`) | yes |
+| `oauth2` | Signed JWT access tokens issued by **your** identity provider, validated per the [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) | opt-in |
 
-This is an **OAuth 2.1 resource-server integration**, not an authorization server or a complete MCP authorization specification implementation. KafkaExplorer does not issue access tokens, implement authorization-code/PKCE, client registration, the identity provider's OAuth metadata discovery, or its authorization-code/PKCE flow. KafkaExplorer now publishes its own RFC 9728 protected-resource metadata for client discovery. Configure your trusted identity provider separately.
+In `oauth2` mode the static token is **never** accepted, even as a fallback.
 
-## Example configuration
+KafkaExplorer is the **resource server** only. It does not issue tokens, register clients or run the
+authorization-code + PKCE flow: your identity provider (Keycloak, Entra ID, Okta, Auth0…) does, and
+an MCP client finds it through the metadata below.
+
+## Configuration
 
 ```yaml
 explorer:
   mcp:
     enabled: true
-    readonly: true
+    readonly: true          # required: OAuth with readonly=false is refused at startup
     require-tls: true
+    auth-mode: oauth2
     oauth:
-      enabled: true
-      issuer-uri: https://identity.example.com/realms/kafka
-      jwk-set-uri: https://identity.example.com/realms/kafka/protocol/openid-connect/certs
-      resource-uri: https://kafka.example.com/mcp
-      audience: https://kafka.example.com/mcp
-      read-scope: mcp.read
-      admin-scope: mcp.admin
-      audit-scope: mcp.audit
+      issuer-uri: https://identity.example.com/realms/kafka   # exactly as the `iss` claim writes it
+      resource-uri: https://kafka.example.com/mcp             # the public URL of /mcp
+      # jwk-set-uri: https://identity.example.com/realms/kafka/protocol/openid-connect/certs
+      # audience: https://kafka.example.com/mcp                # default: resource-uri
+      # read-scope: mcp.read      admin-scope: mcp.admin      audit-scope: mcp.audit
+      # jws-algorithms: [RS256]
 ```
 
-The issuer, JWKS endpoint, **canonical public MCP resource URI**, audience and scopes are **mandatory**. Both URLs must be HTTPS; no caller-provided discovery URL is followed. Signature validation uses the configured JWKS, and standard JWT validation checks expiry, not-before and issuer. The audience is checked independently. Deploy behind TLS and restrict egress to the trusted identity provider. Rotate signing keys at the provider.
+The same keys as environment variables: `EXPLORER_MCP_AUTH_MODE`, `EXPLORER_MCP_OAUTH_ISSUER_URI`,
+`EXPLORER_MCP_OAUTH_RESOURCE_URI`, `EXPLORER_MCP_OAUTH_JWK_SET_URI`, `EXPLORER_MCP_OAUTH_AUDIENCE`,
+`EXPLORER_MCP_OAUTH_READ_SCOPE`, `EXPLORER_MCP_OAUTH_ADMIN_SCOPE`, `EXPLORER_MCP_OAUTH_AUDIT_SCOPE`.
 
-## OAuth protected-resource discovery (RFC 9728)
+- **`issuer-uri` and `resource-uri` are required**; startup fails naming the missing one.
+- **`jwk-set-uri` is optional.** Without it the signing keys are found through the issuer's metadata
+  (RFC 8414, then OpenID discovery) at the first call, not at boot: an identity provider that is
+  briefly down costs 503s on `/mcp`, not the whole application.
+- **`audience`** defaults to `resource-uri`, which is the value an MCP client asks for with the
+  RFC 8707 `resource` parameter. Configure your provider to put it in `aud`.
+- **`jws-algorithms`** accepts asymmetric algorithms only (`RS256`, `ES256`, `PS256`…).
+- URLs must be HTTPS. `http` is accepted only while `explorer.mcp.require-tls=false`, for a loopback
+  stack with a local identity provider.
 
-In OAuth mode KafkaExplorer publishes unauthenticated metadata at both
-`/.well-known/oauth-protected-resource` and the **path-specific** endpoint
-`/.well-known/oauth-protected-resource/mcp` (or with the public resource's
-configured path replacing `/mcp`). The response includes a canonical
-`resource` identifier, `authorization_servers`, the configured scopes and
-`bearer_methods_supported: ["header"]`.
+## What a token must satisfy
 
-The public `resource-uri` is **operator-configured**, must be HTTPS and end in
-`/mcp`, and is **never derived from `Host` or proxy forwarding headers**.
-OAuth 401 responses advertise the path-specific resource metadata URL in the
-`WWW-Authenticate` header; a 403 also advertises the missing route-level scope.
-Ensure that your reverse proxy serves the well-known endpoint at the advertised
-public URL and forwards it to KafkaExplorer. If you use an external path prefix,
-map the path-specific discovery URL explicitly. The IdP must independently
-publish its authorization-server metadata and support the client's required
-authorization flow (including PKCE); KafkaExplorer does **not** issue tokens.
+Signature against the issuer's keys, `iss` equal to `issuer-uri`, `exp` / `nbf`, `aud` containing
+`audience`, a non-blank `sub`, and the scope of the surface it calls. Scopes are read from `scope`
+(space-separated) or `scp` (list or string), and only after the signature is verified.
 
-## Permission matrix
+| Surface | Scope |
+| --- | --- |
+| `/mcp` | `read-scope` (`mcp.read`) |
+| `GET /api/mcp/calls/replay` | `audit-scope` (`mcp.audit`), or `admin-scope`, which implies it |
+| Any other non-GET `/api/mcp/**` (try-it, toggles, quarantine, approvals) | `admin-scope` (`mcp.admin`) |
+| Ordinary `GET /api/mcp/**` console reads | not concerned: the application's own access control |
 
-| Route | Required scope | Notes |
-| --- | --- | --- |
-| `/mcp` (GET/POST) | `mcp.read` | MCP tool calls are multiplexed on this route; see limitation below |
-| `/api/mcp/**` (non-GET) | `mcp.admin` | Includes Try It, approval and runtime switches |
-| `GET /api/mcp/calls/replay` | `mcp.audit` | Historical audit data |
-| Other `GET /api/mcp/**` | Application's existing access control | The browser console's ordinary reads remain unchanged |
-
-### Per-tool scopes (phase 2)
-
-You may require a **second, tool-specific OAuth permission** for any exposed MCP tool:
+### Per-tool scopes
 
 ```yaml
 explorer:
   mcp:
     oauth:
       tool-scopes:
-        kex_list_topics: kafka.topics.list
         kex_describe_topic: kafka.topics.inspect
 ```
 
-A token invoking `kex_describe_topic` must carry **both** `mcp.read` (the configurable
-HTTP read scope) **and** `kafka.topics.inspect`. The tool-level permission is checked by
-`McpToolInterceptor` **before execution and before consuming one-time approvals**.
-A denied call is recorded and returns the KIP-1318 `POLICY_DENIED` code (`-32044`).
-Only cryptographically verified scopes can satisfy these rules; an absent verified
-OAuth context is denied even for local tool invocation. Unlisted tools retain the
-normal `mcp.read` permission for backwards-compatible read-only operation. This is
-an **additional restriction**, not a way to register or authorize write tools.
+A call to `kex_describe_topic` then needs **both** `mcp.read` and `kafka.topics.inspect`. The check
+runs in `McpToolInterceptor` before execution and before an approval token is spent; a refusal is
+audited and answers `POLICY_DENIED` (`-32044`). Keys are exact tool names. A tool scope only ever
+narrows: it cannot register or open a mutating tool.
 
-The `tool-scopes` keys are exact MCP tool names, not patterns; typos must be corrected
-by an operator. An identity provider must be configured to issue the requested scopes.
+## Discovery and challenges
 
-The authenticated identity used for MCP guards is a **SHA-256 fingerprint of verified issuer and subject** (not the raw token). It remains stable across access-token rotation for the same principal. An invalid or missing token yields 401, insufficient scope yields 403, and non-TLS access yields 426 when required.
+The RFC 9728 protected-resource metadata is served, unauthenticated, at
+`/.well-known/oauth-protected-resource` and at the path-specific
+`/.well-known/oauth-protected-resource/mcp` (the `resource-uri` path). It holds `resource`,
+`authorization_servers` (the issuer), `scopes_supported` and `bearer_methods_supported: ["header"]`,
+built from configuration only — never from `Host` or forwarded headers. Make your reverse proxy serve
+it at the public URL.
 
-**Fail-closed write limitation:** OAuth mode requires `explorer.mcp.readonly=true`. MCP mutating tools share the `/mcp` endpoint and cannot be distinguished by HTTP route. Although the interceptor now enforces per-tool scopes for read tools, write-capable toolsets lack a reviewed authorization policy. Startup therefore refuses OAuth in write-enabled mode. Tool scopes do not grant write permissions.
+| Situation | Answer |
+| --- | --- |
+| No token | `401`, `WWW-Authenticate: Bearer realm="mcp", scope="mcp.read", resource_metadata="…"` |
+| Invalid, expired or foreign-audience token | `401`, the same plus `error="invalid_token"` |
+| Valid token, scope missing | `403`, `error="insufficient_scope", scope="<needed>"` — the step-up a client needs |
+| The identity provider's keys cannot be fetched | `503 mcp_oauth_unavailable` — re-authenticating would not help |
+| Cleartext while `require-tls` is on | `426` |
+| Foreign browser `Origin` on `/mcp` | `403`, before the token is read |
 
-**Trust boundary:** Token claims such as `scope` and `scp` are only consulted **after JWT signature, issuer, audience and time validation**. The endpoint never accepts arbitrary unsigned bearer payloads or a token as a URL query parameter.
+## Identity
 
-## Next enterprise milestones
+The identity that quarantine, the rate limit, approvals and the audit trail key on is
+`oauth:` + SHA-256 of `issuer|subject` — never the raw token, subject or email — so it is stable
+across token refresh for the same principal.
 
-1. Extend existing per-tool JWT scopes to write-capable toolsets, with explicit deny-by-default mutating permissions and principal-scoped approvals. OAuth mode remains read-only until this is reviewed and implemented.
-2. Validate the shipped RFC 9728 protected-resource metadata against real MCP clients and an IdP, including authorization-code/PKCE interoperability, issuer discovery and token audience configuration.
-3. Introduce MCP Tasks only after protocol/SDK support and design for durable state, owner isolation, cancellation, expiry, quotas and audit. **No Tasks protocol is exposed by this phase.**
+## Migrating from the 2.x OAuth settings
+
+- `explorer.mcp.oauth2.{issuer-uri,jwk-set-uri,audience}` and `explorer.mcp.oauth.enabled=true` still
+  work, read only where `explorer.mcp.oauth.*` / `auth-mode` say nothing, and log a deprecation.
+- `resource-uri` is now required: without it there is no metadata for a client to discover.
+- Default scopes are `mcp.read` / `mcp.admin` / `mcp.audit`. A provider still issuing
+  `mcp:invoke` / `mcp:admin` keeps working with `read-scope: mcp:invoke`, `admin-scope: mcp:admin`.
+
+## Limits
+
+- No authorization server, dynamic client registration or token exchange here.
+- No opaque-token introspection: access tokens must be JWTs.
+- OAuth mode is read-only (`readonly=true`); a write policy per principal has not been reviewed.
+- The MCP console's own switches need an admin-scoped token pasted into the page, as with the static
+  token; the console does not run an OAuth flow.
 
 ## Verification
 
-Run `./mvnw test -Dtest=McpHttpAuthFilterTest,McpOAuthFilterTest,McpOAuthResourceMetadataTest,McpToolInterceptorTest`, then `./mvnw verify` and the authenticated `mcp-probe.sh` smoke check. Test with an actual IdP before enabling in production; unit tests use an injected decoder and do not prove JWKS network interoperability.
+`./mvnw test -Dtest='McpOAuth*Test,McpHttpAuthFilterTest,McpToolInterceptorTest'`, then `./mvnw verify`.
+`McpOAuthJwksInteropTest` signs real RS256 tokens against a JWKS served on loopback; test against
+your actual provider before production.

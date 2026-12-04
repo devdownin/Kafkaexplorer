@@ -15,7 +15,7 @@ import java.util.Set;
  * <p>HTTP /mcp multiplexes all tool names; route scopes alone cannot express tool permissions.
  * A tool with an explicitly configured extra scope must have BOTH mcp.read (or the configured
  * read-scope) and its own scope. The extra scope does not open write-capable toolsets:
- * OAuth still requires readonly=true at startup.
+ * {@link McpOAuthSettings#resolve} refuses to start OAuth with readonly=false.
  *
  * <p>Only the JWT verification filter can populate request-local verifiedScopes. Missing
  * context (such as a local stdio call during an OAuth deployment) is a denial, not a bypass.
@@ -28,8 +28,8 @@ public final class McpToolScopeAuthorizer {
     }
 
     public void requirePermission(String tool) {
+        if (!McpOAuthSettings.isOAuth(properties)) return;
         McpProperties.OAuth oauth = properties.getOauth();
-        if (oauth == null || !oauth.isEnabled()) return;
 
         Set<String> verified = McpCallerContext.verifiedScopes();
         if (!verified.contains(oauth.getReadScope())) {

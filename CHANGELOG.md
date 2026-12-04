@@ -20,6 +20,19 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The MCP server as an OAuth 2.1 resource server (phase 5b), coherent end to end.**
+  `explorer.mcp.auth-mode=oauth2` now reads one block, `explorer.mcp.oauth.*` (`issuer-uri`,
+  `resource-uri`, optional `jwk-set-uri` — discovered lazily from the issuer otherwise —, `audience`
+  defaulting to the resource URI, `read-scope` / `admin-scope` / `audit-scope`, `tool-scopes`,
+  `jws-algorithms`). Challenges follow the MCP authorization specification (`resource_metadata`,
+  `scope`, `invalid_token`, 403 `insufficient_scope`); an unreachable identity provider answers 503
+  instead of 401; verified scopes reach the per-tool authorizer, which refused every call before;
+  the RFC 9728 metadata is served under `auth-mode=oauth2` too; `readonly=false` is refused at
+  startup as documented. **Migration:** `explorer.mcp.oauth2.*` and `explorer.mcp.oauth.enabled`
+  still work but are deprecated, `resource-uri` is now required, and the default scopes are
+  `mcp.read` / `mcp.admin` / `mcp.audit` — a provider still issuing `mcp:invoke` / `mcp:admin`
+  sets `read-scope: mcp:invoke` and `admin-scope: mcp:admin`. The static bearer token stays the default.
+
 - **anthropic-java 3.14 and recharts 3.11** (from 2.62 and 2.15). The Anthropic path no longer sends
   `temperature: 0.0`: SDK 3 speaks API version 2026-10-21, which answers 400 to any sampling parameter on
   every model, and Claude 4.7+ already sampled at the default. Recharts 3 needed no code change; two chart

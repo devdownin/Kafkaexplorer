@@ -359,6 +359,28 @@ explorer:
     # DNS rebinding. Spring AI's transport does not check it (its validator defaults to NOOP).
     allowed-origins: []
 
+    # How /mcp authenticates. `bearer` (the default) is the static token above. `oauth2` makes this
+    # server an OAuth 2.1 resource server (MCP authorization specification, phase 5b of SPEC-MCP.md):
+    # it validates signed JWT access tokens issued by your identity provider — signature, issuer,
+    # expiry and audience — and never accepts the static token. It issues no token itself.
+    auth-mode: ${EXPLORER_MCP_AUTH_MODE:bearer}
+    oauth:
+      # The authorization server, as the `iss` claim writes it (exact match, trailing slash included).
+      issuer-uri: ${EXPLORER_MCP_OAUTH_ISSUER_URI:}
+      # Optional. Empty: the keys are found through the issuer's metadata (RFC 8414, then OpenID
+      # discovery), lazily, so an identity provider that is down costs 503s rather than a boot.
+      jwk-set-uri: ${EXPLORER_MCP_OAUTH_JWK_SET_URI:}
+      # The public URL of /mcp, as clients reach it. It is the RFC 9728 `resource`, the URL the
+      # challenge advertises (/.well-known/oauth-protected-resource/mcp), and never derived from Host.
+      resource-uri: ${EXPLORER_MCP_OAUTH_RESOURCE_URI:}
+      # The `aud` a token must carry. Empty: the resource-uri, which is what RFC 8707 has a client ask for.
+      audience: ${EXPLORER_MCP_OAUTH_AUDIENCE:}
+      # /mcp needs read-scope, a privileged console call admin-scope, the audit replay audit-scope
+      # (which admin-scope implies).
+      read-scope: ${EXPLORER_MCP_OAUTH_READ_SCOPE:mcp.read}
+      admin-scope: ${EXPLORER_MCP_OAUTH_ADMIN_SCOPE:mcp.admin}
+      audit-scope: ${EXPLORER_MCP_OAUTH_AUDIT_SCOPE:mcp.audit}
+
     tools:
       # Enforced by absence, not by refusal: a tool these lists keep out is not in tools/list at
       # all, so it is never described to the model, chosen by it, and refused after a round trip.

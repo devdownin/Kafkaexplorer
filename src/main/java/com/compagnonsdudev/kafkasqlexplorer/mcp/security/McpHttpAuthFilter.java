@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Kafka Explorer Contributors
 package com.compagnonsdudev.kafkasqlexplorer.mcp.security;
 
-import com.compagnonsdudev.kafkasqlexplorer.mcp.McpProperties;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoderInitializationException;
 import org.springframework.security.oauth2.jwt.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -25,8 +26,8 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
     public static final String IDENTITY_ATTRIBUTE = McpHttpAuthFilter.class.getName() + ".identity";
     private final String configuredToken;
     private final boolean requireTls;
-    private final org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder;
-    private final String requiredAudience;
+    private final JwtDecoder jwtDecoder;
+    private final OAuthPolicy oauth;
     private java.util.Set<String> allowedOrigins = java.util.Set.of();
 
     /**
@@ -61,16 +62,37 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
         this.configuredToken = configuredToken == null ? "" : configuredToken.trim();
         this.requireTls = requireTls;
         this.jwtDecoder = null;
-        this.requiredAudience = null;
+        this.oauth = null;
+    }
+
+    /**
+     * What OAuth mode checks beyond the signature: the audience the token must name (RFC 8707 —
+     * a token issued for another resource is refused even when the issuer signed it), the scope
+     * each surface requires, and the RFC 9728 metadata URL every challenge advertises so a client
+     * can find the authorization server without being told.
+     */
+    public record OAuthPolicy(String audience, String readScope, String adminScope, String auditScope,
+                              String resourceMetadataUrl) {
+        public OAuthPolicy {
+            java.util.Objects.requireNonNull(audience);
+            java.util.Objects.requireNonNull(readScope);
+            java.util.Objects.requireNonNull(adminScope);
+            java.util.Objects.requireNonNull(auditScope);
+            java.util.Objects.requireNonNull(resourceMetadataUrl);
+        }
+
+        public static OAuthPolicy of(McpOAuthSettings settings) {
+            return new OAuthPolicy(settings.audience(), settings.readScope(), settings.adminScope(),
+                    settings.auditScope(), settings.metadata().metadataUrl());
+        }
     }
 
     /** OAuth mode never accepts the legacy shared token as a fallback. */
-    public McpHttpAuthFilter(org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder,
-                             String requiredAudience, boolean requireTls) {
+    public McpHttpAuthFilter(JwtDecoder jwtDecoder, OAuthPolicy policy, boolean requireTls) {
         this.configuredToken = "";
         this.requireTls = requireTls;
         this.jwtDecoder = java.util.Objects.requireNonNull(jwtDecoder);
-        this.requiredAudience = java.util.Objects.requireNonNull(requiredAudience);
+        this.oauth = java.util.Objects.requireNonNull(policy);
     }
 
     /**
@@ -123,35 +145,50 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
         String supplied = bearerToken(request);
         String identity;
         if (jwtDecoder != null) {
+            String requiredScope = requiredScope(request);
             if (supplied == null) {
-                unauthorized(response);
+                // No error code: RFC 6750 §3.1 keeps it for a request that presented a credential.
+                challenge(response, HttpServletResponse.SC_UNAUTHORIZED, null, requiredScope, null,
+                        "{\"error\":\"mcp_unauthorized\"}");
                 return;
             }
+            Jwt jwt;
             try {
-                org.springframework.security.oauth2.jwt.Jwt jwt = jwtDecoder.decode(supplied);
-                if (!jwt.getAudience().contains(requiredAudience) || jwt.getSubject() == null
-                        || jwt.getSubject().isBlank() || jwt.getIssuer() == null) {
-                    unauthorized(response);
-                    return;
-                }
-                String requiredScope = request.getRequestURI().startsWith(request.getContextPath() + "/mcp")
-                        ? "mcp:invoke" : "mcp:admin";
-                String scopes = jwt.getClaimAsString("scope");
-                java.util.Set<String> granted = new java.util.HashSet<>();
-                if (scopes != null) granted.addAll(java.util.Arrays.asList(scopes.split("\\s+")));
-                java.util.List<String> scp = jwt.getClaimAsStringList("scp");
-                if (scp != null) granted.addAll(scp);
-                if (!granted.contains(requiredScope)) {
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    response.setContentType("application/json");
-                    response.getWriter().write("{\"error\":\"mcp_insufficient_scope\"}");
-                    return;
-                }
-                identity = "oauth:" + identityOf(jwt.getIssuer() + "|" + jwt.getSubject()).substring(7);
-            } catch (org.springframework.security.oauth2.jwt.JwtException exception) {
-                unauthorized(response);
+                jwt = jwtDecoder.decode(supplied);
+            } catch (BadJwtException exception) {
+                // Signature, issuer, expiry or audience: the token is the problem, and a fresh one
+                // is the cure. The reason stays in the log, not in a header an attacker reads.
+                if (logger.isDebugEnabled()) logger.debug("MCP OAuth: token refused: " + exception.getMessage());
+                invalidToken(response, requiredScope);
+                return;
+            } catch (JwtException | JwtDecoderInitializationException exception) {
+                // The keys or the issuer's metadata could not be fetched. Answering 401 here sends
+                // every client to re-authenticate against an identity provider that is the thing
+                // that is down; 503 says the server cannot check, which is the truth.
+                logger.warn("MCP OAuth: cannot validate the token: " + exception.getMessage());
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"mcp_oauth_unavailable\",\"message\":\"the identity provider's signing keys could not be retrieved\"}");
                 return;
             }
+            if (jwt.getAudience() == null || !jwt.getAudience().contains(oauth.audience())
+                    || jwt.getSubject() == null || jwt.getSubject().isBlank() || jwt.getIssuer() == null) {
+                invalidToken(response, requiredScope);
+                return;
+            }
+            java.util.Set<String> granted = grantedScopes(jwt);
+            if (!satisfies(granted, requiredScope)) {
+                challenge(response, HttpServletResponse.SC_FORBIDDEN, "insufficient_scope", requiredScope,
+                        "this operation requires the scope " + requiredScope,
+                        "{\"error\":\"mcp_insufficient_scope\",\"scope\":\"" + requiredScope + "\"}");
+                return;
+            }
+            identity = "oauth:" + identityOf(jwt.getIssuer() + "|" + jwt.getSubject()).substring(7);
+            request.setAttribute(IDENTITY_ATTRIBUTE, identity);
+            McpCallerContext.setVerified(identity, granted);
+            try { filterChain.doFilter(request, response); }
+            finally { McpCallerContext.clear(); request.removeAttribute(IDENTITY_ATTRIBUTE); }
+            return;
         } else {
             if (configuredToken.isEmpty()) {
                 response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
@@ -170,6 +207,63 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
         McpCallerContext.set(identity);
         try { filterChain.doFilter(request, response); }
         finally { McpCallerContext.clear(); request.removeAttribute(IDENTITY_ATTRIBUTE); }
+    }
+
+    /**
+     * The scope each surface asks for: the transport needs the read scope, the audit replay the
+     * audit scope, and every other privileged console call the admin scope.
+     */
+    private String requiredScope(HttpServletRequest request) {
+        if (isMcpEndpoint(request)) return oauth.readScope();
+        String path = request.getRequestURI();
+        String context = request.getContextPath();
+        if (context != null && !context.isEmpty() && path.startsWith(context)) path = path.substring(context.length());
+        return "/api/mcp/calls/replay".equals(path) ? oauth.auditScope() : oauth.adminScope();
+    }
+
+    /**
+     * The one hierarchy this server defines, which the MCP authorization specification requires a
+     * server to honour once it has one: whoever may change the server may read its audit trail.
+     * The admin scope does not imply the read scope — operating the console is not invoking tools.
+     */
+    private boolean satisfies(java.util.Set<String> granted, String required) {
+        return granted.contains(required)
+                || (required.equals(oauth.auditScope()) && granted.contains(oauth.adminScope()));
+    }
+
+    /** {@code scope} as RFC 8693 / 9068 write it (space-separated), or {@code scp} as a list or a string. */
+    static java.util.Set<String> grantedScopes(Jwt jwt) {
+        java.util.Set<String> granted = new java.util.HashSet<>();
+        Object scope = jwt.getClaims().get("scope");
+        Object scp = jwt.getClaims().get("scp");
+        for (Object claim : new Object[] {scope, scp}) {
+            if (claim instanceof String text) {
+                for (String part : text.trim().split("\\s+")) if (!part.isEmpty()) granted.add(part);
+            } else if (claim instanceof java.util.Collection<?> values) {
+                for (Object value : values) if (value != null && !value.toString().isBlank()) granted.add(value.toString().trim());
+            }
+        }
+        return granted;
+    }
+
+    private void invalidToken(HttpServletResponse response, String requiredScope) throws IOException {
+        challenge(response, HttpServletResponse.SC_UNAUTHORIZED, "invalid_token", requiredScope,
+                "the access token is invalid, expired or not issued for this resource",
+                "{\"error\":\"mcp_unauthorized\"}");
+    }
+
+    /** An RFC 6750 challenge carrying the RFC 9728 metadata URL, as the MCP authorization specification asks. */
+    private void challenge(HttpServletResponse response, int status, String error, String scope,
+                           String description, String body) throws IOException {
+        StringBuilder header = new StringBuilder("Bearer realm=\"mcp\"");
+        if (error != null) header.append(", error=\"").append(error).append('"');
+        if (description != null) header.append(", error_description=\"").append(description).append('"');
+        header.append(", scope=\"").append(scope).append('"');
+        header.append(", resource_metadata=\"").append(oauth.resourceMetadataUrl()).append('"');
+        response.setStatus(status);
+        response.setHeader("WWW-Authenticate", header.toString());
+        response.setContentType("application/json");
+        response.getWriter().write(body);
     }
 
     private static boolean isMcpEndpoint(HttpServletRequest request) {
