@@ -67,7 +67,7 @@ class McpServerBootTest {
         "kex_flow_health", "kex_compare_process_state", "kex_incident_evidence",
         "kex_dlq_diagnosis",
         "kex_topic_configuration", "kex_topic_policy_review", "kex_consumer_lag_trend", "kex_dlq_review",
-        "kex_catch_up_estimate", "kex_pending_business_keys", "kex_consumer_progress",
+        "kex_catch_up_estimate", "kex_pending_business_keys", "kex_consumer_progress", "kex_cluster_health",
         "kex_compare_windows",
         "kex_deduce_data_model", "kex_build_join",
         "kex_run_audit", "kex_get_audit", "kex_suggest_kpis");
@@ -140,7 +140,9 @@ class McpServerBootTest {
                 "kex_pending_business_keys", List.of("pendingRecords", "recordsRead", "distinctKeys",
                         "keysUnreadable", "oldestPendingAt", "sampleKeys", "exhaustive"),
                 "kex_consumer_progress", List.of("advanced", "recordsConsumedSince", "partitionsAdvanced",
-                        "partitionsStalled", "partitionsIdle", "lagNow", "groupState"));
+                        "partitionsStalled", "partitionsIdle", "lagNow", "groupState"),
+                "kex_cluster_health", List.of("brokersOnline", "brokersExpected", "controllerId",
+                        "underReplicatedPartitions", "offlinePartitions", "partitionsBelowMinIsr", "verdict"));
         expected.forEach((name, fields) -> {
             Tool tool = toolSpecs.stream().map(SyncToolSpecification::tool)
                     .filter(t -> t.name().equals(name)).findFirst().orElseThrow();

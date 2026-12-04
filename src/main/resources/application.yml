@@ -428,6 +428,9 @@ explorer:
     # lag-history-directory: /shared/kafkaexplorer/lag
     # Shared baseline validity (default: 48 hours, suitable for daily scheduled checks).
     # lag-history-ttl-ms: 172800000
+    # Brokers this cluster should have. Without it kex_cluster_health cannot see a missing
+    # broker, only the ones that answer.
+    # brokers-expected: 3
 
     # Define environment-specific expectations explicitly. Without a matching policy the
     # kex_topic_policy_review tool reports NOT_CONFIGURED, not a guessed default.

@@ -32,6 +32,7 @@ import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.McpTraceStore;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.MutatingMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OperationalMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OperationalReviewMcpTools;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ClusterHealthMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ConsumerImpactMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.LagSampleStore;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OffsetHistoryStore;
@@ -335,6 +336,11 @@ public class McpServerConfiguration {
         return new OperationalReviewMcpTools(kafka, lag, guard,
                 shared ? LagSampleStore.shared(java.nio.file.Path.of(directory)) : LagSampleStore.inMemory(),
                 shared, properties);
+    }
+
+    @Bean
+    ClusterHealthMcpTools clusterHealthMcpTools(KafkaAdminService kafka, ToolGuard guard) {
+        return new ClusterHealthMcpTools(kafka, guard);
     }
 
     /**

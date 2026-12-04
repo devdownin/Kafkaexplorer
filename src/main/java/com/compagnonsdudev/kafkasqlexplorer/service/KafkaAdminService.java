@@ -1334,6 +1334,61 @@ public class KafkaAdminService {
 
     public record PartitionReplication(int replicas, int inSyncReplicas) { }
 
+    /** The brokers the cluster metadata lists, and its controller — null when none was named. */
+    public record ClusterNodes(List<Integer> brokerIds, Integer controllerId) { }
+
+    /** A failed metadata read throws: an empty broker list would read as "every broker is down". */
+    public ClusterNodes describeClusterNodes() throws ExecutionException, InterruptedException, TimeoutException {
+        DescribeClusterResult result = adminClient.describeCluster(new DescribeClusterOptions().timeoutMs(5000));
+        Collection<Node> nodes = result.nodes().get(5, TimeUnit.SECONDS);
+        Node controller = result.controller().get(5, TimeUnit.SECONDS);
+        return new ClusterNodes(nodes.stream().map(Node::id).sorted().toList(),
+                controller == null || controller.isEmpty() ? null : controller.id());
+    }
+
+    /** One partition's leadership and replication, as the broker described it at read time. */
+    public record PartitionHealth(int partition, boolean hasLeader, int replicas, int inSyncReplicas) { }
+
+    /**
+     * Leadership and replication of every partition of the given topics, in one describe call.
+     * A topic the broker did not describe is absent from the answer rather than empty.
+     */
+    public Map<String, List<PartitionHealth>> describePartitionHealth(List<String> topics)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        Map<String, List<PartitionHealth>> result = new LinkedHashMap<>();
+        if (topics.isEmpty()) return result;
+        adminClient.describeTopics(topics).allTopicNames().get(15, TimeUnit.SECONDS)
+                .forEach((name, description) -> result.put(name, description.partitions().stream()
+                        .map(p -> new PartitionHealth(p.partition(), p.leader() != null && !p.leader().isEmpty(),
+                                p.replicas().size(), p.isr().size()))
+                        .toList()));
+        return result;
+    }
+
+    /**
+     * Effective {@code min.insync.replicas} per topic, in one describe-configs call. A topic whose
+     * value could not be read is absent, never defaulted: the broker default is not ours to assume.
+     */
+    public Map<String, Integer> getMinInSyncReplicas(List<String> topics)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        if (topics.isEmpty()) return result;
+        List<ConfigResource> resources = topics.stream()
+                .map(t -> new ConfigResource(ConfigResource.Type.TOPIC, t)).toList();
+        adminClient.describeConfigs(resources).values().forEach((resource, future) -> {
+            try {
+                ConfigEntry entry = future.get(10, TimeUnit.SECONDS).get("min.insync.replicas");
+                if (entry != null && entry.value() != null) {
+                    result.put(resource.name(), Integer.parseInt(entry.value()));
+                }
+            } catch (Exception e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                log.debug("min.insync.replicas unreadable for {}: {}", LogSafe.name(resource.name()), e.toString());
+            }
+        });
+        return result;
+    }
+
     /**
      * Sets the given entries on a topic, leaving every other entry alone.
      *

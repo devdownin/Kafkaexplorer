@@ -59,6 +59,8 @@ public class McpProperties {
     /** Mount the same writable directory on every instance to share lag baselines. */
     private String lagHistoryDirectory;
     private long lagHistoryTtlMs = 172_800_000L;
+    /** Brokers the operator expects; without it a missing broker cannot be seen by kex_cluster_health. */
+    private Integer brokersExpected;
     private List<TopicPolicy> topicPolicies = List.of();
     private List<DlqRoute> dlqRoutes = List.of();
 
@@ -249,6 +251,8 @@ public class McpProperties {
     public String getLagHistoryDirectory() { return lagHistoryDirectory; }
     public void setLagHistoryDirectory(String lagHistoryDirectory) { this.lagHistoryDirectory = lagHistoryDirectory; }
     public long getLagHistoryTtlMs() { return lagHistoryTtlMs; }
+    public Integer getBrokersExpected() { return brokersExpected; }
+    public void setBrokersExpected(Integer brokersExpected) { this.brokersExpected = brokersExpected; }
     public void setLagHistoryTtlMs(long lagHistoryTtlMs) { this.lagHistoryTtlMs = lagHistoryTtlMs; }
     public List<TopicPolicy> getTopicPolicies() { return topicPolicies; }
     public void setTopicPolicies(List<TopicPolicy> topicPolicies) { this.topicPolicies = topicPolicies; }
