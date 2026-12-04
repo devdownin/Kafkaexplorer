@@ -34,6 +34,12 @@ Three checks, all offline, all on facts already in the repository.
    SpectraLLM 0.11.0 was published while the hub stack went on pulling 0.10.0, and nothing said
    so.
 
+6. **The Qwen3.5 package names a version a release published.** `kex-llm-qwen35` is pushed by
+   `llm-qwen35-image.yml` under the version of each `v*` tag that carries that workflow, so its pin
+   must be one of those. It shipped pinned to 0.1.0 — a tag that exists, from an Explorer release
+   older than the workflow, so nothing was ever pushed under it — and every pull of the Qwen demo
+   answered "manifest unknown" while checks 1 to 3 had nothing to say about it.
+
 4. **`--published` only: the pin is not behind what is actually on Docker Hub.** That is the
    staleness reminder, and it deliberately asks the registry rather than the git tags, because
    a tag is not an image. Two ways that gap bites: for the ten to twenty minutes a release
@@ -123,6 +129,21 @@ def version_of(tag: str | None) -> tuple[int, ...] | None:
     if len(parts) == 3 and all(p.isdigit() for p in parts):
         return tuple(int(p) for p in parts)
     return None
+
+
+def release_versions(workflow: str) -> set[str]:
+    """Every `X.Y.Z` whose `vX.Y.Z` git tag carries `workflow`, so whose push ran it.
+
+    A tag that predates the workflow published nothing: v0.1.0 is an Explorer release from before
+    the Qwen package existed, which is how a 0.1.0 pin looked released and was not.
+    """
+    try:
+        out = subprocess.run(["git", "tag", "--list", "v*"], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return {tag[1:] for tag in out if version_of(tag[1:]) and subprocess.run(
+        ["git", "cat-file", "-e", f"{tag}:{workflow}"], cwd=ROOT, capture_output=True).returncode == 0}
 
 
 def newest_release() -> str | None:
@@ -291,6 +312,19 @@ def main() -> int:
             f"the stacks pull kafkaexplorer:{pinned}, which is ahead of the newest release "
             f"v{release} — no such image has been published"
         )
+
+    # 6. The Qwen3.5 package: published under each release's version, so its pin names a `v*` tag.
+    #    (A manual workflow_dispatch can publish another version; pinning one would mean naming it
+    #    here, as a decision, rather than letting an unpublished pin through.)
+    released = release_versions(".github/workflows/llm-qwen35-image.yml")
+    for path, raw, resolved in refs:
+        if image_name(resolved) != "kex-llm-qwen35":
+            continue
+        tag = tag_of(resolved)
+        if released and tag not in released:
+            problems.append(
+                f"{path.relative_to(ROOT)}: `{raw}` names {tag}, which no `v*` release published — "
+                "llm-qwen35-image.yml pushes each release's version, so pin one of those")
 
     # 4. And, when asked to look, not be behind what the registry actually serves.
     if published_check and pinned and not problems:
