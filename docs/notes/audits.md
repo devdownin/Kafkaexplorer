@@ -286,21 +286,20 @@ taken, not a reading of the number.
 
 **And the guard against an offset count that could not be taken was written but dead.** `countByOffsets` refuses a topic that does not exist — `listTopics` first, because an unknown name and an empty topic are indistinguishable once either has become a count. The *other* way to have no number is a topic that exists whose offsets did not come back, and the branch for it (`left == null || right == null`) could never fire: `getTopicsSize` pre-seeds every requested name at `0` and swallows the failure, so the map always carries a key for every name it was asked about. Both sides then came back zero and `PERCENT_GAP` published **`0.0` — "nothing is being lost"**, from the metric whose entire job is to report loss, on any broker blip. It reads `getTopicRecordCounts` now — the same offsets read omitting what it could not measure — which is what makes that guard live, and the refusal names the side that went unmeasured, since "we could not read this topic" and "the broker is gone" send an operator to two different places.
 
-**D10 stays open, and half of it closed without any measurement.** It is the cost of a two-query
-metric on a single-threaded refresh loop — a property of the design rather than a defect in it.
-`refreshIntervalMs` is now a metric's own cadence: every metric was recomputed on every tick, which
-is right for a gauge over a cheap query and wrong for a template that reads two topics, and it can
-only *slow* one down since the loop's tick is the floor. Skipping touches no state — the gauge keeps
-the value it was last measured at, which is correct, and `explorer_metric_last_success_timestamp_seconds`
-is what dates it — and an explicit "Refresh now" ignores the interval, a gesture never being a
-cadence to be rationed. `explorer_metrics_refresh_duration_seconds` publishes what a cycle cost,
-which was the one thing about the loop nobody could see: it is single threaded by design, so a cycle
-outlasting its tick does not pile up threads but runs back to back, and the only symptom is a broker
-doing more work than anyone asked for (said once per process, naming the two ways out). More threads
-would be the wrong answer — the meter state assumes one writer. **The measurement is still untaken
-and still the thing that settles the rest**: the wall time of one `refreshMetrics()` over a handful
-of template metrics against the demo cluster, which that gauge now makes a reading rather than an
-experiment somebody has to set up.
+**D10 is closed, measured against a real broker.** It was the cost of a two-query metric on a
+single-threaded refresh loop — a property of the design rather than a defect in it. Two earlier
+halves shipped without a measurement: `refreshIntervalMs` as a metric's own cadence (it can only
+*slow* one down, the tick being the floor; skipping touches no state and an explicit "Refresh now"
+ignores it) and `explorer_metrics_refresh_duration_seconds`. The measurement is now a test,
+`KafkaClusterIntegrationTest.aRefreshCycleOverTwoQueryMetricsIsMeasuredAndBounded`, which prints a
+`D10 measurement:` line in CI: over five template metrics on 20 000 / 19 000 records, one
+steady-state cycle took **1.6 s** of a 30 s tick — record counts ~100–160 ms each, an offsets count
+3 ms, a transit latency 1.2 s. The "60 s of a 30 s cycle per metric" arithmetic described the
+timeout case only, and that case is now bounded **per cycle**: `doRefreshMetrics` stops *starting*
+metrics once the cycle has used its tick (at most tick + the one metric that crossed it, where it
+used to hold `refreshLock` through every due metric), least recently refreshed first so nothing
+starves, at least one per cycle, deferring touching no state. `explorer_metrics_refresh_deferred`
+counts what waits. No new property and no thread — the meter state assumes one writer.
 
 `SQL-EDITOR-AUDIT.md` is the review of the **SQL editor** (`QueryWorkbench.tsx` and its pure modules,
 plus `QueryController` / `SqlQueryValidator` / `FlinkSqlService.executeSync`) along the four axes it
