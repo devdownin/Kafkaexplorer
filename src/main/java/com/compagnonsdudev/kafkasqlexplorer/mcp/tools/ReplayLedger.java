@@ -38,9 +38,9 @@ public interface ReplayLedger {
     void put(String key, Entry entry) throws IOException;
 
     static ReplayLedger inMemory() {
-        Map<String, Entry> entries = java.util.Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, false) {
+        Map<String, Entry> entries = java.util.Collections.synchronizedMap(new LinkedHashMap<String, ReplayLedger.Entry>(16, 0.75f, false) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<String, ReplayLedger.Entry> eldest) {
                 return size() > 10_000;
             }
         });
