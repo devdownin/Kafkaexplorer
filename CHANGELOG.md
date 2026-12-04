@@ -20,6 +20,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The Qwen3.5 demo pulls an image that exists.** `compose/llama-cpp-qwen35-offline.yml` defaulted to
+  `ghcr.io/devdownin/kex-llm-qwen35:0.1.0`, a version never pushed — `llm-qwen35-image.yml` publishes
+  each release's own version, and `v0.1.0` predates it — so the menu's Qwen choice failed with
+  "manifest unknown". The default is now `2.15.0`, which the registry serves, and
+  `docs/check-image-pins.py` refuses a Qwen pin that no release carrying that workflow published.
 - **The demo can start Autoroutes on its own Kafka.** `demo-menu.sh` / `demo-menu.ps1` ask "Also start
   Autoroutes on the same Kafka?" when a checkout of [Autoroutes](https://github.com/SteelDevAndroid/autoroutes)
   (toll stations and live road traffic) that can share a broker is found (`AUTOROUTES_DIR`, else

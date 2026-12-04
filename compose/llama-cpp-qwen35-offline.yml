@@ -2,11 +2,14 @@
 #
 #   docker compose -f docker-compose.yml -f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml up -d
 #
-# CI publishes ghcr.io/devdownin/kex-llm-qwen35 on v* tags and workflow_dispatch. Building locally
-# uses the same pinned checkpoint and Dockerfile; the first build needs the Hub, later starts do not.
+# CI publishes ghcr.io/devdownin/kex-llm-qwen35 on v* tags, under the release's version, and on
+# workflow_dispatch. The default names a release that published it: 0.1.0 was never pushed, so every
+# pull answered "manifest unknown" (docs/check-image-pins.py now refuses a pin with no release behind it).
+# Building locally uses the same pinned checkpoint and Dockerfile; the first build needs the Hub, later
+# starts do not.
 services:
   llama-cpp:
-    image: ghcr.io/devdownin/kex-llm-qwen35:${QWEN35_LLM_IMAGE_TAG:-0.1.0}
+    image: ghcr.io/devdownin/kex-llm-qwen35:${QWEN35_LLM_IMAGE_TAG:-2.15.0}
     build:
       context: .
       dockerfile: services/llama-cpp/Dockerfile.qwen35
