@@ -21,8 +21,9 @@ here take: every item is derived from the code, names the file it comes from, an
 > side, the read and the alternative). A later change closed **D9 outright** (`operation` is
 > refused at save time too) and took **D12** from a note to a measurement: the two assertions this
 > document asked for exist now in `KafkaClusterIntegrationTest`, so the option D1 rests on is
-> checked against a real broker rather than against a mock that cannot refuse it. **D10 remains
-> open**, and the worklist at the end says what would close it.
+> checked against a real broker rather than against a mock that cannot refuse it. **D10 is closed**
+> too, measured against a real broker (1.6 s for a cycle of five two-query metrics) and bounded per
+> cycle — see its section under "Beyond the defects".
 >
 > **One thing was found while implementing rather than while reviewing**, and it is recorded here
 > because D5 understated it: an aggregate on the direct reader dropped its `WHERE` caveats
@@ -537,7 +538,7 @@ What that dissolves rather than mitigates:
 - **D4 entirely.** The interval between the two sides is not leaned in the safe direction, it is
   *gone*: both counts come out of the same pair of `listOffsets` responses. `readGapMs` is `0`
   because it is zero, not because nobody measured it.
-- **Most of D10.** A metric goes from two bounded scans to two numbers already in the broker's
+- **Most of D10** (the rest is closed below). A metric goes from two bounded scans to two numbers already in the broker's
   metadata.
 
 The cost is stated where it is paid, on the card and in the summary: this counts **offsets
@@ -661,10 +662,39 @@ Two more have shipped, and neither needs the measurement first because neither c
   and the only symptom is a broker doing more work than anyone asked for. That is now a number, and
   a cycle over its own tick logs once per process naming the two ways out.
 
-**The measurement is still the thing that would settle the rest**, and it is still untaken: the wall
-time of one `refreshMetrics()` over a handful of template metrics against the demo cluster. The
-gauge above is what makes it a reading rather than an experiment somebody has to set up. If it is
-still minutes after all of the above, the fix is a bounded per-cycle budget, not more threads.
+**Measured, and closed.** `KafkaClusterIntegrationTest.aRefreshCycleOverTwoQueryMetricsIsMeasuredAndBounded`
+times one steady-state `refreshMetrics()` against a real broker (CI runner, `apache/kafka-native:4.4.0`)
+over five template metrics on two topics of 20 000 and 19 000 JSON records, the first cycle — which
+registers the tables — discarded:
+
+| metric | cost of one refresh |
+|---|---|
+| record count, whole topic (`countBy: RECORDS`) | 99 ms |
+| record count, `WHERE status = 'NEW'` | 162 ms |
+| record count, `WHERE status = 'PAID'` | 159 ms |
+| offsets count (`countBy: OFFSETS`) | 3 ms |
+| transit latency (10 000 rows per side, then pairing) | 1 193 ms |
+| **the cycle** | **1 616 ms** |
+
+So the arithmetic at the top of this section — 60 s of a 30 s cycle per metric — no longer describes
+anything: with the direct-reader routing in place, a whole cycle over five two-query metrics costs
+about 5 % of its tick. The latency template is three quarters of it, and an offsets count is some
+fifty times cheaper than reading the same records, which is the number behind recommending it.
+
+What remained was the case the measurement cannot rule out: a side that waits out its timeout (a
+broker that answers slowly, a topic the planner has to read), where one metric still costs up to
+twice its `timeoutMs`. That is now **bounded per cycle rather than per metric**: `doRefreshMetrics`
+stops *starting* metrics once the cycle has used its tick, so a cycle costs at most the tick plus
+the one metric that crossed it, instead of every due metric whatever that adds up to — with
+`refreshLock` held throughout, which is what made "Refresh now" on a cheap gauge queue behind all of
+them. A started metric is never interrupted (it would publish nothing for the price of having been
+paid for). Due metrics run least recently refreshed first, so what one cycle deferred opens the next
+and nothing starves; at least one runs per cycle, so a metric dearer than the tick is slow rather
+than never measured. Deferring touches no state, on the same rule as `refreshIntervalMs`.
+`explorer_metrics_refresh_deferred` says how many are waiting, on every cycle. In the same run, under
+a budget of half the measured cycle (808 ms), the cycle took 1 276 ms and deferred two metrics —
+the tick plus the latency metric that crossed it, as promised. No new property: the budget is
+`explorer.metrics-refresh-rate`, and no thread was added, the meter state still assuming one writer.
 
 ---
 

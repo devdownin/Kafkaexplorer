@@ -289,6 +289,11 @@ public class MetricService {
     private static final String LATENCY_P95_SERIES = "explorer_metric_correlation_latency_p95_ms";
     /** How long the last full refresh cycle took, which is what makes its cost visible at all. */
     private static final String REFRESH_DURATION_SERIES = "explorer_metrics_refresh_duration_seconds";
+    /**
+     * How many due metrics the last cycle left for the next one, because its budget was spent.
+     * Zero is a measurement here, not an absence: a cycle that fitted its tick deferred nothing.
+     */
+    private static final String REFRESH_DEFERRED_SERIES = "explorer_metrics_refresh_deferred";
     private static final List<String> COMPANION_SERIES =
         List.of(LAST_SUCCESS_SERIES, MATCH_RATE_SERIES, LATENCY_P95_SERIES);
 
@@ -374,6 +379,10 @@ public class MetricService {
 
     /** Holder for {@link #REFRESH_DURATION_SERIES}, registered on the first cycle that completes. */
     private final AtomicReference<Double> refreshDurationHolder = new AtomicReference<>(0.0);
+    /** Holder for {@link #REFRESH_DEFERRED_SERIES}, registered beside the duration. */
+    private final AtomicReference<Double> refreshDeferredHolder = new AtomicReference<>(0.0);
+    /** Said once, like the overrun: the gauge above is what says it on every cycle. */
+    private volatile boolean refreshDeferralReported;
     private volatile boolean refreshDurationRegistered;
     /** Said once, not once per cycle: a warning repeated every tick is one people filter out. */
     private volatile boolean refreshOverrunReported;
@@ -2277,13 +2286,40 @@ public class MetricService {
         }
     }
 
+    /**
+     * One cycle: the due metrics, least recently refreshed first, until the cycle's budget is spent.
+     *
+     * <p>The budget is the loop's own tick (METRICS-TWO-QUERY-AUDIT.md, D10). Without it a cycle
+     * ran every due metric whatever that cost, so five two-query templates whose sides each waited
+     * out their timeout made one cycle of minutes — and for all of that time the refresh lock was
+     * held, so "Refresh now" on a cheap gauge queued behind every one of them, and the next tick
+     * fired the instant the cycle ended. A metric already started is never interrupted: its sides
+     * carry their own timeout, and abandoning a read half way would publish nothing for the price
+     * of having paid for it. What the budget stops is <em>starting</em> another one, so a cycle
+     * costs at most its tick plus the one metric that crossed it.
+     *
+     * <p>The order is what makes deferring fair rather than a way to starve the tail: the metrics
+     * a cycle left behind are the least recently started, so they open the next one, and every
+     * due metric is refreshed within as many cycles as it takes the budget to reach it. A metric
+     * never refreshed sorts first. At least one metric runs per cycle, whatever it costs, so a
+     * single metric dearer than the tick is slow rather than never measured. Deferring touches no
+     * state, exactly as {@link #isDue} skipping does: the gauge keeps the value it was measured at,
+     * and {@link #LAST_SUCCESS_SERIES} dates it.
+     */
     private void doRefreshMetrics() {
         long cycleStart = System.currentTimeMillis();
         int refreshed = 0;
         int skipped = 0;
+        int deferred = 0;
+        List<Map.Entry<String, MetricConfig>> due = new ArrayList<>();
         for (Map.Entry<String, MetricConfig> entry : metrics.entrySet()) {
-            if (!isDue(entry.getKey(), entry.getValue(), cycleStart)) {
-                skipped++;
+            if (isDue(entry.getKey(), entry.getValue(), cycleStart)) due.add(entry);
+            else skipped++;
+        }
+        due.sort(Comparator.comparingLong(e -> lastRefreshStartedAt.getOrDefault(e.getKey(), Long.MIN_VALUE)));
+        for (Map.Entry<String, MetricConfig> entry : due) {
+            if (refreshed > 0 && cycleBudgetSpent(cycleStart)) {
+                deferred++;
                 continue;
             }
             long started = System.currentTimeMillis();
@@ -2292,7 +2328,12 @@ public class MetricService {
             lastRefreshDurationMs.put(entry.getKey(), System.currentTimeMillis() - started);
             refreshed++;
         }
-        recordCycleDuration(System.currentTimeMillis() - cycleStart, refreshed, skipped);
+        recordCycleDuration(System.currentTimeMillis() - cycleStart, refreshed, skipped, deferred);
+    }
+
+    /** Whether this cycle has used its tick; a loop with no tick has no budget to spend. */
+    private boolean cycleBudgetSpent(long cycleStart) {
+        return metricsRefreshRateMs > 0 && System.currentTimeMillis() - cycleStart >= metricsRefreshRateMs;
     }
 
     /**
@@ -2353,13 +2394,25 @@ public class MetricService {
      * a broker doing more work than anyone asked it for. More threads would be the wrong answer;
      * a number and a per-metric cadence are the right ones, and this is the number.
      */
-    private void recordCycleDuration(long durationMs, int refreshed, int skipped) {
+    private void recordCycleDuration(long durationMs, int refreshed, int skipped, int deferred) {
         refreshDurationHolder.set(durationMs / 1000.0);
+        refreshDeferredHolder.set((double) deferred);
         if (!refreshDurationRegistered) {
             Gauge.builder(REFRESH_DURATION_SERIES, refreshDurationHolder, AtomicReference::get)
                 .description("Duration of the last metric refresh cycle, in seconds")
                 .register(meterRegistry);
+            Gauge.builder(REFRESH_DEFERRED_SERIES, refreshDeferredHolder, AtomicReference::get)
+                .description("Due metrics the last refresh cycle left for the next one, its budget spent")
+                .register(meterRegistry);
             refreshDurationRegistered = true;
+        }
+        if (deferred > 0 && !refreshDeferralReported) {
+            refreshDeferralReported = true;
+            log.warn("Metric refresh cycle spent its {} ms budget after {} metric(s) and left {} "
+                    + "for the next one, least recently refreshed first. Their gauges hold the value "
+                    + "last measured; {} says how many are waiting on every cycle. Give the expensive "
+                    + "metrics a refreshIntervalMs of their own, or count by offsets. Said once per process.",
+                metricsRefreshRateMs, refreshed, deferred, REFRESH_DEFERRED_SERIES);
         }
         if (metricsRefreshRateMs > 0 && durationMs > metricsRefreshRateMs && !refreshOverrunReported) {
             refreshOverrunReported = true;

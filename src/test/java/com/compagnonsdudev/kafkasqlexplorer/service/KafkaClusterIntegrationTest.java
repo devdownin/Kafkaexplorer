@@ -7,6 +7,7 @@ import com.compagnonsdudev.kafkasqlexplorer.config.KafkaConfig;
 import com.compagnonsdudev.kafkasqlexplorer.config.ProcessMiningConfig;
 import com.compagnonsdudev.kafkasqlexplorer.domain.KafkaMessage;
 import com.compagnonsdudev.kafkasqlexplorer.domain.MessageFormat;
+import com.compagnonsdudev.kafkasqlexplorer.domain.MetricConfig;
 import com.compagnonsdudev.kafkasqlexplorer.domain.QueryRequest;
 import com.compagnonsdudev.kafkasqlexplorer.domain.QueryResult;
 import com.compagnonsdudev.kafkasqlexplorer.domain.ChangelogInfo;
@@ -31,6 +32,8 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -1069,5 +1072,106 @@ class KafkaClusterIntegrationTest {
         assertEquals("KAFKA_DIRECT", result.engine(), "directRead must not consult the planner");
         assertEquals(1, result.rows().size(), "an aggregate on this reader is one row, not a changelog");
         assertEquals(3.0, lastMetricValue(result));
+    }
+
+    /**
+     * METRICS-TWO-QUERY-AUDIT.md D10, measured: what one refresh cycle costs over the templates a
+     * cluster really runs, and what the per-cycle budget makes of it.
+     *
+     * <p>Five metrics over two topics of 20 000 and 19 000 JSON records: three record counts (one
+     * whole-topic, two filtered, so no two share a cycle-cache entry), one offsets count and one
+     * transit latency. The first cycle registers the tables and is discarded; the second is the
+     * steady state, timed with no budget. Then the tick is set to half of that and the same cycle
+     * run again. The numbers are printed under {@code D10 measurement} so a CI log carries them;
+     * what is asserted is only what the budget promises — the timings belong to the runner.
+     */
+    @Test
+    void aRefreshCycleOverTwoQueryMetricsIsMeasuredAndBounded() throws Exception {
+        String orders = "it.d10.orders";
+        String shipped = "it.d10.shipped";
+        createProbeTopics(new NewTopic(orders, 3, (short) 1), new NewTopic(shipped, 3, (short) 1));
+        Properties props = new Properties();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+        props.put(ProducerConfig.LINGER_MS_CONFIG, "20");
+        long base = System.currentTimeMillis() - 3_600_000L;
+        try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+            for (int i = 0; i < 20_000; i++) {
+                String status = i % 3 == 0 ? "NEW" : "PAID";
+                String at = java.time.Instant.ofEpochMilli(base + i * 100L).toString();
+                producer.send(new ProducerRecord<>(orders, "o-" + i, "{\"order_id\": \"o-" + i
+                    + "\", \"status\": \"" + status + "\", \"event_time\": \"" + at + "\"}"));
+                if (i < 19_000) {
+                    String later = java.time.Instant.ofEpochMilli(base + i * 100L + 750L).toString();
+                    producer.send(new ProducerRecord<>(shipped, "o-" + i, "{\"order_id\": \"o-" + i
+                        + "\", \"status\": \"" + status + "\", \"event_time\": \"" + later + "\"}"));
+                }
+            }
+            producer.flush();
+        }
+        String o = DdlGeneratorService.toTableName(orders);
+        String sh = DdlGeneratorService.toTableName(shipped);
+
+        ExplorerConfig explorerConfig = new ExplorerConfig();
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        MetricService service = new MetricService(flinkService(), registry, kafkaConfig, explorerConfig,
+            adminService, new MessageFieldExtractorService(), new StartupRestore(explorerConfig));
+        try {
+            service.save(d10Metric("scan_total", "TOPIC_COUNT_DELTA", Map.of(
+                "leftSql", "SELECT COUNT(*) AS metric_value FROM " + o,
+                "rightSql", "SELECT COUNT(*) AS metric_value FROM " + sh, "countBy", "RECORDS")));
+            service.save(d10Metric("scan_new", "TOPIC_COUNT_DELTA", Map.of(
+                "leftSql", "SELECT COUNT(*) AS metric_value FROM " + o + " WHERE status = 'NEW'",
+                "rightSql", "SELECT COUNT(*) AS metric_value FROM " + sh + " WHERE status = 'NEW'")));
+            service.save(d10Metric("scan_paid", "TOPIC_COUNT_DELTA", Map.of(
+                "leftSql", "SELECT COUNT(*) AS metric_value FROM " + o + " WHERE status = 'PAID'",
+                "rightSql", "SELECT COUNT(*) AS metric_value FROM " + sh + " WHERE status = 'PAID'")));
+            service.save(d10Metric("offsets", "TOPIC_COUNT_DELTA", Map.of(
+                "leftTopic", orders, "rightTopic", shipped, "countBy", "OFFSETS")));
+            service.save(d10Metric("latency", "TOPIC_TRANSIT_LATENCY", Map.of(
+                "sourceSql", "SELECT order_id AS match_key, event_time AS event_time FROM " + o,
+                "targetSql", "SELECT order_id AS match_key, event_time AS event_time FROM " + sh)));
+
+            // No budget: the cycle as it was, every due metric whatever it costs.
+            ReflectionTestUtils.setField(service, "metricsRefreshRateMs", 0L);
+            service.refreshMetrics();                       // registers the tables, discarded
+            long t0 = System.currentTimeMillis();
+            service.refreshMetrics();
+            long unbounded = System.currentTimeMillis() - t0;
+            Map<String, Long> costs = new java.util.TreeMap<>();
+            service.refreshCosts().metrics().forEach((id, c) -> costs.put(id, c.lastDurationMs()));
+            for (MetricConfig m : service.getAllMetrics()) {
+                assertNull(m.errorMessage(), m.id() + ": " + m.errorMessage());
+                assertNotNull(m.lastValue(), m.id() + " measured nothing");
+            }
+            assertEquals(1_000.0, service.getById("scan_total").orElseThrow().lastValue(),
+                "the counts are what the broker holds, or nothing here is worth timing");
+
+            // The budget: half the steady-state cycle, so it has to bind.
+            long tick = Math.max(1L, unbounded / 2);
+            ReflectionTestUtils.setField(service, "metricsRefreshRateMs", tick);
+            t0 = System.currentTimeMillis();
+            service.refreshMetrics();
+            long bounded = System.currentTimeMillis() - t0;
+            double deferred = registry.find("explorer_metrics_refresh_deferred").gauge().value();
+            long dearest = costs.values().stream().mapToLong(Long::longValue).max().orElse(0L);
+
+            System.out.printf("D10 measurement: per-metric steady-state cost %s ms; unbounded cycle %d ms; "
+                    + "budget %d ms -> cycle %d ms, %d metric(s) deferred%n",
+                costs, unbounded, tick, bounded, (long) deferred);
+
+            assertTrue(deferred >= 1, "a budget of half the cycle must leave something for the next one");
+            // The promise: the tick, plus the one metric that crossed it — with the runner's slack.
+            assertTrue(bounded <= tick + dearest + 2_000L,
+                "cycle " + bounded + " ms over a " + tick + " ms budget, dearest metric " + dearest + " ms");
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    private static MetricConfig d10Metric(String id, String template, Map<String, Object> params) {
+        return new MetricConfig(id, id, "GAUGE", null, null, null, null, null, null, null, List.of(), Map.of(),
+            null, template, params, "TEMPLATE_BOUNDED_SCAN", null, List.of());
     }
 }

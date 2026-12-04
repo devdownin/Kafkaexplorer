@@ -1479,6 +1479,84 @@ class MetricServiceTest {
         assertTrue(Mockito.mockingDetails(flinkSqlService).getInvocations().size() > afterCycle);
     }
 
+    /**
+     * A count delta over its own pair of topics, so no two metrics of a test share a cycle-cache
+     * entry: each one is a read the broker would really be asked for.
+     */
+    private MetricConfig countDeltaOver(String id, String left, String right) {
+        return withIdAndType(countDelta(Map.of(
+            "leftSql", "SELECT COUNT(*) AS metric_value FROM " + left,
+            "rightSql", "SELECT COUNT(*) AS metric_value FROM " + right)), id, "GAUGE");
+    }
+
+    /** Every side read costs {@code sideMs} of wall time and records which table it read. */
+    private List<String> stubSlowSides(long sideMs) {
+        List<String> reads = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        Mockito.when(flinkSqlService.executeSql(Mockito.any())).thenAnswer(invocation -> {
+            String sql = ((QueryRequest) invocation.getArgument(0)).sql();
+            java.util.regex.Matcher table = java.util.regex.Pattern.compile("FROM\\s+(\\w+)").matcher(sql);
+            reads.add(table.find() ? table.group(1) : sql);
+            Thread.sleep(sideMs);
+            return directCount(1.0);
+        });
+        return reads;
+    }
+
+    @Test
+    void aCycleStopsStartingMetricsOnceItsTickIsSpent() {
+        // D10, measured on the mock rather than argued: five two-query metrics whose sides cost
+        // 100 ms each, under a 500 ms tick. Unbounded, that cycle costs 1 000 ms — twice its tick,
+        // with the refresh lock held throughout, so "Refresh now" waited on all of it.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "metricsRefreshRateMs", 500L);
+        stubSlowSides(100L);
+        for (int i = 0; i < 5; i++) service.save(countDeltaOver("m" + i, "l" + i, "r" + i));
+
+        long started = System.currentTimeMillis();
+        service.refreshMetrics();
+        long cycleMs = System.currentTimeMillis() - started;
+
+        Gauge deferred = meterRegistry.find("explorer_metrics_refresh_deferred").gauge();
+        assertNotNull(deferred, "how many metrics wait for the next cycle has to be readable");
+        assertTrue(deferred.value() >= 1, "a cycle over its budget must leave the rest: " + deferred.value());
+        // At most the tick plus the one metric that crossed it; never the whole list.
+        assertTrue(cycleMs < 1_000L, "the cycle cost " + cycleMs + " ms, the unbounded cost");
+        long measured = service.getAllMetrics().stream().filter(m -> m.lastValue() != null).count();
+        assertEquals(5 - (long) deferred.value(), measured,
+            "a deferred metric keeps what it had, which here is nothing yet");
+    }
+
+    @Test
+    void theMetricsACycleDeferredOpenTheNextOne() {
+        // A tick no metric fits in: exactly one metric per cycle, which makes the order observable.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "metricsRefreshRateMs", 1L);
+        List<String> reads = stubSlowSides(5L);
+        for (int i = 0; i < 4; i++) service.save(countDeltaOver("m" + i, "l" + i, "r" + i));
+
+        for (int cycle = 0; cycle < 4; cycle++) service.refreshMetrics();
+
+        // Least recently refreshed first: four cycles reach four different metrics, where a fixed
+        // order would have refreshed the same one four times and starved the other three.
+        assertEquals(8, reads.size(), "one metric, two sides, per cycle: " + reads);
+        assertEquals(4, reads.stream().map(t -> t.substring(1)).distinct().count(), String.valueOf(reads));
+        assertTrue(service.getAllMetrics().stream().allMatch(m -> m.lastValue() != null),
+            "every due metric is reached within as many cycles as the budget needs");
+        assertEquals(3.0, meterRegistry.find("explorer_metrics_refresh_deferred").gauge().value());
+    }
+
+    @Test
+    void aMetricDearerThanTheTickStillRuns() {
+        // Deferring everything would make one expensive metric a metric that is never measured.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "metricsRefreshRateMs", 1L);
+        stubSlowSides(20L);
+        service.save(countDeltaOver("alone", "la", "ra"));
+
+        service.refreshMetrics();
+
+        assertNotNull(service.getById("alone").orElseThrow().lastValue());
+        assertEquals(0.0, meterRegistry.find("explorer_metrics_refresh_deferred").gauge().value(),
+            "zero is a measurement here: nothing was left for the next cycle");
+    }
+
     @Test
     void anIntervalOutsideItsBoundsIsRefusedAtSaveTime() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
