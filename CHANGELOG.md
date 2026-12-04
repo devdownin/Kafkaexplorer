@@ -20,6 +20,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **anthropic-java 3.14 and recharts 3.11** (from 2.62 and 2.15). The Anthropic path no longer sends
+  `temperature: 0.0`: SDK 3 speaks API version 2026-10-21, which answers 400 to any sampling parameter on
+  every model, and Claude 4.7+ already sampled at the default. Recharts 3 needed no code change; two chart
+  tests read the axis ticks where recharts 3 draws them, and now fail on an empty selection instead of
+  passing on it.
 - **Three MCP tools for business impact** (read-only): `kex_catch_up_estimate` (backlog, production
   and consumption rates over a window, and the projected catch-up instant or why there is none),
   `kex_pending_business_keys` (distinct business keys in the not-yet-consumed range — a minimum
