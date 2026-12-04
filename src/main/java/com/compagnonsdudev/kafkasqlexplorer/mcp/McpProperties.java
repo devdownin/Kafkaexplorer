@@ -52,7 +52,7 @@ public class McpProperties {
     private List<String> allowedTopicPrefixes = List.of(ANY);
     private List<String> allowedGroupPrefixes = List.of(ANY);
     private List<String> allowedForecastEnvironments = List.of();
-    private Set<String> approvalRequiredTools = Set.of("kex_produce_message", "kex_set_cluster_target", "kex_create_metric");
+    private Set<String> approvalRequiredTools = Set.of("kex_produce_message", "kex_set_cluster_target", "kex_create_metric", "kex_dlq_replay");
     private int hardMaxRows = 1000;
     private int hardMaxRecords = 50;
     private int hardMaxOutputBytes = 1_048_576;
@@ -64,6 +64,8 @@ public class McpProperties {
     /** Mount the same writable directory on every instance to share lag baselines. */
     private String lagHistoryDirectory;
     private long lagHistoryTtlMs = 172_800_000L;
+    /** Brokers the operator expects; without it a missing broker cannot be seen by kex_cluster_health. */
+    private Integer brokersExpected;
     private List<TopicPolicy> topicPolicies = List.of();
     private List<DlqRoute> dlqRoutes = List.of();
 
@@ -264,6 +266,8 @@ public class McpProperties {
     public String getLagHistoryDirectory() { return lagHistoryDirectory; }
     public void setLagHistoryDirectory(String lagHistoryDirectory) { this.lagHistoryDirectory = lagHistoryDirectory; }
     public long getLagHistoryTtlMs() { return lagHistoryTtlMs; }
+    public Integer getBrokersExpected() { return brokersExpected; }
+    public void setBrokersExpected(Integer brokersExpected) { this.brokersExpected = brokersExpected; }
     public void setLagHistoryTtlMs(long lagHistoryTtlMs) { this.lagHistoryTtlMs = lagHistoryTtlMs; }
     public List<TopicPolicy> getTopicPolicies() { return topicPolicies; }
     public void setTopicPolicies(List<TopicPolicy> topicPolicies) { this.topicPolicies = topicPolicies; }

@@ -67,6 +67,8 @@ class McpServerBootTest {
         "kex_flow_health", "kex_compare_process_state", "kex_incident_evidence",
         "kex_dlq_diagnosis",
         "kex_topic_configuration", "kex_topic_policy_review", "kex_consumer_lag_trend", "kex_dlq_review",
+        "kex_catch_up_estimate", "kex_pending_business_keys", "kex_consumer_progress", "kex_cluster_health",
+        "kex_recent_changes",
         "kex_compare_windows",
         "kex_deduce_data_model", "kex_build_join",
         "kex_run_audit", "kex_get_audit", "kex_suggest_kpis");
@@ -130,6 +132,32 @@ class McpServerBootTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void the_business_impact_tools_declare_their_output_schema() {
+        // Their contract is written for an agent that validates the response, so the schema is
+        // derived from the records themselves: a field added there is a field the schema carries.
+        Map<String, List<String>> expected = Map.of(
+                "kex_catch_up_estimate", List.of("backlogRecords", "productionRate", "consumptionRate",
+                        "estimatedCatchUpAt", "verdict", "windowStart", "windowEnd"),
+                "kex_pending_business_keys", List.of("pendingRecords", "recordsRead", "distinctKeys",
+                        "keysUnreadable", "oldestPendingAt", "sampleKeys", "exhaustive"),
+                "kex_consumer_progress", List.of("advanced", "recordsConsumedSince", "partitionsAdvanced",
+                        "partitionsStalled", "partitionsIdle", "lagNow", "groupState"),
+                "kex_cluster_health", List.of("brokersOnline", "brokersExpected", "controllerId",
+                        "underReplicatedPartitions", "offlinePartitions", "partitionsBelowMinIsr", "verdict"),
+                "kex_recent_changes", List.of("changes", "observedAfter", "observedBy", "observedSince"));
+        expected.forEach((name, fields) -> {
+            Tool tool = toolSpecs.stream().map(SyncToolSpecification::tool)
+                    .filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+            assertThat(tool.outputSchema()).describedAs("%s declares an output schema", name).isNotNull();
+            Map<String, Object> envelope = (Map<String, Object>) tool.outputSchema().get("properties");
+            assertThat(envelope).containsKeys("data", "coverage", "warnings", "truncated");
+            String schema = String.valueOf(tool.outputSchema());
+            fields.forEach(field -> assertThat(schema).describedAs("%s.%s", name, field).contains(field));
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void a_process_stage_requires_its_topic_and_nothing_else() {
         // The schema is what the MCP server validates a call against: a stage component left
         // "required" by the generator refused a stage without a consumer group before the tool
@@ -164,12 +192,15 @@ class McpServerBootTest {
 
     @Test
     void the_shipped_posture_publishes_no_mutating_tool() {
-        // readonly=true withholds the write surface at bean registration. Today that surface is
-        // empty — no MutatingMcpTools exists — so this pins the fact rather than the mechanism:
-        // when the first write tool lands, this test is what says whether it stayed withheld.
+        // readonly=true withholds the write surface at bean registration. kex_dlq_replay is the
+        // first write tool: it is not registered, and the catalogue keeps its row with the reason.
         assertThat(catalog.writeSurfaceOpen()).isFalse();
+        assertThat(catalog.writeSurfaceExists()).isTrue();
         assertThat(catalog.exposed()).extracting(ToolDescriptor::name)
                 .containsExactlyInAnyOrderElementsOf(EXPECTED);
+        assertThat(toolSpecs).extracting(spec -> spec.tool().name()).doesNotContain("kex_dlq_replay");
+        assertThat(catalog.catalog()).filteredOn(d -> d.name().equals("kex_dlq_replay")).singleElement()
+                .satisfies(d -> assertThat(d.visibility().reason()).contains("explorer.mcp.readonly"));
     }
 
     @Test

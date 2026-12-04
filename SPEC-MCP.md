@@ -175,6 +175,7 @@ public record Warning(Severity severity, String code, String message) {
 | `kex_create_metric` | `readonly=false` + approval token |
 | `kex_produce_message` | `readonly=false` + scope préfixe + contrôle d'exfiltration DLP (`-32045`) |
 | `kex_set_cluster_target` | `readonly=false` + refus 409 si audit/job/session en cours, override explicite |
+| `kex_dlq_replay` | `readonly=false` + approval token + cible = source déclarée dans `dlq-routes` + `planDigest` de la simulation + clé d'idempotence |
 
 Les mutations d'administration (`create_topic`, `delete_topic`, ACLs, reassignments) sont **hors périmètre**. Délégation à KIP-1318 ou `mcp-confluent`. Justification : aucun apport KafkaExplorer, et les exposer double la surface d'attaque pour zéro différenciation.
 
@@ -252,7 +253,7 @@ explorer:
       denied: ""
     allowed-topic-prefixes: "*"     # ex: "demo.,sandbox."
     allowed-group-prefixes: "*"
-    approval-required-tools: "kex_produce_message,kex_set_cluster_target,kex_create_metric"
+    approval-required-tools: "kex_produce_message,kex_set_cluster_target,kex_create_metric,kex_dlq_replay"
     hard-max-rows: 1000
     hard-max-records: 50
     hard-max-output-bytes: 1048576
