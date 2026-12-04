@@ -20,6 +20,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The Qwen3.5 demo pulls an image that exists.** `compose/llama-cpp-qwen35-offline.yml` defaulted to
+  `ghcr.io/devdownin/kex-llm-qwen35:0.1.0`, a version never pushed — `llm-qwen35-image.yml` publishes
+  each release's own version, and `v0.1.0` predates it — so the menu's Qwen choice failed with
+  "manifest unknown". The default is now `2.15.0`, which the registry serves, and
+  `docs/check-image-pins.py` refuses a Qwen pin that no release carrying that workflow published.
 - **The demo can start Autoroutes on its own Kafka.** `demo-menu.sh` / `demo-menu.ps1` ask "Also start
   Autoroutes on the same Kafka?" when a checkout of [Autoroutes](https://github.com/SteelDevAndroid/autoroutes)
   (toll stations and live road traffic) that can share a broker is found (`AUTOROUTES_DIR`, else
@@ -431,6 +436,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on tablets. GitHub Pages now actually loads the external interactive controller,
   restores filters, zoom, deep links, copy actions and accessible mobile navigation;
   a PR preflight guard catches missing DOM controls or script inclusion.
+
+## [2.15.0] — 2026-12-04
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.15.0).
 
 ## [2.14.0] — 2026-12-02
 
@@ -3498,7 +3507,8 @@ a release builds anything.
 | [`0.0.2`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.2) | 2026-03-12 | Audit services and demo scripts |
 | [`0.0.1`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.1) | 2026-03-10 | Initial pre-release |
 
-[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.14.0...HEAD
+[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.15.0...HEAD
+[2.15.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.14.0...v2.15.0
 [2.14.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.13.0...v2.14.0
 [2.13.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.11.1...v2.13.0
 [2.11.1]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.2...v2.11.1

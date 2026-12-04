@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Image tag to publish, as X.Y.Z (the Qwen offline Compose overlay defaults to 0.1.0)'
+        description: 'Image tag to publish, as X.Y.Z (releases publish their own version; the Qwen offline Compose overlay defaults to one of them)'
         required: true
         type: string
 
