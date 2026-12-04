@@ -139,8 +139,10 @@ describe('ForecastPanel chart', () => {
     expect(screen.queryByLabelText('Thresholds off the chart scale')).toBeNull();
   });
 
-  // A threshold above every value was drawn outside the plot: `ifOverflow="extendDomain"` does not
+  // A threshold above every value was drawn outside the plot: `ifOverflow="extendDomain"` did not
   // widen the axis in recharts 2. Found by the documentation capture, not by the test above.
+  // Recharts 3 draws the tick labels in their own z-index layer, outside `.recharts-yAxis`, so
+  // they are read from `.recharts-yAxis-tick-labels`.
   it('widens the value axis to a threshold above every value', async () => {
     const progress = { seriesId: id, state: 'READY', reason: 'ok', observedPoints: 3, requiredPoints: 512, missingPoints: 0, imputedPoints: 0,
       checkedAt: 1, nextScheduledAt: 2, stepMillis: 60000, horizon: 3, topics: ['t'], groups: [], breachState: 'EVALUATED',
@@ -149,8 +151,9 @@ describe('ForecastPanel chart', () => {
       : String(url).endsWith('/progress') ? progress : {} }));
     const { container } = render(<ForecastPanel />);
     await screen.findByText('Threshold ≥ 50');
-    const ticks = [...container.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick-value')]
+    const ticks = [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')]
       .map(t => Number(t.textContent));
+    expect(ticks.length).toBeGreaterThan(0);
     expect(Math.max(...ticks)).toBeGreaterThanOrEqual(50);
   });
 
@@ -193,8 +196,10 @@ describe('ForecastPanel chart', () => {
     vi.mocked(axios.get).mockImplementation(url => Promise.resolve({ data: url === '/api/forecasts' ? high : {} }));
     const { container } = render(<ForecastPanel />);
     await screen.findByText('Median forecast');
-    const ticks = [...container.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick-value')]
+    const ticks = [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')]
       .map(t => Number(t.textContent!.replace(/[^\d.-]/g, '')));
+    // Not empty first: Math.min of nothing is Infinity, which passed this line under recharts 3.
+    expect(ticks.length).toBeGreaterThan(0);
     expect(Math.min(...ticks)).toBeGreaterThan(1000);
     expect(Math.max(...ticks)).toBeGreaterThanOrEqual(2300);
   });

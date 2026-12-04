@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>That is the gap this class exists to close rather than a detail: everything the audit found
  * on it — the configured timeout not applied, no remedy wording, no degrade when a schema is
- * refused, a temperature left at the vendor default — was invisible precisely because nothing ever
+ * refused — was invisible precisely because nothing ever
  * exercised the class. The SDK honours {@code baseUrl}, so the same stub-server harness the
  * OpenAI-compatible and SpectraLLM clients are driven through reaches it too; there was never
  * anything preventing this.
@@ -129,16 +129,21 @@ class AnthropicLlmClientTest {
     }
 
     /**
-     * Pinned like every other provider's, and it was the one call in the pipeline left at the
-     * vendor default — on an answer that is parsed as JSON.
+     * No sampling parameter on this path, unlike the two others (0.0): anthropic-java 3.x sends
+     * API version 2026-10-21, which answers 400 to {@code temperature}, {@code top_p} and
+     * {@code top_k} on every model — even at their defaults. Pinning 0.0 here again would fail
+     * every analysis, so the absence is what is asserted.
      */
     @Test
-    void asksForADeterministicAnswerLikeEveryOtherProviderHere() throws Exception {
+    void sendsNoSamplingParameterTheApiVersionRefuses() throws Exception {
         ClaudeConfig config = startServer(List.of(new Stub(200, streamedAnswer())));
 
         new AnthropicLlmClient(config).generateWithMeta("SYS", "USR", schema());
 
-        assertEquals(0.0, sentBody(0).path("temperature").asDouble(-1));
+        var body = sentBody(0);
+        assertFalse(body.has("temperature"), body.toString());
+        assertFalse(body.has("top_p"), body.toString());
+        assertFalse(body.has("top_k"), body.toString());
     }
 
     /**

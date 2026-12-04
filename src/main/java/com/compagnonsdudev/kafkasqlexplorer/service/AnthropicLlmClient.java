@@ -144,15 +144,12 @@ public class AnthropicLlmClient implements LlmClient {
         MessageCreateParams.Builder params = MessageCreateParams.builder()
             .model(config.getModel())
             .maxTokens((long) config.getMaxTokens())
-            // Pinned like every other provider here (0.0 on the OpenAI-compatible and SpectraLLM
-            // paths). It was left unset, so this one call ran at the vendor default while the rest
-            // of the pipeline ran deterministically — on two calls whose answers are parsed as JSON.
-            .temperature(0.0)
+            // No temperature, unlike the OpenAI-compatible and SpectraLLM paths (0.0): anthropic-java
+            // 3.x sends API version 2026-10-21, which answers 400 to any `temperature`, `top_p` or
+            // `top_k` on every model, and Claude 4.7+ already sampled at the default whatever was
+            // sent. The JSON these calls parse is held by the output schema, not by sampling.
             .system(systemPrompt)
-            .addMessage(MessageParam.builder()
-                .role(MessageParam.Role.USER)
-                .content(userPrompt)
-                .build());
+            .addMessage(MessageParam.ofUser(userPrompt));
 
         if (schema != null) {
             params.outputConfig(OutputConfig.builder()

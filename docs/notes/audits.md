@@ -76,7 +76,8 @@ this deployment call a model?" — key *and* address, the second of which was ch
 `OPENAI_COMPATIBLE` deployment naming no base URL read its topics and then failed inside the HTTP
 client with `URI with undefined scheme` — consulted by both services, by `test-llm` and by the
 Process Mining banner, with a typed non-URL refused at save time; the **Anthropic path** applies
-the configured timeout, pins `temperature` to 0.0, shares `remedyFor`, reports through
+the configured timeout (its `temperature: 0.0` pin went with anthropic-java 3, whose API version
+2026-10-21 answers 400 to any sampling parameter), shares `remedyFor`, reports through
 `SqlErrorClassifier.explain` and gets the one-retry schema degrade its sibling has, with
 `AnthropicLlmClientTest` as the first test that class has ever had; remote response bodies go
 through `LogSafe.text` before reaching the log; and the analysis half reports `explain(e)` where it
