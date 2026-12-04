@@ -132,4 +132,13 @@ class DlqReplayMcpToolsTest {
         assertThat(ReplayLedger.shared(dir).get("k")).isEqualTo(new ReplayLedger.Entry("d", java.util.Set.of(1L, 2L)));
         assertThat(ReplayLedger.shared(dir).get("other")).isNull();
     }
+
+    @Test
+    void a_corrupt_ledger_entry_is_unreadable_never_empty(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        ReplayLedger.shared(dir).put("k", new ReplayLedger.Entry("d", java.util.Set.of(1L)));
+        try (var files = java.nio.file.Files.list(dir)) {
+            java.nio.file.Files.writeString(files.findFirst().orElseThrow(), "d\nnot-a-number\n");
+        }
+        assertThatThrownBy(() -> ReplayLedger.shared(dir).get("k")).isInstanceOf(java.io.IOException.class);
+    }
 }

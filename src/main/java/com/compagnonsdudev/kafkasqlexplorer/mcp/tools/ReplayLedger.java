@@ -59,10 +59,16 @@ public interface ReplayLedger {
                 if (!Files.exists(file)) return null;
                 List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
                 if (lines.isEmpty()) return null;
-                Set<Long> offsets = lines.size() < 2 || lines.get(1).isBlank() ? Set.of()
-                        : java.util.Arrays.stream(lines.get(1).split(",")).map(Long::parseLong)
-                                .collect(Collectors.toCollection(TreeSet::new));
-                return new Entry(lines.get(0), offsets);
+                try {
+                    Set<Long> offsets = lines.size() < 2 || lines.get(1).isBlank() ? Set.of()
+                            : java.util.Arrays.stream(lines.get(1).split(",")).map(Long::parseLong)
+                                    .collect(Collectors.toCollection(TreeSet::new));
+                    return new Entry(lines.get(0), offsets);
+                } catch (NumberFormatException e) {
+                    // A damaged ledger is unreadable, not empty: read as empty, a rerun would
+                    // republish everything the key had already sent.
+                    throw new IOException("replay ledger entry is corrupt", e);
+                }
             }
 
             @Override
