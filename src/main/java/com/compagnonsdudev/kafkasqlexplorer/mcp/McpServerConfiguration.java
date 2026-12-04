@@ -32,7 +32,9 @@ import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.McpTraceStore;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.MutatingMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OperationalMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OperationalReviewMcpTools;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ConsumerImpactMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.LagSampleStore;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.OffsetHistoryStore;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ReadOnlyMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.SchemaMcpTools;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.SqlMcpTools;
@@ -333,6 +335,20 @@ public class McpServerConfiguration {
         return new OperationalReviewMcpTools(kafka, lag, guard,
                 shared ? LagSampleStore.shared(java.nio.file.Path.of(directory)) : LagSampleStore.inMemory(),
                 shared, properties);
+    }
+
+    /**
+     * Shares {@code lag-history-directory} with the lag trend, in a sub-directory of its own: the
+     * two keep different series (one reading against several) under different file formats.
+     */
+    @Bean
+    ConsumerImpactMcpTools consumerImpactMcpTools(KafkaAdminService kafka, ConsumerLagMcpTools lag,
+                                                  ToolGuard guard, McpProperties properties) {
+        String directory = properties.getLagHistoryDirectory();
+        boolean shared = directory != null && !directory.isBlank();
+        return new ConsumerImpactMcpTools(kafka, lag, guard,
+                shared ? OffsetHistoryStore.shared(java.nio.file.Path.of(directory).resolve("offset-history"))
+                        : OffsetHistoryStore.inMemory());
     }
 
     @Bean

@@ -700,6 +700,43 @@ contract — a new starter, a filter chain, and a direct contradiction of `SECUR
 authentication out of the box" — and that deserves its own review rather than riding in behind a
 guard-pipeline change.
 
+## Business impact: catch-up, pending keys, progress after an action
+
+`kex_catch_up_estimate`, `kex_pending_business_keys` and `kex_consumer_progress`
+(`ConsumerImpactMcpTools`) answer what the agent's supervision asks once a lag is known: will it be
+absorbed before a business deadline, how many business objects wait, and did an action make the
+group move again. The contract is the agent's own proposal (EXPLORER-OUTILS-PROPOSES in
+Kex-anHarness, points 1 to 3); the names and fields are this server's.
+
+- **Kafka keeps no history of committed offsets**, so a rate or a progress is measured between two
+  of this server's readings or not at all. `OffsetHistoryStore` keeps up to 240 complete readings
+  per topic and group for three hours, fed by every complete call of the three tools — one
+  reading would not do, since a window's start and the reading just before an action are rarely
+  the latest one. Past the cap the reading closest to its predecessor goes, never the first: a
+  burst of calls must not push a window's start out. Shared through `lag-history-directory`
+  (an `offset-history` sub-directory), in memory otherwise. A first call therefore answers
+  `NOT_ESTIMABLE` / `advanced` unmeasured, with that reason — never a zero, never `false`.
+- **Only a complete reading is kept or used**: a partition without commit has no backlog anyone
+  can measure, so it makes the rates, the backlog and the estimate unmeasured, is named in
+  `partitionsUnmeasured`, and the `stopReason` is not `EXHAUSTED`. An offset that moved backwards
+  (a reset, a recreated topic) yields no rate rather than a negative one.
+- **No instant is invented**: consumption not above production is `NOT_CATCHING_UP` with
+  `estimatedCatchUpAt` unmeasured, not an infinite or far-away date. A group that committed nothing
+  measures a consumption of `0` — an observation, not an absence.
+- **A pending-key count is a minimum when the range was not read to its end**: `exhaustive=false`,
+  `RECORD_LIMIT` or `TIME_BUDGET`, an `AT_LEAST` warning, and no extrapolation. The range is the
+  committed offset to the end offset *of the same lag reading* (`KafkaAdminService.scanOffsetRanges`),
+  so the scan describes the backlog that reading reported. The read budget has its own ceiling
+  (50 000) rather than `hard-max-records`: records are counted here, not returned, and only ten
+  masked sample keys leave the server.
+- **The progress reference is the last reading at or before `since`, at most fifteen minutes
+  earlier**: commits between it and `since` count as progress, so a wider tolerance would credit
+  an action with what the group did before it. The description tells the caller to call the tool
+  just before acting. A partition with nothing to consume is `idle`, not stalled, and an all-idle
+  group answers `IDLE` rather than failing the verification.
+- **The three declare an output schema** (`generateOutputSchema = true`), derived from the records,
+  so a field added to a record is a field the schema carries; `McpServerBootTest` checks it.
+
 ## Phases
 
 | Phase | Content | State |
@@ -731,6 +768,7 @@ l'interprétation de `coverage` ; ils s'exécutent avec le profil optionnel `mcp
 
 | 3b — `kex_analyze_dead_letters` | blocked: automatic source pairing still lives only in `deadLetterSupervision.ts`; a Java service is needed before exposing that inference | not started |
 | 3d — DLQ diagnosis | `kex_dlq_diagnosis` measures an explicit source and inspects a bounded recent sample without replicating the UI pairing heuristics | **done** |
+| 3f — Impact métier | `kex_catch_up_estimate`, `kex_pending_business_keys`, `kex_consumer_progress`, on a multi-reading offset history | **done** |
 | 4 — Modélisation | `kex_deduce_data_model`, `kex_build_join`, `kex_run_audit`/`kex_get_audit`, `kex_suggest_kpis` | **done** |
 | 5 — Entreprise | per-tool allow/deny enforced by absence, kill switch (read-only lock, per-tool off, quarantine), approval token, rate limit, audit topic + replay | **done** |
 | 5a — Bearer boundary | `McpHttpAuthFilter`: a static token on `/mcp` and on every state-changing `/api/mcp/**` call, TLS required by default, the credential hashed into an identity | **done** |

@@ -67,6 +67,7 @@ class McpServerBootTest {
         "kex_flow_health", "kex_compare_process_state", "kex_incident_evidence",
         "kex_dlq_diagnosis",
         "kex_topic_configuration", "kex_topic_policy_review", "kex_consumer_lag_trend", "kex_dlq_review",
+        "kex_catch_up_estimate", "kex_pending_business_keys", "kex_consumer_progress",
         "kex_compare_windows",
         "kex_deduce_data_model", "kex_build_join",
         "kex_run_audit", "kex_get_audit", "kex_suggest_kpis");
@@ -125,6 +126,29 @@ class McpServerBootTest {
             assertThat(tool.inputSchema())
                     .describedAs("%s must carry an input schema", tool.name())
                     .isNotNull();
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void the_business_impact_tools_declare_their_output_schema() {
+        // Their contract is written for an agent that validates the response, so the schema is
+        // derived from the records themselves: a field added there is a field the schema carries.
+        Map<String, List<String>> expected = Map.of(
+                "kex_catch_up_estimate", List.of("backlogRecords", "productionRate", "consumptionRate",
+                        "estimatedCatchUpAt", "verdict", "windowStart", "windowEnd"),
+                "kex_pending_business_keys", List.of("pendingRecords", "recordsRead", "distinctKeys",
+                        "keysUnreadable", "oldestPendingAt", "sampleKeys", "exhaustive"),
+                "kex_consumer_progress", List.of("advanced", "recordsConsumedSince", "partitionsAdvanced",
+                        "partitionsStalled", "partitionsIdle", "lagNow", "groupState"));
+        expected.forEach((name, fields) -> {
+            Tool tool = toolSpecs.stream().map(SyncToolSpecification::tool)
+                    .filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+            assertThat(tool.outputSchema()).describedAs("%s declares an output schema", name).isNotNull();
+            Map<String, Object> envelope = (Map<String, Object>) tool.outputSchema().get("properties");
+            assertThat(envelope).containsKeys("data", "coverage", "warnings", "truncated");
+            String schema = String.valueOf(tool.outputSchema());
+            fields.forEach(field -> assertThat(schema).describedAs("%s.%s", name, field).contains(field));
         });
     }
 

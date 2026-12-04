@@ -2378,6 +2378,45 @@ public class KafkaAdminService {
         return new RecordScan(records, false);
     }
 
+    /**
+     * Reads the records between offsets the caller already holds, partition by partition.
+     *
+     * <p>For the MCP's pending-key count: the range is a consumer group's committed offset to the
+     * end offset read <em>in the same lag reading</em>, so the scan describes the backlog that
+     * reading reported rather than a later, longer one. A partition whose range is empty is not
+     * assigned. {@code complete} is true only when every range was read to its end.
+     */
+    public RecordScan scanOffsetRanges(String topicName, Map<Integer, Long> fromInclusive,
+                                       Map<Integer, Long> toExclusive, int maxMessages) {
+        Map<TopicPartition, Long> starts = new HashMap<>();
+        Map<TopicPartition, Long> ends = new HashMap<>();
+        fromInclusive.forEach((partition, from) -> {
+            Long to = toExclusive.get(partition);
+            if (from != null && to != null && to > from) {
+                starts.put(new TopicPartition(topicName, partition), from);
+                ends.put(new TopicPartition(topicName, partition), to);
+            }
+        });
+        if (starts.isEmpty()) return new RecordScan(List.of(), true);
+        Properties props = new Properties();
+        props.putAll(kafkaConfig.getKafkaProperties());
+        ExplorerConsumerGroups.configure(props, "records");
+        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+        KafkaConsumerPool.Lease lease = consumerPool.lease(props);
+        try {
+            Consumer<byte[], byte[]> consumer = lease.consumer();
+            consumer.assign(List.copyOf(starts.keySet()));
+            starts.forEach(consumer::seek);
+            return drainScan(consumer, starts, ends, maxMessages);
+        } catch (Exception e) {
+            lease.discard();
+            throw new IllegalStateException("Could not read the offset ranges of " + topicName, e);
+        } finally {
+            lease.close();
+        }
+    }
+
     public RecordScan scanRecentRecords(String topicName, int maxMessages) {
         return scanRecordsWithPredicate(topicName, maxMessages, null);
     }

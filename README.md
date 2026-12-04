@@ -215,6 +215,8 @@ An optional in-process MCP server (Spring AI 2.1, speaking both MCP 2025-11-25 a
 
 Operational review tools add `kex_topic_configuration` (effective topic settings and replica/ISR counts), `kex_topic_policy_review` (operator-defined rules per environment), `kex_consumer_lag_trend` (two complete offset/commit snapshots, with producer and consumer rates), and `kex_dlq_review` (DLQ retention, bounded header checks and explicitly declared source/retry/replay links). Set `explorer.mcp.lag-history-directory` to the same writable volume on every instance to retain the lag baseline across instances and restarts (48-hour validity by default, configurable); the filesystem must support cross-process locks. Without it, the baseline stays in this server process for up to 30 minutes. Missing broker data is reported as unmeasured, and the DLQ review does not reprocess records. Configuration examples are in [`docs/DOCKERHUB-OPERATIONS.md`](docs/DOCKERHUB-OPERATIONS.md) and `application.yml`.
 
+Business-impact tools add `kex_catch_up_estimate` (will a group absorb its backlog, and when, at the current rates), `kex_pending_business_keys` (how many distinct business keys wait in the unconsumed range — a minimum when the range exceeds the read budget) and `kex_consumer_progress` (did committed offsets advance since an action, partition by partition). Their rates and progress come from a short history of complete offset readings kept by this server (in the same `lag-history-directory` when set): a first call answers "not measured" with that reason, never zero.
+
 Architecture deep-dive: **[docs/architecture.md](docs/architecture.md)**
 
 **Forecast from a metric card**: press **Forecast** and the forecast is created from the metric's

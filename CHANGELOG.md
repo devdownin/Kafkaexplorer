@@ -20,6 +20,14 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Three MCP tools for business impact** (read-only): `kex_catch_up_estimate` (backlog, production
+  and consumption rates over a window, and the projected catch-up instant or why there is none),
+  `kex_pending_business_keys` (distinct business keys in the not-yet-consumed range — a minimum
+  when the range exceeds the read budget) and `kex_consumer_progress` (whether committed offsets
+  advanced since an instant, partition by partition: advanced, stalled or idle). Rates and progress
+  come from a short history of complete offset readings this server keeps, shared through
+  `explorer.mcp.lag-history-directory`; a first call answers "not measured" with that reason. All
+  three declare an output schema.
 - **The MCP 2026-07-28 server, finished.** A 2026 call is now audited with the client it declared and the
   revision it came in on (`name/version (MCP 2026-07-28)`; it was recorded with no client). A request body
   past `explorer.mcp.modern.max-request-bytes` (1 MiB, the SDK default being 16 MiB) is refused with 413.
