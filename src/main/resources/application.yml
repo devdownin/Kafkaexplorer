@@ -400,7 +400,7 @@ explorer:
     # Every call of a tool named here needs a token an operator mints from the MCP console, good
     # for one call of that one tool within fifteen minutes. Any tool may be listed, not only the
     # mutating ones: a read is the sensitive gesture on a cluster whose payloads are regulated.
-    approval-required-tools: "kex_produce_message,kex_set_cluster_target,kex_create_metric"
+    approval-required-tools: "kex_produce_message,kex_set_cluster_target,kex_create_metric,kex_dlq_replay"
 
     # Ceilings a tool cannot be argued out of. A caller asking for more is clamped and *told* —
     # not refused, which costs a round trip and teaches nothing, and not silently cut, which hands
@@ -428,6 +428,9 @@ explorer:
     # lag-history-directory: /shared/kafkaexplorer/lag
     # Shared baseline validity (default: 48 hours, suitable for daily scheduled checks).
     # lag-history-ttl-ms: 172800000
+    # Brokers this cluster should have. Without it kex_cluster_health cannot see a missing
+    # broker, only the ones that answer.
+    # brokers-expected: 3
 
     # Define environment-specific expectations explicitly. Without a matching policy the
     # kex_topic_policy_review tool reports NOT_CONFIGURED, not a guessed default.
