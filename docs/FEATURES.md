@@ -285,8 +285,11 @@ Full specification: [`SPEC-MCP.md`](../SPEC-MCP.md). What has been built of it, 
   with **426** — a bearer token over plain HTTP is a bearer token given away. The token is never
   kept as such: its SHA-256 fingerprint is the identity the call trail carries and the one
   quarantine and the rate limit bite on, so an agent cannot shake either by reconnecting. It is a
-  static credential an operator distributes, not OAuth 2.1 — that is what `SPEC-MCP.md` specifies
-  and it is not built. The same token covers every state-changing `/api/mcp/**` call; the console's
+  static credential an operator distributes by default; `explorer.mcp.auth-mode=oauth2` replaces it
+  with OAuth 2.1 — JWT access tokens from your identity provider checked for signature, issuer,
+  expiry, RFC 8707 audience and the `mcp.read` / `mcp.admin` / `mcp.audit` scopes, configured by one
+  block (`explorer.mcp.oauth.*`), read-only by construction, a 503 when the provider is unreachable
+  ([guide](mcp-enterprise-auth.md)). The same token covers every state-changing `/api/mcp/**` call; the console's
   own reads stay open, like the rest of this application, which authenticates nobody.
 - **Every answer says what it did not read.** A `coverage` envelope travels with each response:
   topics scanned, topics **named** that were not, records read, why the pass stopped, and a resume
@@ -323,6 +326,21 @@ Full specification: [`SPEC-MCP.md`](../SPEC-MCP.md). What has been built of it, 
   compares the DLQ with an explicitly supplied source topic over one aligned activity window.
   Its error signatures, repeated keys and affected partitions describe only a bounded sample of
   recent records. Missing or incomplete measurements never become zero failure rates.
+- **Business impact, cluster health and what changed.** `kex_catch_up_estimate` says whether a group
+  will absorb its backlog and when, at the measured rates — or why there is no estimate;
+  `kex_pending_business_keys` counts the distinct business keys waiting in the unconsumed range (a
+  minimum when the range exceeds the read budget); `kex_consumer_progress` says, partition by
+  partition, whether committed offsets advanced since an instant. Rates come from a short history of
+  complete offset readings (`explorer.mcp.lag-history-directory` to share it), so a first call
+  answers "not measured" with that reason. `kex_cluster_health` reports offline, under-replicated and
+  below-min-ISR partitions and the brokers against `explorer.mcp.brokers-expected`;
+  `kex_recent_changes` reports configuration, partition, offset-reset and membership changes between
+  two readings, and says from when it has been watching.
+- **The first write tool, behind every lock.** `kex_dlq_replay` republishes a bounded DLQ range to
+  the source declared in `explorer.mcp.dlq-routes` and nowhere else. It is registered only with
+  `explorer.mcp.readonly=false`, is in the default `approval-required-tools`, simulates first, and a
+  real run must carry the simulation's `planDigest` and an idempotency key, so a rerun republishes
+  nothing already sent. Records are replayed as bytes.
 - **Comparable time windows.** `kex_compare_windows` reads two equal, consecutive, completed
   windows together and reports per-topic offset volumes, rates, quiet buckets, and candidate
   drops between process stages. Its coverage names unread topics; historical lag, latency and

@@ -317,7 +317,11 @@ Run **`mvn verify`** before opening a pull request: it is the complete gate — 
 
 ### Enterprise MCP authentication (opt-in)
 
-A trusted OAuth identity provider can supply JWT access tokens validated against a
-pinned HTTPS JWKS endpoint, issuer, audience and route-level scopes, with RFC 9728 discovery. OAuth mode is
-currently **read-only**; optional per-tool OAuth scopes restrict read tools, while write-tool authorization and MCP Tasks are not yet available.
+`explorer.mcp.auth-mode=oauth2` makes `/mcp` an OAuth 2.1 resource server configured by one block,
+`explorer.mcp.oauth.*`: signed JWT access tokens are checked for signature (keys from `jwk-set-uri`, or
+discovered from the issuer), issuer, expiry, RFC 8707 audience (the `resource-uri` by default) and the
+`mcp.read` / `mcp.admin` / `mcp.audit` scopes, with RFC 9728 metadata and spec challenges; an unreachable
+identity provider answers 503. OAuth mode is **read-only** (`readonly=false` is refused at startup), so
+`kex_dlq_replay` stays on the static token; MCP Tasks are not available. Coming from `explorer.mcp.oauth2.*`:
+those keys still work but are deprecated, and `resource-uri` is now required.
 See [Enterprise MCP authentication](docs/mcp-enterprise-auth.md).
