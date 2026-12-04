@@ -1118,13 +1118,13 @@ class KafkaClusterIntegrationTest {
         MetricService service = new MetricService(flinkService(), registry, kafkaConfig, explorerConfig,
             adminService, new MessageFieldExtractorService(), new StartupRestore(explorerConfig));
         try {
-            service.save(d10Metric("scan-total", "TOPIC_COUNT_DELTA", Map.of(
+            service.save(d10Metric("scan_total", "TOPIC_COUNT_DELTA", Map.of(
                 "leftSql", "SELECT COUNT(*) AS metric_value FROM " + o,
                 "rightSql", "SELECT COUNT(*) AS metric_value FROM " + sh, "countBy", "RECORDS")));
-            service.save(d10Metric("scan-new", "TOPIC_COUNT_DELTA", Map.of(
+            service.save(d10Metric("scan_new", "TOPIC_COUNT_DELTA", Map.of(
                 "leftSql", "SELECT COUNT(*) AS metric_value FROM " + o + " WHERE status = 'NEW'",
                 "rightSql", "SELECT COUNT(*) AS metric_value FROM " + sh + " WHERE status = 'NEW'")));
-            service.save(d10Metric("scan-paid", "TOPIC_COUNT_DELTA", Map.of(
+            service.save(d10Metric("scan_paid", "TOPIC_COUNT_DELTA", Map.of(
                 "leftSql", "SELECT COUNT(*) AS metric_value FROM " + o + " WHERE status = 'PAID'",
                 "rightSql", "SELECT COUNT(*) AS metric_value FROM " + sh + " WHERE status = 'PAID'")));
             service.save(d10Metric("offsets", "TOPIC_COUNT_DELTA", Map.of(
@@ -1145,7 +1145,7 @@ class KafkaClusterIntegrationTest {
                 assertNull(m.errorMessage(), m.id() + ": " + m.errorMessage());
                 assertNotNull(m.lastValue(), m.id() + " measured nothing");
             }
-            assertEquals(1_000.0, service.getById("scan-total").orElseThrow().lastValue(),
+            assertEquals(1_000.0, service.getById("scan_total").orElseThrow().lastValue(),
                 "the counts are what the broker holds, or nothing here is worth timing");
 
             // The budget: half the steady-state cycle, so it has to bind.
