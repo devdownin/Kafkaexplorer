@@ -10,6 +10,7 @@
 #   ./demo-menu.sh --preset forecast --yes   # ...and the confirmation: for scripts
 #   ./demo-menu.sh --preset full --model openai/gpt-4o-mini   # one run on another OpenRouter model
 #   ./demo-menu.sh --preset full --local-model 3b             # the 3B SpectraLLM chat model, for a laptop
+#   ./demo-menu.sh --preset forecast --autoroutes             # + Autoroutes on the same Kafka
 #
 # Output: colour only on a terminal, never with NO_COLOR set or --no-color, and never alone: every
 # colour is backed by words ("[default]", "valid", "rejected"), and every answer is a number or a
@@ -43,6 +44,11 @@
 # the default. The 3B is four variables that have to agree (name, file, URL, no auto-install), so the
 # menu sets all four or none; if LLM_CHAT_MODEL_NAME is already named, by the environment or a .env,
 # the menu shows it and asks nothing, and --local-model is refused rather than half-overriding it.
+#
+# Autoroutes (toll stations and live road traffic, github.com/SteelDevAndroid/autoroutes) on the demo's Kafka,
+# so the Explorer sees its topics: demo.sh --autoroutes. Asked only when a checkout that can share a Kafka is
+# found where demo.sh looks (AUTOROUTES_DIR, else ../autoroutes), never for the offline demo (it is built here
+# and reads the Internet); --autoroutes adds it to a preset. "No" is the default: it is a build of its own.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -51,7 +57,7 @@ last_file=$state_dir/last-demo
 
 usage() {
   cat >&2 <<'USAGE'
-Usage: ./demo-menu.sh [--dry-run] [--yes] [--no-color] [--preset NAME] [--model ID] [--local-model 7b|3b] | --presets | --help
+Usage: ./demo-menu.sh [--dry-run] [--yes] [--no-color] [--preset NAME] [--model ID] [--local-model 7b|3b] [--autoroutes] | --presets | --help
 USAGE
   exit "${1:-2}"
 }
@@ -76,6 +82,7 @@ preset=''
 cli_model=''
 cli_local=''
 cli_llm=''
+cli_autoroutes=false
 # One definition of a model id, shared by the flag, the typed answer and the remembered one: it ends
 # up in a JSON body and a state file, so nothing outside this alphabet gets through.
 valid_model() { [[ ${#1} -le 100 && $1 =~ ^[A-Za-z0-9][A-Za-z0-9._:/+-]*$ ]]; }
@@ -96,6 +103,7 @@ while [[ $# -gt 0 ]]; do
       shift; cli_model=${1:-}
       valid_model "$cli_model" || { echo "--model expects an OpenRouter model id such as openai/gpt-4o-mini, got '$cli_model'." >&2; exit 2; }
       ;;
+    --autoroutes) cli_autoroutes=true ;;
     --presets) presets; exit 0 ;;
     -h | --help) usage 0 ;;
     *) usage ;;
@@ -136,11 +144,13 @@ ask() {
   done
 }
 
-# ── What a demo is: mode (full|nospectra|forecast), source (build|prebuilt|offline), agent (yes|no)
+# ── What a demo is: mode (full|nospectra|forecast), source (build|prebuilt|offline), agent (yes|no),
+# autoroutes (yes|no)
 
 mode=''
 source_kind=prebuilt
 agent=yes
+autoroutes=no
 llm=openrouter   # openrouter | local: what answers for the agent and the Explorer, once a model is involved
 llm_origin=''    # --llm | environment | .env | generated | chosen | last | default
 model=''         # the OpenRouter model, once model_involved and chosen
@@ -149,7 +159,7 @@ local_model=''   # 7b | 3b | the name something else already set: SpectraLLM's c
 local_origin=''  # --local-model | environment | .env | generated | chosen | default
 
 preset_apply() {
-  source_kind=prebuilt agent=yes
+  source_kind=prebuilt agent=yes autoroutes=no
   case $1 in
     full) mode=full source_kind=prebuilt ;;
     full-no-spectra) mode=nospectra source_kind=prebuilt ;;
@@ -163,16 +173,28 @@ preset_apply() {
   esac
 }
 
-describe() { # mode source agent
-  local s a
+describe() { # mode source agent [autoroutes]
+  local s a r=''
   case $2 in build) s='built here' ;; prebuilt) s='published images' ;; offline) s='offline' ;; esac
+  [[ ${4:-no} != yes ]] || r=', with Autoroutes'
   case $1 in
-    full) echo "Full suite with SpectraLLM, $s"; return ;;
-    nospectra) echo "Full suite without SpectraLLM, $s"; return ;;
+    full) echo "Full suite with SpectraLLM, $s$r"; return ;;
+    nospectra) echo "Full suite without SpectraLLM, $s$r"; return ;;
   esac
   [[ $3 == yes ]] && a='with the agent' || a='without the agent'
-  echo "Forecast demo, $s, $a"
+  echo "Forecast demo, $s, $a$r"
 }
+
+# Where demo.sh looks for the Autoroutes checkout, in its precedence (the environment, .env,
+# .forecast-stack/.env, ../autoroutes).
+autoroutes_dir() {
+  local d=${AUTOROUTES_DIR:-}
+  [[ -n $d ]] || d=$(read_kv .env AUTOROUTES_DIR)
+  [[ -n $d ]] || d=$(read_kv "$state_dir/.env" AUTOROUTES_DIR)
+  printf '%s' "${d:-../autoroutes}"
+}
+# A checkout recent enough to share a Kafka: the overlay demo.sh layers is there.
+autoroutes_available() { [[ -f $(autoroutes_dir)/compose.kafka-partage.yaml ]]; }
 
 flags_for() { # fills the global array flags
   flags=()
@@ -182,6 +204,7 @@ flags_for() { # fills the global array flags
   esac
   case $source_kind in prebuilt) flags+=(--prebuilt) ;; offline) flags+=(--offline) ;; esac
   [[ $mode != forecast || $source_kind == offline || $agent == yes ]] || flags+=(--no-agent)
+  [[ $autoroutes != yes ]] || flags+=(--autoroutes)
   # Only where a model is involved: a demo with no agent and no Explorer LLM half has nothing to point.
   if model_involved; then
     case $llm in
@@ -205,33 +228,46 @@ ask_demo() {
   [[ $mode != forecast ]] || options+=('Offline: published images with the models baked in, no download, no agent')
   ask 'Where do the images come from?' 1 "${options[@]}"
   case $REPLY_INDEX in 1) source_kind=prebuilt ;; 2) source_kind=build ;; 3) source_kind=offline ;; esac
-  [[ $mode == forecast ]] || return 0
-  if [[ $source_kind == offline ]]; then
-    agent=no
-  else
-    ask 'Start the Kex-anHarness agent?' 1 \
-      'Yes (a model: an OpenRouter key, or the local kex-llm; degraded with neither)' \
-      'No'
-    [[ $REPLY_INDEX == 1 ]] && agent=yes || agent=no
+  if [[ $mode == forecast ]]; then
+    if [[ $source_kind == offline ]]; then
+      agent=no
+    else
+      ask 'Start the Kex-anHarness agent?' 1 \
+        'Yes (a model: an OpenRouter key, or the local kex-llm; degraded with neither)' \
+        'No'
+      [[ $REPLY_INDEX == 1 ]] && agent=yes || agent=no
+    fi
   fi
+  ask_autoroutes
+}
+
+# Only where it can run: a checkout that shares a Kafka, and not offline. Otherwise nothing is asked.
+ask_autoroutes() {
+  autoroutes=no
+  [[ $source_kind != offline ]] && autoroutes_available || return 0
+  ask 'Also start Autoroutes on the same Kafka?' 1 \
+    'No' \
+    "Yes: toll stations and live road traffic, built from $(autoroutes_dir) (minutes the first time); its topics toll-events and tra.* in the Explorer"
+  [[ $REPLY_INDEX == 2 ]] && autoroutes=yes || autoroutes=no
 }
 
 # "Same as last time" first, when there is a last time.
 choose_demo() {
-  local l_mode='' l_source='' l_agent='' line
+  local l_mode='' l_source='' l_agent='' l_autoroutes=no line
   if [[ -f $last_file ]]; then
     while IFS= read -r line; do
       case $line in
         mode=*) l_mode=${line#mode=} ;;
         source=*) l_source=${line#source=} ;;
         agent=*) l_agent=${line#agent=} ;;
+        autoroutes=yes) l_autoroutes=yes ;;
       esac
     done < "$last_file"
   fi
   if [[ $l_mode =~ ^(full|nospectra|forecast)$ && $l_source =~ ^(build|prebuilt|offline)$ && $l_agent =~ ^(yes|no)$ ]]; then
-    ask 'Which demo?' 1 "Same as last time: $(describe "$l_mode" "$l_source" "$l_agent")" 'Choose again'
+    ask 'Which demo?' 1 "Same as last time: $(describe "$l_mode" "$l_source" "$l_agent" "$l_autoroutes")" 'Choose again'
     if [[ $REPLY_INDEX == 1 ]]; then
-      mode=$l_mode source_kind=$l_source agent=$l_agent
+      mode=$l_mode source_kind=$l_source agent=$l_agent autoroutes=$l_autoroutes
       return 0
     fi
   fi
@@ -269,7 +305,7 @@ remember_demo() {
   [[ $local_origin != chosen ]] || l=$local_model
   [[ $llm_origin != chosen ]] || saved=$llm
   mkdir -p "$state_dir"
-  printf 'mode=%s\nsource=%s\nagent=%s\n' "$mode" "$source_kind" "$agent" > "$last_file"
+  printf 'mode=%s\nsource=%s\nagent=%s\nautoroutes=%s\n' "$mode" "$source_kind" "$agent" "$autoroutes" > "$last_file"
   if [[ -n $saved ]]; then printf 'llm=%s\n' "$saved" >> "$last_file"; fi
   if [[ -n $m ]]; then printf 'model=%s\n' "$m" >> "$last_file"; fi
   if [[ -n $l ]]; then printf 'local=%s\n' "$l" >> "$last_file"; fi
@@ -468,9 +504,15 @@ recap() {
   if [[ $mode == full ]]; then
     printf '  %-36s %s\n' 'SpectraLLM' "UI :${SPECTRA_UI_PORT:-8088}, API :${SPECTRA_API_PORT:-8089}$(local_weights)"
   fi
+  if [[ $autoroutes == yes ]]; then
+    printf '  %-36s %s\n' 'Autoroutes (tolls, road traffic)' "http://localhost:${AUTOROUTES_PORT:-8070}, built from $(autoroutes_dir)"
+    printf '  %-36s %s\n' '' 'on this Kafka: topics toll-events and tra.* (its collector reads the Internet)'
+  fi
   case $source_kind in
     build) echo '  First start: Maven build of the Explorer and the TimesFM checkpoint download.' ;;
-    prebuilt) echo '  Pulls the published images; nothing is built.' ;;
+    prebuilt)
+      if [[ $autoroutes == yes ]]; then echo '  Pulls the published images; only Autoroutes is built.'
+      else echo '  Pulls the published images; nothing is built.'; fi ;;
     offline) echo '  No download: the images must already be on this machine.' ;;
   esac
 }
@@ -885,6 +927,15 @@ else
   # down, reset, ps and logs name the same stack the demo was started with: the compose files it
   # layered decide which services exist.
   choose_demo
+fi
+
+# --autoroutes adds it to whatever was chosen; offline cannot have it, as demo.sh would refuse.
+if [[ $cli_autoroutes == true ]]; then
+  if [[ $source_kind == offline ]]; then
+    echo '--autoroutes is not for the offline demo: Autoroutes is built on this machine and its collector reads the Internet.' >&2
+    exit 2
+  fi
+  autoroutes=yes
 fi
 
 service=''

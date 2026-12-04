@@ -10,6 +10,7 @@
 #   .\demo-menu.cmd -Preset forecast -Yes    # ...and the confirmation: for scripts
 #   .\demo-menu.cmd -Preset full -Model openai/gpt-4o-mini   # one run on another OpenRouter model
 #   .\demo-menu.cmd -Preset full -LocalModel 3b              # the 3B SpectraLLM chat model, for a laptop
+#   .\demo-menu.cmd -Preset forecast -Autoroutes             # + Autoroutes on the same Kafka
 #
 # Output: colour only on a terminal, never with NO_COLOR set or -NoColor, and never alone: every
 # colour is backed by words ("[default]", "valid", "rejected"), and every answer is a number or a
@@ -39,6 +40,11 @@
 # menu sets all four or none; if LLM_CHAT_MODEL_NAME is already named, by the environment or a .env,
 # the menu shows it and asks nothing, and -LocalModel is refused rather than half-overriding it.
 #
+# Autoroutes (toll stations and live road traffic, github.com/SteelDevAndroid/autoroutes) on the demo's Kafka,
+# so the Explorer sees its topics: demo.ps1 -Autoroutes. Asked only when a checkout that can share a Kafka is
+# found where demo.ps1 looks (AUTOROUTES_DIR, else ..\autoroutes), never for the offline demo (it is built here
+# and reads the Internet); -Autoroutes adds it to a preset. "No" is the default: it is a build of its own.
+#
 # Kept ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page.
 [CmdletBinding()]
 param(
@@ -48,7 +54,8 @@ param(
     [string] $Preset = '',
     [switch] $Presets,
     [string] $Model = '',
-    [ValidateSet('', '7b', '3b')] [string] $LocalModel = ''
+    [ValidateSet('', '7b', '3b')] [string] $LocalModel = '',
+    [switch] $Autoroutes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -114,13 +121,15 @@ function Ask([string] $Question, [int] $Default, [string[]] $Options) {
     }
 }
 
-# -- What a demo is: Mode (full|nospectra|forecast), Source (build|prebuilt|offline), Agent (yes|no)
+# -- What a demo is: Mode (full|nospectra|forecast), Source (build|prebuilt|offline), Agent (yes|no),
+# WithAutoroutes (yes|no)
 $script:Mode = ''
 $script:Source = 'prebuilt'
 $script:Agent = 'yes'
+$script:WithAutoroutes = 'no'
 
 function Set-FromPreset([string] $Name) {
-    $script:Source = 'prebuilt'; $script:Agent = 'yes'
+    $script:Source = 'prebuilt'; $script:Agent = 'yes'; $script:WithAutoroutes = 'no'
     switch ($Name) {
         'full' { $script:Mode = 'full' }
         'full-no-spectra' { $script:Mode = 'nospectra' }
@@ -138,12 +147,37 @@ function Set-FromPreset([string] $Name) {
     }
 }
 
-function Get-DemoLabel([string] $M, [string] $S, [string] $A) {
+function Get-DemoLabel([string] $M, [string] $S, [string] $A, [string] $R = 'no') {
     $where = switch ($S) { 'build' { 'built here' } 'prebuilt' { 'published images' } 'offline' { 'offline' } }
-    if ($M -eq 'full') { return "Full suite with SpectraLLM, $where" }
-    if ($M -eq 'nospectra') { return "Full suite without SpectraLLM, $where" }
+    $withAutoroutes = if ($R -eq 'yes') { ', with Autoroutes' } else { '' }
+    if ($M -eq 'full') { return "Full suite with SpectraLLM, $where$withAutoroutes" }
+    if ($M -eq 'nospectra') { return "Full suite without SpectraLLM, $where$withAutoroutes" }
     $agentText = if ($A -eq 'yes') { 'with the agent' } else { 'without the agent' }
-    "Forecast demo, $where, $agentText"
+    "Forecast demo, $where, $agentText$withAutoroutes"
+}
+
+# Where demo.ps1 looks for the Autoroutes checkout, in its precedence (the environment, .env,
+# .forecast-stack\.env, ..\autoroutes).
+function Get-AutoroutesDir {
+    $d = Get-EnvValue 'AUTOROUTES_DIR'
+    if (-not $d) { $d = Read-Kv '.env' 'AUTOROUTES_DIR' }
+    if (-not $d) { $d = Read-Kv $StateEnv 'AUTOROUTES_DIR' }
+    if ($d) { $d } else { '../autoroutes' }
+}
+
+# A checkout recent enough to share a Kafka: the overlay demo.ps1 layers is there.
+function Test-AutoroutesAvailable {
+    Test-Path -LiteralPath (Join-Path (Get-AutoroutesDir) 'compose.kafka-partage.yaml')
+}
+
+# Only where it can run: a checkout that shares a Kafka, and not offline. Otherwise nothing is asked.
+function Ask-Autoroutes {
+    $script:WithAutoroutes = 'no'
+    if ($script:Source -eq 'offline' -or -not (Test-AutoroutesAvailable)) { return }
+    $r = Ask 'Also start Autoroutes on the same Kafka?' 1 @(
+        'No',
+        "Yes: toll stations and live road traffic, built from $(Get-AutoroutesDir) (minutes the first time); its topics toll-events and tra.* in the Explorer")
+    $script:WithAutoroutes = if ($r -eq 2) { 'yes' } else { 'no' }
 }
 
 # The switches demo.ps1 takes, from the choices above.
@@ -154,6 +188,7 @@ function Get-Switches {
     if ($script:Source -eq 'prebuilt') { $list += 'Prebuilt' }
     if ($script:Source -eq 'offline') { $list += 'Offline' }
     if ($script:Mode -eq 'forecast' -and $script:Source -ne 'offline' -and $script:Agent -ne 'yes') { $list += 'NoAgent' }
+    if ($script:WithAutoroutes -eq 'yes') { $list += 'Autoroutes' }
     # Only where a model is involved: a demo with no agent and no Explorer LLM half has nothing to point.
     if ((Test-ModelInvolved) -and $script:LlmId -eq 'local') { $list += 'LocalLlm' }
     if ((Test-ModelInvolved) -and $script:LlmId -eq 'qwen35') { $list += 'Qwen35Llm' }
@@ -178,12 +213,17 @@ function Ask-Demo {
     if ($script:Mode -eq 'forecast') { $options += 'Offline: published images with the models baked in, no download, no agent' }
     $s = Ask 'Where do the images come from?' 1 $options
     $script:Source = @('prebuilt', 'build', 'offline')[$s - 1]
-    if ($script:Mode -ne 'forecast') { return }
-    if ($script:Source -eq 'offline') { $script:Agent = 'no'; return }
-    $a = Ask 'Start the Kex-anHarness agent?' 1 @(
-        'Yes (a model: an OpenRouter key, or the local kex-llm; degraded with neither)',
-        'No')
-    $script:Agent = if ($a -eq 1) { 'yes' } else { 'no' }
+    if ($script:Mode -eq 'forecast') {
+        if ($script:Source -eq 'offline') {
+            $script:Agent = 'no'
+        } else {
+            $a = Ask 'Start the Kex-anHarness agent?' 1 @(
+                'Yes (a model: an OpenRouter key, or the local kex-llm; degraded with neither)',
+                'No')
+            $script:Agent = if ($a -eq 1) { 'yes' } else { 'no' }
+        }
+    }
+    Ask-Autoroutes
 }
 
 # "Same as last time" first, when there is a last time.
@@ -191,16 +231,18 @@ function Choose-Demo {
     if (Test-Path -LiteralPath $LastFile) {
         $saved = @{}
         foreach ($line in [IO.File]::ReadAllLines((Join-Path $PWD $LastFile))) {
-            if ($line -match '^(mode|source|agent)=(.*)$') { $saved[$Matches[1]] = $Matches[2].Trim() }
+            if ($line -match '^(mode|source|agent|autoroutes)=(.*)$') { $saved[$Matches[1]] = $Matches[2].Trim() }
         }
         if ($saved['mode'] -match '^(full|nospectra|forecast)$' -and
             $saved['source'] -match '^(build|prebuilt|offline)$' -and
             $saved['agent'] -match '^(yes|no)$') {
+            $lastAutoroutes = if ($saved['autoroutes'] -eq 'yes') { 'yes' } else { 'no' }
             $c = Ask 'Which demo?' 1 @(
-                ("Same as last time: " + (Get-DemoLabel $saved['mode'] $saved['source'] $saved['agent'])),
+                ("Same as last time: " + (Get-DemoLabel $saved['mode'] $saved['source'] $saved['agent'] $lastAutoroutes)),
                 'Choose again')
             if ($c -eq 1) {
                 $script:Mode = $saved['mode']; $script:Source = $saved['source']; $script:Agent = $saved['agent']
+                $script:WithAutoroutes = $lastAutoroutes
                 return
             }
         }
@@ -235,7 +277,7 @@ function Save-Demo {
     $l = Get-SavedLocal
     if ($script:LocalOrigin -eq 'chosen') { $l = $script:LocalId }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
-    $text = "mode=$($script:Mode)`nsource=$($script:Source)`nagent=$($script:Agent)`n"
+    $text = "mode=$($script:Mode)`nsource=$($script:Source)`nagent=$($script:Agent)`nautoroutes=$($script:WithAutoroutes)`n"
     if ($llm) { $text += "llm=$llm`n" }
     if ($m) { $text += "model=$m`n" }
     if ($l) { $text += "local=$l`n" }
@@ -411,7 +453,7 @@ function Get-Or([string] $Name, [string] $Default) {
 
 function Show-Recap {
     Write-Host ''
-    Say ("Demo: " + (Get-DemoLabel $script:Mode $script:Source $script:Agent)) 'title'
+    Say ("Demo: " + (Get-DemoLabel $script:Mode $script:Source $script:Agent $script:WithAutoroutes)) 'title'
     Write-Host 'What will start:'
     $rows = @(
         @('Kafka + demo topics', ('localhost:' + (Get-Or 'KAFKA_PORT' '9092'))),
@@ -428,12 +470,19 @@ function Show-Recap {
     if ($script:Mode -eq 'full') {
         $rows += , @('SpectraLLM', ('UI :' + (Get-Or 'SPECTRA_UI_PORT' '8088') + ', API :' + (Get-Or 'SPECTRA_API_PORT' '8089') + (Get-LocalWeights)))
     }
+    if ($script:WithAutoroutes -eq 'yes') {
+        $rows += , @('Autoroutes (tolls, road traffic)', ('http://localhost:' + (Get-Or 'AUTOROUTES_PORT' '8070') + ', built from ' + (Get-AutoroutesDir)))
+        $rows += , @('', 'on this Kafka: topics toll-events and tra.* (its collector reads the Internet)')
+    }
     foreach ($row in $rows) { Write-Host ("  {0,-36} {1}" -f $row[0], $row[1]) }
     if (Test-ModelInvolved) { Show-LlmRecap }
     if ($script:Mode -eq 'full') { Show-LocalRecap }
     switch ($script:Source) {
         'build' { Write-Host '  First start: Maven build of the Explorer and the TimesFM checkpoint download.' }
-        'prebuilt' { Write-Host '  Pulls the published images; nothing is built.' }
+        'prebuilt' {
+            if ($script:WithAutoroutes -eq 'yes') { Write-Host '  Pulls the published images; only Autoroutes is built.' }
+            else { Write-Host '  Pulls the published images; nothing is built.' }
+        }
         'offline' { Write-Host '  No download: the images must already be on this machine.' }
     }
 }
@@ -830,6 +879,15 @@ if ($Preset) {
     if ($verb -eq 'renew') { Renew-Tokens; exit 0 }
     # down, reset, ps and logs name the same stack the demo was started with.
     Choose-Demo
+}
+
+# -Autoroutes adds it to whatever was chosen; offline cannot have it, as demo.ps1 would refuse.
+if ($Autoroutes) {
+    if ($script:Source -eq 'offline') {
+        Write-Host '-Autoroutes is not for the offline demo: Autoroutes is built on this machine and its collector reads the Internet.'
+        exit 2
+    }
+    $script:WithAutoroutes = 'yes'
 }
 
 $service = ''

@@ -15,6 +15,7 @@
 #   ./demo.sh --forecast --prebuilt --no-agent       # the forecast demo without the agent
 #   ./demo.sh --prebuilt --local-llm                 # the Explorer AND the agent on the local model of the
 #                                                    # kex-llm image (Gemma 4 E4B), no OpenRouter key (DEMO_LLM=local)
+#   ./demo.sh --forecast --prebuilt --autoroutes     # + Autoroutes on the same Kafka (DEMO_AUTOROUTES=true)
 #   ./demo-forecast.sh [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]] # prebuilt shorthand
 #   ./demo.sh [--no-spectra|--forecast|--prebuilt] down | reset | ps | logs [service] | probe | doctor | verify | scenario [name]
 #
@@ -30,6 +31,13 @@
 # forecast image, so nothing is compiled. The full suite already has the agent: --agent / --no-agent
 # are for --forecast only.
 #
+# --autoroutes (DEMO_AUTOROUTES=true) also starts Autoroutes (github.com/SteelDevAndroid/autoroutes: toll
+# stations and live road traffic) from its checkout, AUTOROUTES_DIR (../autoroutes by default), on this demo's
+# Kafka rather than its own: its compose.kafka-partage.yaml joins the demo's network, so the Explorer sees its
+# topics (toll-events, tra.*). It is always built there, its collector having no published image, and the
+# collector reads Bison Fute's open feeds on the Internet: not with --offline. down and reset stop it first,
+# since its containers hold the demo's network; ps lists both.
+#
 # Precedence: exported variable > .env at the root > .forecast-stack/.env > default below.
 # Requires Docker Compose v2, curl (credentials are generated on the first run).
 set -euo pipefail
@@ -38,7 +46,7 @@ repo_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$repo_dir"
 
 usage() {
-  echo 'Usage: ./demo.sh [--no-spectra|--forecast|--prebuilt|--offline|--agent|--no-agent|--local-llm|--qwen35-llm] [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]]' >&2
+  echo 'Usage: ./demo.sh [--no-spectra|--forecast|--prebuilt|--offline|--agent|--no-agent|--local-llm|--qwen35-llm|--autoroutes] [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]]' >&2
   exit 2
 }
 
@@ -54,6 +62,7 @@ while [[ ${1:-} == --* ]]; do
     --no-agent) export DEMO_AGENT=false ;;
     --local-llm) export DEMO_LLM=local ;;
     --qwen35-llm) export DEMO_LLM=qwen35 ;;
+    --autoroutes) export DEMO_AUTOROUTES=true ;;
     *) usage ;;
   esac
   shift
@@ -177,6 +186,18 @@ export DEMO_SPECTRA=${DEMO_SPECTRA:-true}
 
 export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-kafka-explorer-demo}
 
+# Autoroutes beside the demo, on its Kafka (see the header). Its own 8080 and 8081 are the Explorer's and the
+# agent's here, so its frontend and backend move aside.
+export DEMO_AUTOROUTES=${DEMO_AUTOROUTES:-false}
+[[ $DEMO_AUTOROUTES == true || $DEMO_AUTOROUTES == false ]] || { echo 'DEMO_AUTOROUTES must be true or false.' >&2; exit 2; }
+if [[ $DEMO_AUTOROUTES == true && $DEMO_OFFLINE == true ]]; then
+  echo '--autoroutes is not for --offline: Autoroutes is built on this machine and its collector reads the Internet.' >&2
+  exit 2
+fi
+export AUTOROUTES_DIR=${AUTOROUTES_DIR:-../autoroutes}
+export AUTOROUTES_PORT=${AUTOROUTES_PORT:-8070}
+export AUTOROUTES_BACKEND_PORT=${AUTOROUTES_BACKEND_PORT:-8071}
+
 # Which model answers for the Explorer and agent: OpenRouter, Gemma 4 E4B or Qwen3.5-4B.
 export DEMO_LLM=${DEMO_LLM:-openrouter}
 [[ $DEMO_LLM == openrouter || $DEMO_LLM == local || $DEMO_LLM == qwen35 ]] || { echo "DEMO_LLM must be openrouter, local or qwen35, not '$DEMO_LLM'." >&2; exit 2; }
@@ -208,6 +229,44 @@ elif [[ $DEMO_MODE == full ]]; then
 fi
 
 compose() { docker compose "${files[@]}" "$@"; }
+
+# Autoroutes' own compose file and its shared-Kafka overlay, as a project of its own (its volumes are not this
+# demo's): the demo's network, and the broker's internal listener as docker-compose.yml advertises it.
+autoroutes_compose() {
+  KAFKA_SHARED_NETWORK=${COMPOSE_PROJECT_NAME}_default KAFKA_SHARED_BOOTSTRAP_SERVERS=kafka:29092 \
+    COMPOSE_PROFILES=full,traffic FRONTEND_PORT=$AUTOROUTES_PORT BACKEND_PORT=$AUTOROUTES_BACKEND_PORT \
+    docker compose -p "${COMPOSE_PROJECT_NAME}-autoroutes" --project-directory "$AUTOROUTES_DIR" \
+    -f "$AUTOROUTES_DIR/compose.yaml" -f "$AUTOROUTES_DIR/compose.kafka-partage.yaml" "$@"
+}
+
+# Checked before anything starts: an Autoroutes missing after a ten-minute build is the wrong moment to learn it.
+autoroutes_check() {
+  [[ -f $AUTOROUTES_DIR/compose.yaml ]] || {
+    echo "Autoroutes is not at $AUTOROUTES_DIR: git clone https://github.com/SteelDevAndroid/autoroutes there, or set AUTOROUTES_DIR." >&2
+    return 1
+  }
+  [[ -f $AUTOROUTES_DIR/compose.kafka-partage.yaml ]] || {
+    echo "The Autoroutes checkout in $AUTOROUTES_DIR predates compose.kafka-partage.yaml (shared Kafka): git pull it." >&2
+    return 1
+  }
+}
+
+autoroutes_up() {
+  echo "Autoroutes: built from $AUTOROUTES_DIR (the first time takes minutes), on this demo's Kafka."
+  autoroutes_compose up -d --build
+  wait_for_http 'Autoroutes' "http://127.0.0.1:${AUTOROUTES_PORT}/" 900 || true
+  cat <<EOF
+Autoroutes ............ http://localhost:${AUTOROUTES_PORT}   (backend http://localhost:${AUTOROUTES_BACKEND_PORT})
+  Its topics in Kafka SQL Explorer: toll-events (simulated tolls), tra.* (live road traffic, Bison Fute)
+  Logs: docker compose -p ${COMPOSE_PROJECT_NAME}-autoroutes logs -f collector
+EOF
+}
+
+# Before the demo's own down: Docker will not remove a network that Autoroutes' containers still use.
+autoroutes_down() {
+  [[ $DEMO_AUTOROUTES == true ]] || return 0
+  if autoroutes_check; then autoroutes_compose down --remove-orphans "$@"; else echo 'Autoroutes left alone.' >&2; fi
+}
 
 # Diagnostics never compile or pull images. Docker owns the resource view, not host free(1).
 doctor() {
@@ -477,11 +536,19 @@ EOF
 }
 
 case ${1:-up} in
-  up) [[ $# -le 1 ]] || usage; up ;;
-  down) compose down --remove-orphans ;;
-  # Volumes included: topics, forecast history, agent state, downloaded models. Credentials stay.
-  reset) compose down -v --remove-orphans ;;
-  ps) compose ps ;;
+  up)
+    [[ $# -le 1 ]] || usage
+    [[ $DEMO_AUTOROUTES != true ]] || autoroutes_check
+    up
+    [[ $DEMO_AUTOROUTES != true ]] || autoroutes_up
+    ;;
+  down) autoroutes_down; compose down --remove-orphans ;;
+  # Volumes included: topics, forecast history, agent state, downloaded models; Autoroutes' too. Credentials stay.
+  reset) autoroutes_down -v; compose down -v --remove-orphans ;;
+  ps)
+    compose ps
+    if [[ $DEMO_AUTOROUTES == true ]] && autoroutes_check; then autoroutes_compose ps; fi
+    ;;
   logs) shift; compose logs -f --tail 200 "$@" ;;
   doctor) [[ $# -eq 1 ]] || usage; doctor ;;
   verify) [[ $# -eq 1 ]] || usage; verify_forecast ;;

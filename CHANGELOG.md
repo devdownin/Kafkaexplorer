@@ -20,6 +20,15 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The demo can start Autoroutes on its own Kafka.** `demo-menu.sh` / `demo-menu.ps1` ask "Also start
+  Autoroutes on the same Kafka?" when a checkout of [Autoroutes](https://github.com/SteelDevAndroid/autoroutes)
+  (toll stations and live road traffic) that can share a broker is found (`AUTOROUTES_DIR`, else
+  `../autoroutes`), never offline; `--autoroutes` adds it to a preset and the answer is remembered with the
+  demo. `demo.sh --autoroutes` / `demo.ps1 -Autoroutes` build it from that checkout with its
+  `compose.kafka-partage.yaml`, as a project of its own on the demo's network: no broker of its own, its
+  topics (`toll-events`, `tra.*`) created on the demo's Kafka where the Explorer sees them, its frontend
+  on 8070 and its backend on 8071 (`AUTOROUTES_PORT`, `AUTOROUTES_BACKEND_PORT`). `down` and `reset` stop
+  it first, since its containers hold the demo's network.
 - **A metric refresh cycle is bounded by its own tick (D10 closed).** The refresh loop stops
   *starting* metrics once the cycle has used its tick — at most the tick plus the one metric that
   crossed it, where it used to hold the refresh lock through every due metric — least recently

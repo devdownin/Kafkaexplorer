@@ -13,6 +13,7 @@
 #   .\demo-forecast.cmd                                        # forecast demo from images, without builds
 #   .\demo-forecast.cmd -NoAgent                               # the same without the agent
 #   .\demo.cmd [-NoSpectra|-Forecast] down | reset | ps | logs [service] | probe
+#   .\demo-forecast.cmd -Autoroutes                            # + Autoroutes on the same Kafka (DEMO_AUTOROUTES=true)
 #
 # -Forecast (DEMO_MODE=forecast) is the stack the forecast demo needs and nothing else: Kafka and the
 # demo topics, Schema Registry, the Explorer with MCP, PostgreSQL, TimesFM, the live traffic and its
@@ -30,6 +31,13 @@
 # would otherwise refuse. Runs on Windows PowerShell 5.1 and PowerShell 7; Docker Desktop with the
 # WSL 2 backend is the only prerequisite - no Git Bash, no openssl, no curl.
 #
+# -Autoroutes (DEMO_AUTOROUTES=true) also starts Autoroutes (github.com/SteelDevAndroid/autoroutes: toll
+# stations and live road traffic) from its checkout, AUTOROUTES_DIR (..\autoroutes by default), on this demo's
+# Kafka rather than its own: its compose.kafka-partage.yaml joins the demo's network, so the Explorer sees its
+# topics (toll-events, tra.*). It is always built there, its collector having no published image, and the
+# collector reads Bison Fute's open feeds on the Internet: not with -Offline. down and reset stop it first,
+# since its containers hold the demo's network; ps lists both. Same as `./demo.sh --autoroutes`.
+#
 # Precedence: environment variable > .env at the root > .forecast-stack/.env > default below.
 #
 # Kept ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page, so
@@ -44,6 +52,7 @@ param(
     [switch] $NoAgent,
     [switch] $LocalLlm,
     [switch] $Qwen35Llm,
+    [switch] $Autoroutes,
     [Parameter(Position = 0)]
     [ValidateSet('up', 'down', 'reset', 'ps', 'logs', 'probe', 'doctor', 'verify', 'scenario')]
     [string] $Command = 'up',
@@ -120,6 +129,61 @@ function Invoke-Compose {
     if ($LASTEXITCODE -ne 0) { throw "docker compose $($args -join ' ') failed (exit $LASTEXITCODE)." }
 }
 
+# Autoroutes' own compose file and its shared-Kafka overlay, as a project of its own (its volumes are not this
+# demo's): the demo's network, and the broker's internal listener as docker-compose.yml advertises it. The
+# variables are set for the call only, then put back.
+function Invoke-Autoroutes {
+    $vars = @{
+        KAFKA_SHARED_NETWORK           = "$($env:COMPOSE_PROJECT_NAME)_default"
+        KAFKA_SHARED_BOOTSTRAP_SERVERS = 'kafka:29092'
+        COMPOSE_PROFILES               = 'full,traffic'
+        FRONTEND_PORT                  = $env:AUTOROUTES_PORT
+        BACKEND_PORT                   = $env:AUTOROUTES_BACKEND_PORT
+    }
+    $saved = @{}
+    foreach ($name in $vars.Keys) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $vars[$name], 'Process')
+    }
+    try {
+        & docker compose -p "$($env:COMPOSE_PROJECT_NAME)-autoroutes" --project-directory $env:AUTOROUTES_DIR `
+            -f (Join-Path $env:AUTOROUTES_DIR 'compose.yaml') -f (Join-Path $env:AUTOROUTES_DIR 'compose.kafka-partage.yaml') @args
+        if ($LASTEXITCODE -ne 0) { throw "docker compose (Autoroutes) $($args -join ' ') failed (exit $LASTEXITCODE)." }
+    } finally {
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+    }
+}
+
+# Checked before anything starts: an Autoroutes missing after a ten-minute build is the wrong moment to learn it.
+function Test-Autoroutes {
+    if (-not (Test-Path -LiteralPath (Join-Path $env:AUTOROUTES_DIR 'compose.yaml'))) {
+        Write-Warning "Autoroutes is not at $($env:AUTOROUTES_DIR): git clone https://github.com/SteelDevAndroid/autoroutes there, or set AUTOROUTES_DIR."
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $env:AUTOROUTES_DIR 'compose.kafka-partage.yaml'))) {
+        Write-Warning "The Autoroutes checkout in $($env:AUTOROUTES_DIR) predates compose.kafka-partage.yaml (shared Kafka): git pull it."
+        return $false
+    }
+    return $true
+}
+
+function Start-Autoroutes {
+    Write-Host "Autoroutes: built from $($env:AUTOROUTES_DIR) (the first time takes minutes), on this demo's Kafka."
+    Invoke-Autoroutes up -d --build
+    Wait-Http 'Autoroutes' "http://127.0.0.1:$($env:AUTOROUTES_PORT)/" 900 | Out-Null
+    Write-Host @"
+Autoroutes ............ http://localhost:$($env:AUTOROUTES_PORT)   (backend http://localhost:$($env:AUTOROUTES_BACKEND_PORT))
+  Its topics in Kafka SQL Explorer: toll-events (simulated tolls), tra.* (live road traffic, Bison Fute)
+  Logs: docker compose -p $($env:COMPOSE_PROJECT_NAME)-autoroutes logs -f collector
+"@
+}
+
+# Before the demo's own down: Docker will not remove a network that Autoroutes' containers still use.
+function Stop-Autoroutes {
+    if (-not $autoroutesOn) { return }
+    if (Test-Autoroutes) { Invoke-Autoroutes down --remove-orphans @args } else { Write-Warning 'Autoroutes left alone.' }
+}
+
 function Wait-Http([string] $Name, [string] $Url, [int] $Seconds, [hashtable] $Headers = @{}) {
     Write-Host -NoNewline "Waiting for $Name "
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -155,6 +219,7 @@ if ($NoAgent) { $env:DEMO_AGENT = 'false' }
 if ($LocalLlm -and $Qwen35Llm) { throw 'Choose only one local model switch: -LocalLlm or -Qwen35Llm.' }
 if ($LocalLlm) { $env:DEMO_LLM = 'local' }
 if ($Qwen35Llm) { $env:DEMO_LLM = 'qwen35' }
+if ($Autoroutes) { $env:DEMO_AUTOROUTES = 'true' }
 
 Initialize-ForecastStack
 Import-EnvFile '.env'
@@ -253,6 +318,18 @@ if ($env:DEMO_SPECTRA -notin @('true', 'false')) {
 $spectraOn = $env:DEMO_SPECTRA -eq 'true'
 
 Set-Default COMPOSE_PROJECT_NAME 'kafka-explorer-demo'
+
+# Autoroutes beside the demo, on its Kafka (see the header). Its own 8080 and 8081 are the Explorer's and the
+# agent's here, so its frontend and backend move aside.
+Set-Default DEMO_AUTOROUTES 'false'
+if ($env:DEMO_AUTOROUTES -notin @('true', 'false')) { throw 'DEMO_AUTOROUTES must be true or false.' }
+$autoroutesOn = $env:DEMO_AUTOROUTES -eq 'true'
+if ($autoroutesOn -and $offline) {
+    throw '-Autoroutes is not for -Offline: Autoroutes is built on this machine and its collector reads the Internet.'
+}
+Set-Default AUTOROUTES_DIR '../autoroutes'
+Set-Default AUTOROUTES_PORT '8070'
+Set-Default AUTOROUTES_BACKEND_PORT '8071'
 
 $script:ComposeFiles = @('-f', 'docker-compose.yml', '-f', 'compose/schema-registry.yml',
     '-f', 'compose/mcp.yml', '-f', 'compose/forecasts.yml', '-f', 'compose/demo-forecast.yml')
@@ -511,11 +588,18 @@ if ($Services.Count -gt 0 -and $Command -notin @('logs', 'scenario')) {
 }
 
 switch ($Command) {
-    'up'    { Start-Demo }
-    'down'  { Invoke-Compose down --remove-orphans }
-    # Volumes included: topics, forecast history, agent state, downloaded models. Credentials stay.
-    'reset' { Invoke-Compose down -v --remove-orphans }
-    'ps'    { Invoke-Compose ps }
+    'up'    {
+        if ($autoroutesOn -and -not (Test-Autoroutes)) { throw 'Autoroutes cannot start: see the warning above.' }
+        Start-Demo
+        if ($autoroutesOn) { Start-Autoroutes }
+    }
+    'down'  { Stop-Autoroutes; Invoke-Compose down --remove-orphans }
+    # Volumes included: topics, forecast history, agent state, downloaded models; Autoroutes' too. Credentials stay.
+    'reset' { Stop-Autoroutes -v; Invoke-Compose down -v --remove-orphans }
+    'ps'    {
+        Invoke-Compose ps
+        if ($autoroutesOn -and (Test-Autoroutes)) { Invoke-Autoroutes ps }
+    }
     'logs'  { Invoke-Compose logs -f --tail 200 @Services }
     'doctor' { Test-ForecastPreflight }
     'verify' { Assert-ForecastReady }

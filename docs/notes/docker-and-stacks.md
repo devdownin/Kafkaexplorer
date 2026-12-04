@@ -568,6 +568,26 @@ KRaft single-node notes: the `apache/kafka` image takes the cluster id via the `
   leaving it a paragraph nobody executes.
 - **CI runs the stack, it does not merely build it.** The `docker` job starts `docker-compose.yml` over the image it just built (`compose/ci.yml` supplies it) and asserts the deployment contract: the container reaches `healthy`, both probes answer UP, `/api/dashboard` responds, the process runs as uid 10001, `/app/logs/kafkaexplorer.log` is non-empty, a second seeding run skips, and the app's exit code after `stop` is not 137 (SIGKILL). Each assertion corresponds to a bug that lived here for months precisely because nothing ever ran these files. A second job, `release-image`, builds `Dockerfile.release` from the `build` job's JAR and boots it with no broker — that file used to be exercised for the first time by the release itself. **That job is also where the startup audit's findings are guarded**, because it is the one place in CI that runs the app with *no broker* — the `docker` job's stack has a healthy one, so the failure mode measured there cannot occur in it. After liveness it holds the container for a fixed 30 s window and asserts three things: the log stays under **5 000 lines** (the flood was ~2 300 lines a second from a single class, so a return of it is ~70 000 in that window — the ceiling sits more than tenfold from both, deliberately, because a gate that flakes is a gate people learn to ignore); the startup summary names the broker that did not answer; and each of the two state restores reports itself, naming its topic, since both used to fail at DEBUG and therefore silently.
 
+### Autoroutes on the demo's Kafka (`--autoroutes`)
+
+[Autoroutes](https://github.com/SteelDevAndroid/autoroutes) publishes toll passages (`toll-events`) and live
+road traffic (`tra.*`) to Kafka; `demo.sh --autoroutes` (`demo.ps1 -Autoroutes`, the menu's last question)
+starts it on the demo's broker so the Explorer reads those topics. What is load-bearing:
+
+- **Autoroutes owns the overlay, the demo only names its network.** Its `compose.kafka-partage.yaml` keeps
+  its broker off and attaches every Kafka client to an external network; the demo passes
+  `KAFKA_SHARED_NETWORK=<project>_default` and `KAFKA_SHARED_BOOTSTRAP_SERVERS=kafka:29092`, the listener
+  `docker-compose.yml` advertises to containers. `kafka:9092` would answer and then send the clients to
+  `localhost:9092`, the host listener. A service Autoroutes adds later is attached there, not here.
+- **A project of its own** (`<project>-autoroutes`, `-p` explicit because the demo exports
+  `COMPOSE_PROJECT_NAME`): its PostgreSQL volume is not the demo's, and a `reset` of one is not a `reset` of
+  the other by accident. `down` and `reset` stop it first anyway: Docker refuses to remove a network a
+  container still uses.
+- **Always built from the checkout**: Autoroutes publishes no collector image. Hence never offline, and the
+  checkout is checked before the demo starts rather than after its build.
+- **Ports**: its 8080 and 8081 are the Explorer's and the agent's here, so its frontend and backend move to
+  8070 and 8071.
+
 ## Windows 11: `demo.ps1` and `demo.cmd`
 
 `demo.ps1` is the PowerShell twin of `demo.sh`, so that the one-command suite needs nothing on

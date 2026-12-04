@@ -19,7 +19,9 @@ Three things are pinned:
     variables that have to agree (all or none), and that a name already set is shown and never
     half-overridden;
   * the checks themselves: a model with no tool calling, one the catalogue does not know, one that
-    needs credits, and a catalogue that cannot be reached (which is "not checked", never "no").
+    needs credits, and a catalogue that cannot be reached (which is "not checked", never "no");
+  * Autoroutes on the demo's Kafka: asked only when a checkout that can share a Kafka is found, never
+    offline, handed over as `--autoroutes`, and remembered with the demo.
 """
 import json
 import os
@@ -118,7 +120,10 @@ class MenuCase(unittest.TestCase):
         env = {'PATH': f'{self.work / "bin"}{os.pathsep}{os.environ["PATH"]}', 'HOME': str(self.work),
                'TERM': 'dumb', 'NO_COLOR': '1',
                # Nothing listens on the discard port: an unreachable catalogue, quickly.
-               'DEMO_MENU_OPENROUTER_URL': 'http://127.0.0.1:9/api/v1'}
+               'DEMO_MENU_OPENROUTER_URL': 'http://127.0.0.1:9/api/v1',
+               # No Autoroutes checkout unless a case makes one: ../autoroutes of a temporary directory is
+               # whatever /tmp holds, and the question it adds would shift every scripted answer.
+               'AUTOROUTES_DIR': str(self.work / 'no-autoroutes')}
         env.update(extra)
         return env
 
@@ -414,6 +419,81 @@ class LocalModel(MenuCase):
         self.assertIn('-LocalModel 7b is refused', out)
         code, out = recap('-LocalModel', '9b')
         self.assertNotEqual(code, 0, out)  # outside ValidateSet: PowerShell refuses it itself
+
+
+class Autoroutes(MenuCase):
+    QUESTION = 'Also start Autoroutes on the same Kafka?'
+
+    def checkout(self, overlay=True):
+        path = self.work / 'autoroutes'
+        path.mkdir()
+        (path / 'compose.yaml').write_text('services: {}\n')
+        if overlay:
+            (path / 'compose.kafka-partage.yaml').write_text('services: {}\n')
+        return str(path)
+
+    def test_a_preset_takes_it_from_the_flag(self):
+        code, out = self.menu('--dry-run', '--preset', 'forecast', '--autoroutes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Command: ./demo.sh --forecast --prebuilt --autoroutes\n', out)
+        self.assertIn('Autoroutes (tolls, road traffic)', out)
+        self.assertIn('only Autoroutes is built', out)
+        code, out = self.menu('--dry-run', '--preset', 'forecast')
+        self.assertIn('Command: ./demo.sh --forecast --prebuilt\n', out)
+        self.assertNotIn('Autoroutes', out)
+
+    def test_the_offline_demo_refuses_it(self):
+        code, out = self.menu('--dry-run', '--preset', 'forecast-offline', '--autoroutes')
+        self.assertEqual(code, 2, out)
+        self.assertIn('--autoroutes is not for the offline demo', out)
+
+    def test_without_a_checkout_that_shares_a_kafka_nothing_is_asked(self):
+        for env in ({}, {'AUTOROUTES_DIR': self.checkout(overlay=False)}):
+            with self.subTest(env=env):
+                # start, forecast, published images, with the agent, OpenRouter, the default model
+                code, out = self.menu('--dry-run', stdin='1\n3\n1\n1\n1\n1\n', **env)
+                self.assertEqual(code, 0, out)
+                self.assertNotIn(self.QUESTION, out)
+                self.assertIn('Command: ./demo.sh --forecast --prebuilt\n', out)
+
+    def test_a_checkout_is_asked_about_handed_over_and_remembered(self):
+        where = self.checkout()
+        # start, forecast, published images, with the agent, Autoroutes: yes, OpenRouter, the default model
+        code, out = self.menu('--yes', stdin='1\n3\n1\n1\n2\n1\n1\n', AUTOROUTES_DIR=where)
+        self.assertEqual(code, 0, out)
+        self.assertIn(self.QUESTION, out)
+        self.assertIn(f'built from {where}', out)
+        self.assertEqual(self.handoff()['ARGS'], '--forecast --prebuilt --autoroutes')
+        self.assertIn('autoroutes=yes', self.last_demo())
+        # start, same demo as last time: Autoroutes comes with it, and stop names it too
+        code, out = self.menu('--dry-run', stdin='2\n1\n', AUTOROUTES_DIR=where)
+        self.assertEqual(code, 0, out)
+        self.assertIn('Same as last time: Forecast demo, published images, with the agent, with Autoroutes', out)
+        self.assertIn('Command: ./demo.sh --forecast --prebuilt --autoroutes down', out)
+
+    def test_no_is_the_default_and_offline_is_never_asked(self):
+        where = self.checkout()
+        code, out = self.menu('--dry-run', stdin='1\n3\n1\n1\n\n1\n1\n', AUTOROUTES_DIR=where)
+        self.assertIn('Command: ./demo.sh --forecast --prebuilt\n', out)
+        # start, forecast, offline: no agent, no model, no Autoroutes
+        code, out = self.menu('--dry-run', stdin='1\n3\n3\n', AUTOROUTES_DIR=where)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(self.QUESTION, out)
+        self.assertIn('Command: ./demo.sh --forecast --offline\n', out)
+
+    @unittest.skipUnless(PWSH, 'pwsh is not installed')
+    def test_powershell_hands_it_over_the_same_way(self):
+        def run(*args):
+            done = subprocess.run([PWSH, '-NoProfile', '-File', str(self.work / 'demo-menu.ps1'), '-DryRun', *args],
+                                  cwd=self.work, env=self.env(), capture_output=True, text=True, timeout=120)
+            return done.returncode, (done.stdout + done.stderr).replace('\r', '')
+        code, out = run('-Preset', 'forecast', '-Autoroutes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Command: .\\demo.ps1 -Forecast -Prebuilt -Autoroutes', out)
+        self.assertIn('only Autoroutes is built', out)
+        code, out = run('-Preset', 'forecast-offline', '-Autoroutes')
+        self.assertEqual(code, 2, out)
+        self.assertIn('-Autoroutes is not for the offline demo', out)
 
 
 class Checks(MenuCase):
