@@ -83,6 +83,8 @@ NOT_A_PATH = {
     # The two sibling projects' images, named by the Ecosystem section the READMEs and the
     # Docker Hub page share with SpectraLLM and Kex-anHarness.
     'compagnonsdudev/spectrallm', 'compagnonsdudev/kex-agent-ai',
+    # A file of the Autoroutes checkout that `demo.sh --autoroutes` layers, not of this repository.
+    'compose.kafka-partage.yaml',
     # Build platforms. `linux/arm64` alone was enough while only CLAUDE.md and
     # CONTRIBUTING.md were read — the note that used to sit here said the amd64 form was
     # always written with a comma and therefore already rejected. That stopped being true
