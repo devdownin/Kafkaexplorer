@@ -232,7 +232,13 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
         if (node.isIntegralNumber()) return node.asLong();
         if (!node.isTextual()) return null;
         String value = node.asText().trim();
-        if (value.matches("\\d{10,}")) return Long.parseLong(value);
+        if (value.matches("\\d{10,}")) {
+            try {
+                return Long.parseLong(value);
+            } catch (NumberFormatException e) {
+                return null; // more digits than a long holds: unread, the record timestamp then dates it
+            }
+        }
         try {
             return Instant.parse(value).toEpochMilli();
         } catch (DateTimeParseException e) {

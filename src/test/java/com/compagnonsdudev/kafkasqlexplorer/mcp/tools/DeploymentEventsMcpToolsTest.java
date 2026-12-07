@@ -96,10 +96,12 @@ class DeploymentEventsMcpToolsTest {
         given(kafka.listTopics()).willReturn(List.of(TOPIC));
         given(kafka.scanRecordsSinceTimestamp(eq(TOPIC), anyLong(), anyInt())).willReturn(new RecordScan(List.of(
                 record(1, "{\"service\":\"billing\",\"timestamp\":\"hier\"}"),
+                record(4, "{\"service\":\"billing\",\"timestamp\":\"99999999999999999999999\"}"),
                 record(2, "pas du json"),
                 record(3, "{\"version\":\"sans service\"}")), true));
         var result = tools(TOPIC).deploymentEvents("2026-12-04T09:00:00Z", null, null, null);
-        assertThat(result.data().events()).singleElement().satisfies(event -> {
+        // An unreadable time, including digits past a long, falls back to the record timestamp.
+        assertThat(result.data().events()).hasSize(2).allSatisfy(event -> {
             assertThat(event.timeSource()).isEqualTo("RECORD");
             assertThat(event.at()).isEqualTo("2026-12-04T09:30:00Z");
         });
