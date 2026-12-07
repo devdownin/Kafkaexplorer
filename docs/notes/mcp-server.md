@@ -764,6 +764,17 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
   nothing is claimed — `observations[].observedSince` says from when, and a window starting earlier
   is not `EXHAUSTED`. The readings stay in the process (96 per topic, 24 hours): that is stated in
   the description rather than hidden behind a file store nobody asked for yet.
+- **`kex_deployment_events` reads a source, it does not infer one.** Kafka has no notion of a
+  deployment, and the obvious proxy — a group's members leaving and joining — is a restart, which a
+  deployment causes but so does a crash or a rebalance; relabelling it would be the confident guess
+  this server exists to refuse, and it is already `kex_recent_changes`' `MEMBERS_*`. So the tool
+  reads the topic the operator's CI/CD publishes to (`explorer.mcp.deployments.topic`, fields as
+  dotted paths) and nothing else. No topic is `NOT_CONFIGURED` and a missing one `SOURCE_MISSING`,
+  both with a non-`EXHAUSTED` stop reason, because an empty list there would say "nothing was
+  deployed" about a question nobody measured. An event whose time cannot be read is dated by its
+  record timestamp and marked `timeSource: RECORD` — publication can lag the deployment.
+  The incident owner the agent's console asked for has no source here at all: Kafka carries no
+  ownership, so that stays on the agent's side, with the services it declares.
 - **`kex_dlq_replay` (point 6) is the first `MutatingMcpTools`**, so it is a bean only with
   `readonly=false`; under the shipped posture the catalogue gets a placeholder and the console names
   the setting. Its target is not an argument the model can steer: it must equal the source the

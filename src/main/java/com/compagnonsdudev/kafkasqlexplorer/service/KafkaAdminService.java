@@ -2608,6 +2608,15 @@ public class KafkaAdminService {
     }
 
     /**
+     * The scan behind {@link #getRecordsSinceTimestamp}, with its completeness kept: a caller that
+     * must say whether it read up to the end of the topic (rather than up to its cap, or up to a
+     * failure) needs {@code complete}, which the list form drops.
+     */
+    public RecordScan scanRecordsSinceTimestamp(String topicName, long timestampMs, int maxMessages) {
+        return scanRecordsWithPredicate(topicName, maxMessages, timestampMs);
+    }
+
+    /**
      * Core logic for fetching records from Kafka with optional time-based filtering.
      *
      * Strategy:

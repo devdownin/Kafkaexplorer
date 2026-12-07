@@ -473,6 +473,20 @@ explorer:
     #     monitoring-reference: dashboards/orders-dlq
     #     replay-runbook: runbooks/orders-dlq.md
 
+    # Optional: the topic where your CI/CD publishes one JSON event per deployment. Kafka knows
+    # nothing of deployments, so without it kex_deployment_events answers NOT_CONFIGURED rather
+    # than an empty list. Fields are dotted paths into the JSON value; the time field accepts
+    # ISO-8601 or epoch milliseconds, and falls back to the record timestamp, said as such.
+    # deployments:
+    #   topic: ops.deployments
+    #   service-field: service
+    #   version-field: version
+    #   time-field: timestamp
+    #   status-field: status
+    #   actor-field: actor
+    #   environment-field: environment
+    #   description-field: description
+
     console:
       enabled: true
       # The live feed keeps this many calls in memory. It is not a history store — the audit topic
