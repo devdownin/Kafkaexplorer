@@ -68,6 +68,7 @@ public class McpProperties {
     private Integer brokersExpected;
     private List<TopicPolicy> topicPolicies = List.of();
     private List<DlqRoute> dlqRoutes = List.of();
+    private Deployments deployments = new Deployments();
 
     /** Explicit operator requirements, selected by environment, never universal Kafka defaults. */
     public static class TopicPolicy {
@@ -111,6 +112,39 @@ public class McpProperties {
         public void setMonitoringReference(String monitoringReference) { this.monitoringReference = monitoringReference; }
         public String getReplayRunbook() { return replayRunbook; }
         public void setReplayRunbook(String replayRunbook) { this.replayRunbook = replayRunbook; }
+    }
+
+    /**
+     * Where deployment events are read from. Kafka knows nothing of an application's deployments:
+     * they exist here only when the operator's CI/CD publishes them to a topic and names it, and
+     * {@code kex_deployment_events} answers NOT_CONFIGURED rather than guess one. Each field is a
+     * dotted path into the record's JSON value.
+     */
+    public static class Deployments {
+        private String topic;
+        private String serviceField = "service";
+        private String versionField = "version";
+        private String timeField = "timestamp";
+        private String statusField = "status";
+        private String actorField = "actor";
+        private String environmentField = "environment";
+        private String descriptionField = "description";
+        public String getTopic() { return topic; }
+        public void setTopic(String topic) { this.topic = topic; }
+        public String getServiceField() { return serviceField; }
+        public void setServiceField(String serviceField) { this.serviceField = serviceField; }
+        public String getVersionField() { return versionField; }
+        public void setVersionField(String versionField) { this.versionField = versionField; }
+        public String getTimeField() { return timeField; }
+        public void setTimeField(String timeField) { this.timeField = timeField; }
+        public String getStatusField() { return statusField; }
+        public void setStatusField(String statusField) { this.statusField = statusField; }
+        public String getActorField() { return actorField; }
+        public void setActorField(String actorField) { this.actorField = actorField; }
+        public String getEnvironmentField() { return environmentField; }
+        public void setEnvironmentField(String environmentField) { this.environmentField = environmentField; }
+        public String getDescriptionField() { return descriptionField; }
+        public void setDescriptionField(String descriptionField) { this.descriptionField = descriptionField; }
     }
 
     /**
@@ -273,4 +307,6 @@ public class McpProperties {
     public void setTopicPolicies(List<TopicPolicy> topicPolicies) { this.topicPolicies = topicPolicies; }
     public List<DlqRoute> getDlqRoutes() { return dlqRoutes; }
     public void setDlqRoutes(List<DlqRoute> dlqRoutes) { this.dlqRoutes = dlqRoutes; }
+    public Deployments getDeployments() { return deployments; }
+    public void setDeployments(Deployments deployments) { this.deployments = deployments == null ? new Deployments() : deployments; }
 }

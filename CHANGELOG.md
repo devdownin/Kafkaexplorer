@@ -20,6 +20,14 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`kex_deployment_events`: deployments, from a source the operator declares.** Kafka keeps no record
+  of an application's deployments, so the tool reads the topic named in
+  `explorer.mcp.deployments.topic`, where a CI/CD pipeline publishes one JSON event per deployment
+  (service, version, status, environment, actor, time — each a configurable dotted path). Without a
+  topic it answers `NOT_CONFIGURED`, and a declared topic absent from the cluster `SOURCE_MISSING`:
+  neither is an empty list, which would read as "nothing was deployed". An event without a readable
+  time is dated by its record timestamp and says so (`timeSource: RECORD`). Read-only, in scope like
+  any topic, DLP applied, and it declares an output schema.
 - **The Qwen3.5 demo pulls an image that exists.** `compose/llama-cpp-qwen35-offline.yml` defaulted to
   `ghcr.io/devdownin/kex-llm-qwen35:0.1.0`, a version never pushed — `llm-qwen35-image.yml` publishes
   each release's own version, and `v0.1.0` predates it — so the menu's Qwen choice failed with
