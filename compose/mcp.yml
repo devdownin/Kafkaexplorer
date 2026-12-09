@@ -30,6 +30,22 @@ services:
       - EXPLORER_MCP_APPROVAL_REQUIRED_TOOLS=${EXPLORER_MCP_APPROVAL_REQUIRED_TOOLS:-kex_produce_message,kex_set_cluster_target,kex_create_metric,kex_dlq_replay}
       - EXPLORER_MCP_CONSOLE_ALLOW_TRY_IT=${EXPLORER_MCP_CONSOLE_ALLOW_TRY_IT:-false}
       - EXPLORER_MCP_AUDIT_TOPIC=${EXPLORER_MCP_AUDIT_TOPIC:-internal.mcp.audit}
+      # Where kex_deployment_events reads deployments; deployments-setup below seeds it.
+      - EXPLORER_MCP_DEPLOYMENTS_TOPIC=${EXPLORER_MCP_DEPLOYMENTS_TOPIC:-ops.deployments}
+
+  # Stands in for an operator's CI/CD: six deployment events, five carrying component_id and
+  # commit, one legacy without. A one-shot, idempotent (a topic already holding records is left
+  # alone), and never part of setup-demo.sh, whose topic count the documentation relies on.
+  deployments-setup:
+    image: ${KAFKA_IMAGE:-apache/kafka:4.4.0}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./setup-demo-deployments.sh:/data/setup-demo-deployments.sh:ro
+    environment:
+      - EXPLORER_MCP_DEPLOYMENTS_TOPIC=${EXPLORER_MCP_DEPLOYMENTS_TOPIC:-ops.deployments}
+    entrypoint: ["sh", "-c", "sed 's/\\r$//' /data/setup-demo-deployments.sh > /tmp/setup-demo-deployments.sh && sh /tmp/setup-demo-deployments.sh kafka:29092"]
 
   mcp-probe:
     image: curlimages/curl:8.21.0

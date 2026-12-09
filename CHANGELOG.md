@@ -25,6 +25,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from the service name or the version, and `null` when the event does not carry them. A new
   `components` filter keeps only events declaring one of the given ids. This is what lets an agent
   tie a deployment to the supervision manifest a component published for that commit.
+- **The MCP demo has deployments.** `compose/mcp.yml` seeds `ops.deployments` with six events
+  (`setup-demo-deployments.sh`, idempotent) and points `EXPLORER_MCP_DEPLOYMENTS_TOPIC` at it, so
+  `kex_deployment_events` answers `READ` with `componentId` and `commit` instead of
+  `NOT_CONFIGURED`. The 79 demo topics are unchanged.
 
 - **`kex_deployment_events`: deployments, from a source the operator declares.** Kafka keeps no record
   of an application's deployments, so the tool reads the topic named in
