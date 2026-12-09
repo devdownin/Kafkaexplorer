@@ -51,7 +51,7 @@ class McpMetricReconciliationControllerTest {
 
     @Test
     void aBatchIsBoundAndEachOutcomeIsReturnedWithTheCommandId() throws Exception {
-        Mockito.when(metricService.reconcile(eq("kex-sentinel"), eq("cmd-7"), anyList())).thenReturn(List.of(
+        Mockito.when(metricService.reconcile(eq("argos"), eq("cmd-7"), anyList())).thenReturn(List.of(
             new MetricService.ReconcileOutcome("k1", "managed-x", "CREATED", MetricState.ACTIVE, "cmd-7", null),
             new MetricService.ReconcileOutcome("k2", "managed-y", "REJECTED", null, "cmd-7", "template")));
 
@@ -59,7 +59,7 @@ class McpMetricReconciliationControllerTest {
                 .header(McpMetricReconciliationController.COMMAND_ID_HEADER, "cmd-7")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"managedBy":"kex-sentinel","commands":[
+                    {"managedBy":"argos","commands":[
                       {"externalKey":"k1","state":"ACTIVE","metric":{"name":"orders_lag","type":"GAUGE",
                         "templateType":"CONSUMER_TIME_LAG","templateParams":{"topic":"t","group":"g"}}},
                       {"externalKey":"k2","state":"DEPRECATED"}]}
@@ -71,7 +71,7 @@ class McpMetricReconciliationControllerTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<MetricService.ReconcileCommand>> commands = ArgumentCaptor.forClass(List.class);
-        Mockito.verify(metricService).reconcile(eq("kex-sentinel"), eq("cmd-7"), commands.capture());
+        Mockito.verify(metricService).reconcile(eq("argos"), eq("cmd-7"), commands.capture());
         assertThat(commands.getValue()).hasSize(2);
         assertThat(commands.getValue().get(0).metric().templateType()).isEqualTo("CONSUMER_TIME_LAG");
         assertThat(commands.getValue().get(1).state()).isEqualTo(MetricState.DEPRECATED);

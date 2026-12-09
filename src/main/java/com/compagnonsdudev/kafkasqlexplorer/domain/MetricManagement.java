@@ -10,7 +10,7 @@ package com.compagnonsdudev.kafkasqlexplorer.domain;
  * <p>Owned by the server: a save from the editor keeps the stored value whatever it posts, the same
  * rule {@code lastValue} follows, so a page cannot make a managed metric unmanaged by omission.
  *
- * @param managedBy      who reconciles it (for example {@code kex-sentinel}), from the request
+ * @param managedBy      who reconciles it (for example {@code argos}), from the request
  * @param externalKey    the reconciler's own key, {@code component_id/nfr_id/environment}; the
  *                       metric id is derived from it, so replaying a command creates nothing
  * @param state          see {@link MetricState}
