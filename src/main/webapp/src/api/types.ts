@@ -423,6 +423,25 @@ export interface MetricConfig {
    * qui dessinerait une chute qui n'a pas eu lieu.
    */
   componentHistory: Record<string, (number | null)[]> | null;
+  /**
+   * Présent seulement sur une métrique créée par un réconciliateur depuis un contrat de conception.
+   * Appartient au serveur : ce que la page renvoie à l'enregistrement est ignoré.
+   */
+  management?: MetricManagement | null;
+}
+
+/** @java MetricState */
+export type MetricState = 'ACTIVE' | 'DEPRECATED' | 'UNAVAILABLE' | 'NOT_APPLICABLE' | 'SOURCE_LOST';
+
+/**
+ * @java MetricManagement
+ */
+export interface MetricManagement {
+  managedBy: string;
+  externalKey: string;
+  state: MetricState;
+  lastCommandId: string | null;
+  stateChangedAt: number | null;
 }
 
 /** @java MetricSuggestionSource */

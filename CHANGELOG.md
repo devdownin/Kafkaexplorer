@@ -25,6 +25,13 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from the service name or the version, and `null` when the event does not carry them. A new
   `components` filter keeps only events declaring one of the given ids. This is what lets an agent
   tie a deployment to the supervision manifest a component published for that commit.
+- **Metrics a design contract manages.** `POST /api/mcp/metrics/reconcile` (off by default,
+  `explorer.mcp.metric-reconciliation`, behind the MCP bearer) creates, updates and retires
+  template metrics in a batch under one `X-Command-Id`; the id is derived from the reconciler's
+  key, so a replayed command creates nothing. A metric carries a `management` marker and a state;
+  `DEPRECATED` and `NOT_APPLICABLE` stop computing while keeping the history, and `DELETE` of a
+  managed metric answers 409 until it is deprecated and past
+  `explorer.managed-metric-retention-ms` (30 days). Hand-made metrics are unchanged.
 - **The MCP demo has deployments.** `compose/mcp.yml` seeds `ops.deployments` with six events
   (`setup-demo-deployments.sh`, idempotent) and points `EXPLORER_MCP_DEPLOYMENTS_TOPIC` at it, so
   `kex_deployment_events` answers `READ` with `componentId` and `commit` instead of

@@ -68,7 +68,7 @@ public class MetricController {
             m.warningThreshold(), m.criticalThreshold(), m.lastValue(), m.lastUpdateTime(),
             m.errorMessage(), m.history(), m.lastSummary(), masked, m.templateType(),
             m.templateParams(), m.executionMode(), m.labelTopic(), m.labelFields(),
-            m.componentHistory());
+            m.componentHistory(), m.management());
     }
 
     /**
@@ -110,8 +110,14 @@ public class MetricController {
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable("id") String id) {
-        metricService.delete(id);
+    public ResponseEntity<?> delete(@PathVariable("id") String id) {
+        try {
+            metricService.delete(id);
+            return ResponseEntity.ok().build();
+        } catch (MetricService.ManagedMetricException e) {
+            // 409: the metric exists and is not deletable *yet*; the body says what would make it so.
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError.of(e));
+        }
     }
 
     /** Recompute a single metric immediately and return its refreshed (credential-masked) state. */

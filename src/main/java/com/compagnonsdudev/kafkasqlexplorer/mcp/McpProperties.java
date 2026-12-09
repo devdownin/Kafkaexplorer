@@ -11,6 +11,8 @@ public class McpProperties {
     public static final String ANY = "*";
     private boolean enabled = false;
     private boolean readonly = true;
+    /** POST /api/mcp/metrics/reconcile; see application.yml. */
+    private boolean metricReconciliation = false;
     private String authToken;
     private String authMode = "bearer";
     private Oauth2 oauth2 = new Oauth2();
@@ -258,6 +260,8 @@ public class McpProperties {
     public static boolean unrestricted(List<String> prefixes) { return prefixes == null || prefixes.isEmpty() || prefixes.contains(ANY); }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public boolean isMetricReconciliation() { return metricReconciliation; }
+    public void setMetricReconciliation(boolean metricReconciliation) { this.metricReconciliation = metricReconciliation; }
     public boolean isReadonly() { return readonly; }
     public void setReadonly(boolean readonly) { this.readonly = readonly; }
     public OAuth getOauth() { return oauth; }
