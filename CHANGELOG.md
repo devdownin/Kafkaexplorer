@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`kex_deployment_events` carries `componentId` and `commit`.** Read from the event
+  (`component-id-field`, default `component_id`; `commit-field`, default `commit`), never derived
+  from the service name or the version, and `null` when the event does not carry them. A new
+  `components` filter keeps only events declaring one of the given ids. This is what lets an agent
+  tie a deployment to the supervision manifest a component published for that commit.
+
 - **`kex_deployment_events`: deployments, from a source the operator declares.** Kafka keeps no record
   of an application's deployments, so the tool reads the topic named in
   `explorer.mcp.deployments.topic`, where a CI/CD pipeline publishes one JSON event per deployment

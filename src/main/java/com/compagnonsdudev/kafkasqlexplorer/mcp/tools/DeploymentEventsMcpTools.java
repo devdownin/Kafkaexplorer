@@ -52,9 +52,17 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
      * when {@code at} comes from the event's own time field and {@code RECORD} when it fell back
      * to the Kafka record timestamp — the instant the event was published, which may lag the
      * deployment.
+     *
+     * <p>{@code componentId} and {@code commit} are what tie a deployment to a design: the
+     * {@code component_id} the component declares in its {@code catalog-info.yaml} and the commit
+     * its supervision manifest was produced from. {@code service} is whatever name the pipeline
+     * uses, often a directory or an image, and is not an identity. Both are {@code null} when the
+     * event does not carry them, never derived from {@code service} or {@code version} — a guessed
+     * identity would attach a deployment to the wrong contract.
      */
-    public record DeploymentEvent(String at, String timeSource, String service, String version, String status,
-                                  String environment, String actor, String description, int partition, long offset) {
+    public record DeploymentEvent(String at, String timeSource, String service, String componentId, String version,
+                                  String commit, String status, String environment, String actor, String description,
+                                  int partition, long offset) {
     }
 
     /**
@@ -92,7 +100,9 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
             description = """
             Application deployments between two instants, read from the topic where the operator's
             CI/CD publishes one event per deployment (explorer.mcp.deployments.topic): service,
-            version, status, environment, actor, and when.
+            componentId, version, commit, status, environment, actor, and when. componentId and
+            commit are null when the event does not carry them; they are never guessed from the
+            service name or the version.
 
             Kafka itself knows nothing of deployments. When no topic is declared, status is
             NOT_CONFIGURED and the list is empty: that means "no source", never "nothing was
@@ -106,6 +116,8 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
             @McpToolParam(description = "Report deployments at or after this instant, ISO-8601") String since,
             @McpToolParam(required = false, description = "Up to this instant, ISO-8601; default now") String until,
             @McpToolParam(required = false, description = "Only these services; default all") List<String> services,
+            @McpToolParam(required = false, description = "Only these component ids; default all. An event "
+                    + "without a componentId never matches") List<String> components,
             @McpToolParam(required = false, description = "How many records to read; clamped by the server ceiling")
             Integer limit) {
         long startedAt = System.currentTimeMillis();
@@ -156,8 +168,8 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
             throw new McpToolException(McpErrorCode.DEPENDENCY_UNAVAILABLE,
                     "reading %s failed: %s".formatted(topic, rootMessage(e)));
         }
-        Set<String> wanted = services == null ? Set.of()
-                : services.stream().filter(s -> s != null && !s.isBlank()).map(String::trim).collect(Collectors.toSet());
+        Set<String> wanted = nonBlank(services);
+        Set<String> wantedComponents = nonBlank(components);
         List<DeploymentEvent> events = new ArrayList<>();
         int unreadable = 0;
         for (ConsumerRecord<String, String> record : scan.records()) {
@@ -169,6 +181,7 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
             long at = Instant.parse(event.at()).toEpochMilli();
             if (at < sinceMs || at > untilMs) continue;
             if (!wanted.isEmpty() && !wanted.contains(event.service())) continue;
+            if (!wantedComponents.isEmpty() && !wantedComponents.contains(event.componentId())) continue;
             events.add(event);
         }
         events.sort(Comparator.comparing(DeploymentEvent::at));
@@ -204,9 +217,15 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
         Long payloadTime = time(at(root, settings.getTimeField()));
         long at = payloadTime != null ? payloadTime : record.timestamp();
         return new DeploymentEvent(Instant.ofEpochMilli(at).toString(), payloadTime != null ? "PAYLOAD" : "RECORD",
-                scrub(service), scrub(text(root, settings.getVersionField())), scrub(text(root, settings.getStatusField())),
+                scrub(service), scrub(text(root, settings.getComponentIdField())), scrub(text(root, settings.getVersionField())),
+                scrub(text(root, settings.getCommitField())), scrub(text(root, settings.getStatusField())),
                 scrub(text(root, settings.getEnvironmentField())), scrub(text(root, settings.getActorField())),
                 scrub(text(root, settings.getDescriptionField())), record.partition(), record.offset());
+    }
+
+    private static Set<String> nonBlank(List<String> values) {
+        return values == null ? Set.of()
+                : values.stream().filter(v -> v != null && !v.isBlank()).map(String::trim).collect(Collectors.toSet());
     }
 
     private static JsonNode at(JsonNode root, String path) {

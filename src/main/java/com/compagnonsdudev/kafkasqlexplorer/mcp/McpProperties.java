@@ -129,6 +129,9 @@ public class McpProperties {
         private String actorField = "actor";
         private String environmentField = "environment";
         private String descriptionField = "description";
+        /** The {@code component_id} declared in catalog-info.yaml; snake case as the manifest writes it. */
+        private String componentIdField = "component_id";
+        private String commitField = "commit";
         public String getTopic() { return topic; }
         public void setTopic(String topic) { this.topic = topic; }
         public String getServiceField() { return serviceField; }
@@ -145,6 +148,10 @@ public class McpProperties {
         public void setEnvironmentField(String environmentField) { this.environmentField = environmentField; }
         public String getDescriptionField() { return descriptionField; }
         public void setDescriptionField(String descriptionField) { this.descriptionField = descriptionField; }
+        public String getComponentIdField() { return componentIdField; }
+        public void setComponentIdField(String componentIdField) { this.componentIdField = componentIdField; }
+        public String getCommitField() { return commitField; }
+        public void setCommitField(String commitField) { this.commitField = commitField; }
     }
 
     /**

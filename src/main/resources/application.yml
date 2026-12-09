@@ -486,6 +486,8 @@ explorer:
     #   actor-field: actor
     #   environment-field: environment
     #   description-field: description
+    #   component-id-field: component_id   # the id declared in catalog-info.yaml; null when absent
+    #   commit-field: commit               # the commit deployed; null when absent, never guessed
 
     console:
       enabled: true
