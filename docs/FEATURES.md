@@ -366,7 +366,9 @@ Full specification: [`SPEC-MCP.md`](../SPEC-MCP.md). What has been built of it, 
 - **Tools, phase 1** — `kex_list_topics`, `kex_describe_topic`, `kex_preview_messages` (bounded and
   redacted, with the partition and offset of every record so any sample can be re-read),
   `kex_infer_schema` (columns, types and a ready `CREATE TABLE`, with the sample size that backs
-  them), `kex_sql_query` (the whitelist and the engine that actually answered, `FLINK` or
+  them), `kex_schema_drift` (an expected schema — a design contract, an earlier inference — against
+  the one inferred from a sample: fields not seen, fields not expected, fields retyped, and
+  `INCONCLUSIVE` under a sample floor rather than a verdict drawn from three records), `kex_sql_query` (the whitelist and the engine that actually answered, `FLINK` or
   `KAFKA_DIRECT`, with any predicate the direct reader could not apply), and `kex_list_tables`.
 - **A kill switch, and a banner that will not go away.** Lock the surface read-only, switch one tool
   off, quarantine an identity — each takes effect on the next call, because "an agent is hammering

@@ -59,7 +59,7 @@ class McpServerBootTest {
     /** Every tool this server is expected to publish. A new one lands here or the test says so. */
     private static final List<String> EXPECTED = List.of(
         "kex_list_topics", "kex_describe_topic", "kex_preview_messages",
-        "kex_infer_schema",
+        "kex_infer_schema", "kex_schema_drift",
         "kex_sql_query", "kex_list_tables",
         "kex_trace_key", "kex_resume_trace", "kex_compare_traces",
         "kex_consumer_lag",

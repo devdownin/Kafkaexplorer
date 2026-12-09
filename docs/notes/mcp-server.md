@@ -795,6 +795,31 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
 - **All of them declare an output schema** (`generateOutputSchema = true`), derived from the records,
   so a field added to a record is a field the schema carries; `McpServerBootTest` checks it.
 
+## `kex_schema_drift`: a drift is a comparison, so the reference comes from the caller
+
+An agent that asks "has this topic's schema drifted?" needs a reference, and this server holds
+none: the design contract lives in MyArchitect, an earlier inference lives in whatever the agent
+kept. So the expected fields are an argument, and the observed ones are `kex_infer_schema`'s own
+reading — same sample, same format detection, same types — rather than a second inference that
+could disagree with the first.
+
+Three choices are what keep the answer honest:
+
+- **A field not seen is `notSeenInSample`, never "removed".** Ten records are not the topic: an
+  optional field, a variant carried by one event type in twenty, escapes a sample. The coverage is
+  `RECORD_LIMIT`, not `EXHAUSTED`, for the same reason.
+- **Under the floor the verdict is withheld, not the differences.** `minSampleSize` (default 10, the
+  shipped `explorer.inference-sample-size`) below which the answer is `INCONCLUSIVE` with the lists
+  still filled in: they are what a human needs to decide, and a `DRIFT` drawn from three records is
+  the confident sentence this module exists to avoid. An Avro topic is read from its registry
+  schema, which is not a sample, so `sampleBacked` is false and the floor does not apply.
+- **Types compare on what they mean, not how they are spelled.** `VARCHAR(64)` and `STRING` are one
+  type here, `INTEGER` and `INT` too, and an expected `ROW` matches any `ROW<…>` unless the caller
+  spells its fields — a drift reported over a spelling would teach the agent to ignore the tool.
+
+Nothing inferred at all is `PARTIAL_FAILURE` with the topic not reached, as for
+`kex_infer_schema`: an empty reading would otherwise list every expected field as not seen.
+
 ## Phases
 
 | Phase | Content | State |
