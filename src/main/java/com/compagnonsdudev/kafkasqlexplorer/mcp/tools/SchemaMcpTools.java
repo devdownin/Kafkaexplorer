@@ -15,7 +15,10 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Turns untyped topics into something an agent can write SQL against.
@@ -122,6 +125,133 @@ public class SchemaMcpTools implements ReadOnlyMcpTools {
                         recordsScanned, elapsed, StopReason.PARTIAL_FAILURE, null);
 
         return new ToolResult<>(inferred, coverage, warnings, requested.size() > selected.size());
+    }
+
+    /** Below this many sampled records a drift verdict is not given, whatever the caller asks. */
+    static final int DEFAULT_MIN_SAMPLE_SIZE = 10;
+
+    @McpTool(name = "kex_schema_drift", annotations = @McpTool.McpAnnotations(
+            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            description = """
+            Compare the schema a caller expects for one Kafka topic (a design contract, a previous
+            inference) with the schema inferred from a sample of its records, exactly as
+            kex_infer_schema infers it.
+
+            Returns the expected fields not seen in the sample, the fields seen but not expected, and
+            the fields seen with another type. A field not seen is "not seen in the sample", never
+            "removed": rare fields escape a sample. Below minSampleSize records the verdict is
+            INCONCLUSIVE and the differences are still listed; otherwise DRIFT or NO_DRIFT. Types
+            are compared on their base (STRING and VARCHAR are one type; ROW<...> compares as ROW
+            unless the expected type spells its fields). An Avro topic is read from its registry
+            schema, which is not a sample: the floor does not apply to it.""")
+    public ToolResult<TopicView.SchemaDrift> schemaDrift(
+            @McpToolParam(description = "The topic to check") String topic,
+            @McpToolParam(description = "The fields expected, each with an optional Flink SQL type")
+            List<TopicView.ExpectedField> expected,
+            @McpToolParam(required = false, description = "JSON, XML, AVRO or AUTO (default: detect)")
+            String format,
+            @McpToolParam(required = false, description = "Records the sample must hold for a verdict. Default 10.")
+            Integer minSampleSize) {
+
+        long startedAt = System.currentTimeMillis();
+        guard.checkTopicScope(List.of(topic));
+        List<Warning> warnings = new ArrayList<>();
+        int floor = minSampleSize == null || minSampleSize < 1 ? DEFAULT_MIN_SAMPLE_SIZE : minSampleSize;
+        Map<String, String> wanted = new LinkedHashMap<>();
+        for (TopicView.ExpectedField field : expected == null ? List.<TopicView.ExpectedField>of() : expected) {
+            if (field == null || field.name() == null || field.name().isBlank()) continue;
+            wanted.put(field.name().trim(), field.type() == null || field.type().isBlank() ? null : field.type().trim());
+        }
+        if (wanted.isEmpty()) {
+            throw new IllegalArgumentException("expected must name at least one field: a drift needs a reference");
+        }
+
+        MessageFormat requestedFormat = parseFormat(format, warnings);
+        List<String> samples;
+        MessageFormat resolved;
+        Map<String, String> observed;
+        try {
+            samples = schemas.getSampleMessages(topic);
+            resolved = requestedFormat == MessageFormat.AUTO ? schemas.detectFormat(topic, samples) : requestedFormat;
+            observed = schemas.inferSchema(topic, resolved, samples);
+        } catch (RuntimeException e) {
+            warnings.add(Warning.warn("SCHEMA_NOT_INFERRED", "inference failed for " + topic + ": " + e.getMessage()));
+            return new ToolResult<>(null, Coverage.partial(1, 0, List.of(topic), 0L,
+                    System.currentTimeMillis() - startedAt, StopReason.PARTIAL_FAILURE, null), warnings, false);
+        }
+        if (observed == null || observed.isEmpty()) {
+            // Nothing inferred is not "every expected field is missing": it is no reading at all.
+            warnings.add(Warning.warn("SCHEMA_NOT_INFERRED", "no column could be inferred from " + topic));
+            return new ToolResult<>(null, Coverage.partial(1, 0, List.of(topic), samples.size(),
+                    System.currentTimeMillis() - startedAt, StopReason.PARTIAL_FAILURE, null), warnings, false);
+        }
+        boolean sampleBacked = resolved != MessageFormat.AVRO;
+
+        List<TopicView.FieldDrift> notSeen = new ArrayList<>();
+        List<TopicView.FieldDrift> mismatched = new ArrayList<>();
+        int matched = 0;
+        for (Map.Entry<String, String> field : wanted.entrySet()) {
+            String seen = observed.get(field.getKey());
+            if (seen == null) {
+                notSeen.add(new TopicView.FieldDrift(field.getKey(), field.getValue(), null));
+            } else if (field.getValue() != null && !sameType(field.getValue(), seen)) {
+                mismatched.add(new TopicView.FieldDrift(field.getKey(), field.getValue(), seen));
+            } else {
+                matched++;
+            }
+        }
+        List<TopicView.FieldDrift> unexpected = new ArrayList<>();
+        observed.forEach((name, type) -> {
+            if (!wanted.containsKey(name)) unexpected.add(new TopicView.FieldDrift(name, null, type));
+        });
+
+        boolean enough = !sampleBacked || samples.size() >= floor;
+        if (!enough) {
+            warnings.add(Warning.warn("SAMPLE_BELOW_FLOOR",
+                    "%d record(s) sampled from %s, under the floor of %d: the differences are listed, the verdict is not given"
+                            .formatted(samples.size(), topic, floor)));
+        }
+        boolean differs = !notSeen.isEmpty() || !unexpected.isEmpty() || !mismatched.isEmpty();
+        String verdict = !enough ? "INCONCLUSIVE" : differs ? "DRIFT" : "NO_DRIFT";
+
+        long elapsed = System.currentTimeMillis() - startedAt;
+        // A sample, not the topic: later records exist and were not read, which is why a field not
+        // seen is never reported as removed.
+        Coverage coverage = sampleBacked
+                ? Coverage.partial(1, 1, List.of(), samples.size(), elapsed, StopReason.RECORD_LIMIT, null)
+                : Coverage.exhausted(1, 0L, elapsed);
+        return new ToolResult<>(new TopicView.SchemaDrift(topic, resolved.name(), verdict, samples.size(), floor,
+                sampleBacked, matched, notSeen, unexpected, mismatched), coverage, warnings, false);
+    }
+
+    /** Base types, so that a spelling difference is not reported as a drift. */
+    static boolean sameType(String expected, String observed) {
+        String want = normalize(expected);
+        String seen = normalize(observed);
+        if (want.equals(seen)) return true;
+        // An expected type without parameters compares on the base alone: ROW matches ROW<...>.
+        boolean bare = want.indexOf('<') < 0 && want.indexOf('(') < 0;
+        return bare && base(want).equals(base(seen));
+    }
+
+    private static String normalize(String type) {
+        String upper = type.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", " ").replace("< ", "<").replace(" >", ">");
+        String b = base(upper);
+        String canonical = switch (b) {
+            case "VARCHAR", "CHAR", "STRING" -> "STRING";
+            case "INTEGER", "INT" -> "INT";
+            default -> b;
+        };
+        return canonical.equals("STRING") ? "STRING" : canonical + upper.substring(b.length());
+    }
+
+    private static String base(String type) {
+        int cut = type.length();
+        for (char c : new char[] {'<', '(', ' '}) {
+            int at = type.indexOf(c);
+            if (at >= 0 && at < cut) cut = at;
+        }
+        return type.substring(0, cut);
     }
 
     private static MessageFormat parseFormat(String format, List<Warning> warnings) {

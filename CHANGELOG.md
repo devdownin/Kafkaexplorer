@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`kex_schema_drift`.** Compares the fields a caller expects for one topic with those inferred
+  from a sample, exactly as `kex_infer_schema` infers them, and lists the fields not seen in the
+  sample, the fields not expected and the fields seen with another type. A field not seen is never
+  called removed — rare fields escape a sample. Under `minSampleSize` records (default 10) the
+  differences are still listed but the verdict is `INCONCLUSIVE`; an Avro topic is read from its
+  registry schema, which is not a sample, so the floor does not apply to it. Read-only.
 - **`kex_deployment_events` carries `componentId` and `commit`.** Read from the event
   (`component-id-field`, default `component_id`; `commit-field`, default `commit`), never derived
   from the service name or the version, and `null` when the event does not carry them. A new

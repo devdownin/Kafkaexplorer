@@ -4,6 +4,8 @@ package com.compagnonsdudev.kafkasqlexplorer.mcp.tools;
 
 import com.compagnonsdudev.kafkasqlexplorer.mcp.contract.Measured;
 
+import org.springframework.ai.mcp.annotation.McpToolParam;
+
 import java.util.List;
 import java.util.Map;
 
@@ -93,5 +95,43 @@ public final class TopicView {
             Map<String, String> columns,
             int sampleSize,
             String flinkDdl
+    ) {}
+
+    /**
+     * One field a caller expects, for {@code kex_schema_drift}.
+     *
+     * @param name the top-level field, as {@code kex_infer_schema} names its columns
+     * @param type the Flink SQL type expected; omitted, only the field's presence is compared
+     */
+    public record ExpectedField(
+            String name,
+            @McpToolParam(required = false, description = "Expected Flink SQL type; omit to compare presence only")
+            String type
+    ) {}
+
+    /** One difference between the expected schema and the inferred one. */
+    public record FieldDrift(String field, String expectedType, String observedType) {}
+
+    /**
+     * {@code kex_schema_drift} for one topic.
+     *
+     * @param verdict          {@code NO_DRIFT}, {@code DRIFT}, or {@code INCONCLUSIVE} when the sample
+     *                         is under {@code minSampleSize} — the differences are still listed
+     * @param notSeenInSample  expected fields absent from the sample: "not seen", never "removed"
+     * @param unexpected       fields seen in the sample that the caller did not expect
+     * @param typeMismatches   fields seen with another type than the one expected
+     * @param sampleBacked     false when the schema came from a registry (Avro), not from records
+     */
+    public record SchemaDrift(
+            String topic,
+            String format,
+            String verdict,
+            int sampleSize,
+            int minSampleSize,
+            boolean sampleBacked,
+            int matched,
+            List<FieldDrift> notSeenInSample,
+            List<FieldDrift> unexpected,
+            List<FieldDrift> typeMismatches
     ) {}
 }

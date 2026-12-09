@@ -159,7 +159,12 @@ class McpTransportContractTest {
 
         assertThat(tools).extracting(McpHttpClient.ToolSpec::name)
                 .contains("kex_list_topics", "kex_trace_key", "kex_sql_query", "kex_consumer_lag",
-                        "kex_suggest_kpis", "kex_build_join");
+                        "kex_suggest_kpis", "kex_build_join", "kex_schema_drift");
+        // The one tool taking a list of records: its items must reach the wire as objects with a
+        // name, or a client has nothing to fill the reference schema with.
+        assertThat(tools).filteredOn(tool -> tool.name().equals("kex_schema_drift")).singleElement()
+                .satisfies(tool -> assertThat(tool.inputSchema()
+                        .at("/properties/expected/items/properties/name").isMissingNode()).isFalse());
         assertThat(tools).allSatisfy(tool -> {
             assertThat(tool.description()).isNotBlank();
             // A schema the scanner could not derive is a tool a client cannot call — and over the
