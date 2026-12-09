@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Metrics created, updated and retired from a design contract (SUPERVISION-METRICS-SCOPE.md). */
 class MetricServiceReconcileTest {
 
-    private static final String KEX = "kex-sentinel";
+    private static final String KEX = "argos";
     private static final String KEY = "order-service/NFR-LAG-01/prod";
     private static final long DAY = 86_400_000L;
 
@@ -94,7 +94,7 @@ class MetricServiceReconcileTest {
         assertThat(management.state()).isEqualTo(MetricState.ACTIVE);
         assertThat(management.lastCommandId()).isEqualTo("cmd-1");
         // Persisted with its marker: a restart must not bring it back unmanaged.
-        assertThat(producer.history()).anyMatch(r -> r.value() != null && r.value().contains("\"managedBy\":\"kex-sentinel\""));
+        assertThat(producer.history()).anyMatch(r -> r.value() != null && r.value().contains("\"managedBy\":\"argos\""));
     }
 
     @Test

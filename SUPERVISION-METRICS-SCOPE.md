@@ -1,6 +1,6 @@
 # Metrics created from a design contract — scope
 
-Kex Sentinel wants Kex-anHarness to create, update and retire metrics in this application from a
+ARGOS wants Kex-anHarness to create, update and retire metrics in this application from a
 validated design contract (a non-functional requirement such as "p95 latency from
 `orders.validated` to `invoices.issued` under 2 s in prod"). This document sized what the metric
 API needed for that; **What shipped** at the end says what has been built of it.
