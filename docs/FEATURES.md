@@ -336,7 +336,8 @@ Full specification: [`SPEC-MCP.md`](../SPEC-MCP.md). What has been built of it, 
   below-min-ISR partitions and the brokers against `explorer.mcp.brokers-expected`;
   `kex_recent_changes` reports configuration, partition, offset-reset and membership changes between
   two readings, and says from when it has been watching. `kex_deployment_events` lists the
-  deployments a CI/CD pipeline publishes to the topic named in `explorer.mcp.deployments.topic`;
+  deployments a CI/CD pipeline publishes to the topic named in `explorer.mcp.deployments.topic`,
+  with the `componentId` and `commit` each event declares (filterable by component);
   without one it answers `NOT_CONFIGURED`, since Kafka itself knows nothing of deployments.
 - **The first write tool, behind every lock.** `kex_dlq_replay` republishes a bounded DLQ range to
   the source declared in `explorer.mcp.dlq-routes` and nowhere else. It is registered only with

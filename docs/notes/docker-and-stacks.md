@@ -392,7 +392,7 @@ KRaft single-node notes: the `apache/kafka` image takes the cluster id via the `
   | `docker-compose.yml` | base | Kafka 4.4 KRaft + explorer + demo seeder. The one everything layers onto. |
   | `compose/schema-registry.yml` | overlay | Schema Registry + the Avro seeder. Was `docker-compose-kafka4.yml`. |
   | `compose/llama-cpp.yml` | overlay | One local llama.cpp model (a GGUF: `LLAMA_CPP_MODEL_FILE` / `_NAME` / `_URL`, Gemma 4 E4B by default) for Process Mining **and** the SQL & metric assistant. Was `compose/ollama.yml`, and `docker-compose-llm.yml` before that. |
-  | `compose/mcp.yml` | overlay | The MCP server on, its guards as variables, and a smoke probe. |
+  | `compose/mcp.yml` | overlay | The MCP server on, its guards as variables, a smoke probe, and `ops.deployments` seeded for `kex_deployment_events`. |
   | `compose/image.yml` | overlay | Run the published image instead of building. Was `docker-compose.release.yml`. |
   | `compose/limits.yml` | overlay | Opt-in `mem_limit` / `cpus`. |
   | `compose/ci.yml` | overlay | CI-only, layered on `image.yml`. |
@@ -407,6 +407,17 @@ KRaft single-node notes: the `apache/kafka` image takes the cluster id via the `
   them from `.env` and the rest stay where the posture put them. `EXPLORER_MCP_ENABLED=true` is
   written flat, because a file named `mcp.yml` that could be layered with MCP off would be a name
   that is a suggestion.
+
+  **It also stands in for a CI/CD pipeline**: `deployments-setup` seeds `ops.deployments` with six
+  deployment events (five with `component_id` and `commit`, one legacy without) and the explorer
+  reads it through `EXPLORER_MCP_DEPLOYMENTS_TOPIC`, so `kex_deployment_events` answers `READ`
+  on the demo rather than `NOT_CONFIGURED`. It is `setup-demo-deployments.sh`, not part of
+  `setup-demo.sh`, so the 79 topics every document counts stay 79 — and outside `demo.`, being an
+  operator's topic rather than a dataset. Idempotent on the same reading as `seed-demo-once.sh`:
+  a topic that holds records is left alone, and an offset query that failed or answered nothing
+  is *not* an empty topic, since replaying would double the deployments an agent correlates a
+  symptom with. `setup-demo-deployments.test.sh` runs those decisions against stubbed CLIs in the
+  `seeder-logic` job.
 
   **Two of its variables are a credential and a transport exception, and both deserve reading
   before this stack leaves a laptop.** `/mcp` now requires a bearer token, so the overlay sets

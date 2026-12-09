@@ -141,6 +141,9 @@ explorer:
   # it was whichever retention the broker happened to apply — unbounded on one cluster, a "Past
   # runs" list that stops a week back on another. Applied by internal-topic-provisioning.
   audit-history-retention-ms: ${EXPLORER_AUDIT_HISTORY_RETENTION_MS:2592000000}
+  # How long a metric a reconciler retired (state DEPRECATED) is kept before DELETE accepts it;
+  # -1 never. A managed metric in any other state cannot be deleted at all: deprecate it first.
+  managed-metric-retention-ms: ${EXPLORER_MANAGED_METRIC_RETENTION_MS:2592000000}
   # Where the field mappings validated in Process Mining are kept, keyed by mapping id (so the
   # topic is meant to be compacted). The mapping is the only human-corrected artefact this app
   # produces; it used to live in memory alone and a restart lost it.
@@ -330,6 +333,12 @@ explorer:
     # name whatever a prompt says. Setting this false is what registers them.
     readonly: true
 
+    # POST /api/mcp/metrics/reconcile: create, update and retire metrics from a design contract
+    # (SUPERVISION-METRICS-SCOPE.md). Off, and separate from `readonly`, which is about the tools:
+    # this is an operator-to-operator write, behind the same bearer (or the OAuth admin scope) as
+    # every non-GET call under /api/mcp/**, and only templates are accepted — never raw SQL.
+    metric-reconciliation: false
+
     # The bearer credential /mcp requires, and the two settings that decide whether the endpoint
     # answers at all. They were enforced by McpHttpAuthFilter and documented nowhere in this file,
     # which is how a deployment that turned MCP on the documented way met a 503 and then a 426 with
@@ -486,6 +495,8 @@ explorer:
     #   actor-field: actor
     #   environment-field: environment
     #   description-field: description
+    #   component-id-field: component_id   # the id declared in catalog-info.yaml; null when absent
+    #   commit-field: commit               # the commit deployed; null when absent, never guessed
 
     console:
       enabled: true

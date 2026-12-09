@@ -40,6 +40,10 @@ public final class ForecastEligibility {
     if (m.labelFields() != null && !m.labelFields().isEmpty())
       blockers.add("Labelled metrics require a separately approved series; the assistant supports unlabelled values");
     if ("FLINK_MANAGED_JOB".equals(m.executionMode())) blockers.add("Managed jobs do not capture scalar observations");
+    // Nothing new is measured on a retired or excluded metric, so there is nothing to forecast;
+    // its history stays readable as a baseline.
+    if (!metric.effectiveState().computed())
+      blockers.add("This metric is " + metric.effectiveState() + " by its design contract and is no longer computed");
     // Read within a row ceiling, a records count is recorded as limited scope on every refresh: said
     // here, before approval, rather than as INVALID_DATA once the series is approved.
     if ("TOPIC_COUNT_DELTA".equals(m.templateType()) && !"OFFSETS".equals(MetricService.countMode(m)))

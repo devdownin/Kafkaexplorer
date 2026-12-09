@@ -2,8 +2,8 @@
 
 Kex Sentinel wants Kex-anHarness to create, update and retire metrics in this application from a
 validated design contract (a non-functional requirement such as "p95 latency from
-`orders.validated` to `invoices.issued` under 2 s in prod"). This document sizes what the metric
-API needs for that. It implements nothing.
+`orders.validated` to `invoices.issued` under 2 s in prod"). This document sized what the metric
+API needed for that; **What shipped** at the end says what has been built of it.
 
 Read on `main` at `c3e3d4b`.
 
@@ -48,3 +48,26 @@ observations. `DEPRECATED` and `NOT_APPLICABLE` come from the contract.
 - Whether the reconciliation endpoint should accept a batch (one component, one environment) so a
   partially applied change is visible as such, or one metric per call.
 - How the Metrics page shows a managed metric: read-only, or editable with a warning.
+
+## What shipped (A2.5)
+
+- **`MetricManagement`** on `MetricConfig` (`managedBy`, `externalKey`, `state`, `lastCommandId`,
+  `stateChangedAt`), `null` on every metric made by hand. It belongs to the server: an editor save
+  keeps the stored value whatever the page posts, like `lastValue`.
+- **`POST /api/mcp/metrics/reconcile`**, a batch under one `X-Command-Id`, one outcome per command
+  (`CREATED`, `UPDATED`, `STATE_CHANGED`, `UNCHANGED` for a replayed command id, `REJECTED` with
+  the reason). The metric id is **derived here** from `managedBy` and `externalKey`
+  (`MetricService.managedMetricId`), not trusted from the caller. Only templates: raw SQL and a
+  `CREATE TABLE` are refused, so nothing a design document wrote reaches the planner. Only
+  `ACTIVE`, `DEPRECATED` and `NOT_APPLICABLE` can be asked for; the two observations cannot.
+- **Behind two switches and the existing boundary**: the bean exists only with `explorer.mcp.enabled`
+  and `explorer.mcp.metric-reconciliation` (off), the same condition as `McpHttpAuthFilter`, which
+  covers it by exclusion (bearer, or the OAuth admin scope). The flags are read again per call.
+- **A retired metric is not computed** (`DEPRECATED`, `NOT_APPLICABLE`): skipped by the refresh
+  loop and by "Refresh now", its Micrometer series purged so no stale value is exported, its
+  history kept. It is not eligible for forecasting (first open question, answered "no").
+- **`DELETE` of a managed metric** answers 409 unless it is `DEPRECATED` and past
+  `explorer.managed-metric-retention-ms` (30 days, `-1` for ever).
+
+Still open: `UNAVAILABLE` and `SOURCE_LOST` exist as states but nothing sets them yet, and the
+Metrics page does not show the marker (the third question).

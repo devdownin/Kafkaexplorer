@@ -8,6 +8,8 @@ import com.compagnonsdudev.kafkasqlexplorer.config.KafkaConfig;
 import com.compagnonsdudev.kafkasqlexplorer.domain.KafkaMessage;
 import com.compagnonsdudev.kafkasqlexplorer.domain.MetricConfig;
 import com.compagnonsdudev.kafkasqlexplorer.domain.MetricExecutionMode;
+import com.compagnonsdudev.kafkasqlexplorer.domain.MetricManagement;
+import com.compagnonsdudev.kafkasqlexplorer.domain.MetricState;
 import com.compagnonsdudev.kafkasqlexplorer.domain.MetricPreviewResult;
 import com.compagnonsdudev.kafkasqlexplorer.domain.MetricTemplateDescriptor;
 import com.compagnonsdudev.kafkasqlexplorer.domain.MetricTemplateType;
@@ -459,7 +461,8 @@ public class MetricService {
                 m.templateParams() != null ? new LinkedHashMap<>(m.templateParams()) : Map.of(),
                 m.executionMode(),
                 m.labelTopic(),
-                m.labelFields() != null ? List.copyOf(m.labelFields()) : List.of());
+                m.labelFields() != null ? List.copyOf(m.labelFields()) : List.of())
+                .withManagement(m.management());
             try {
                 persistToKafka(updated);
             } catch (MetricPersistenceException e) {
@@ -564,7 +567,7 @@ public class MetricService {
                 metric.lastUpdateTime(), metric.errorMessage(), metric.history(), metric.lastSummary(),
                 DdlGeneratorService.restoreMaskedProperties(metric.createTableSql(), previous.createTableSql()),
                 metric.templateType(), metric.templateParams(), metric.executionMode(),
-                metric.labelTopic(), metric.labelFields());
+                metric.labelTopic(), metric.labelFields()).withManagement(metric.management());
             MetricConfig normalized = normalizeMetric(withSecrets);
             validateMetric(normalized);
 
@@ -649,6 +652,13 @@ public class MetricService {
         String id = (metric.id() == null || metric.id().isEmpty())
             ? UUID.randomUUID().toString() : metric.id();
         MetricConfig previous = metrics.get(id);
+        // The management marker belongs to the server, like the measurement below: the editor
+        // posts back whatever it was shown, or nothing, and neither may make a managed metric
+        // unmanaged or change its state. Only reconcile() sets it.
+        return save(metric, id, previous, previous != null ? previous.management() : null);
+    }
+
+    private MetricConfig save(MetricConfig metric, String id, MetricConfig previous, MetricManagement management) {
         // The UI only ever sees the DDL with credentials masked; if it sends that DDL back on an
         // edit, restore the real secrets from the stored version so they are not overwritten with
         // '******' (which would break Flink table registration).
@@ -675,7 +685,7 @@ public class MetricService {
             metric.templateParams(),
             metric.executionMode(),
             metric.labelTopic(),
-            metric.labelFields() != null ? metric.labelFields() : List.of()));
+            metric.labelFields() != null ? metric.labelFields() : List.of()).withManagement(management));
         boolean shapeChanged = previous != null && metricShapeChanged(previous, edited);
         // A measurement and an error describe the definition that produced them: kept after the SQL
         // was fixed, the card went on showing the value of another question, or the refusal of a query
@@ -699,16 +709,164 @@ public class MetricService {
         return m;
     }
 
+    // ── Metrics created from a design contract (SUPERVISION-METRICS-SCOPE.md) ──────
+
+    /** A managed metric that may not be deleted yet; the controller answers 409. */
+    public static class ManagedMetricException extends IllegalStateException {
+        public ManagedMetricException(String message) { super(message); }
+    }
+
+    /**
+     * One metric as the contract wants it. {@code metric} may be absent when only the state
+     * changes ({@code DEPRECATED}, {@code NOT_APPLICABLE} on an existing metric).
+     */
+    public record ReconcileCommand(String externalKey, MetricState state, MetricConfig metric) { }
+
+    /**
+     * What happened to one command, so a partially applied batch is visible as such.
+     *
+     * @param result {@code CREATED}, {@code UPDATED}, {@code STATE_CHANGED}, {@code UNCHANGED}
+     *               (this command id was already applied: a replay) or {@code REJECTED}
+     */
+    public record ReconcileOutcome(String externalKey, String metricId, String result, MetricState state,
+                                   String commandId, String error) { }
+
+    /**
+     * The metric id a reconciler's key maps to. Derived here rather than trusted from the caller:
+     * replaying a command then lands on the same metric by construction, and two reconcilers using
+     * the same key do not collide.
+     */
+    public static String managedMetricId(String managedBy, String externalKey) {
+        return "managed-" + UUID.nameUUIDFromBytes(
+            (managedBy + "\n" + externalKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Applies a batch of commands under one command id. Each command is applied or refused on its
+     * own and reported; a persistence failure stops nothing else but is reported as such, never
+     * as success.
+     */
+    public List<ReconcileOutcome> reconcile(String managedBy, String commandId, List<ReconcileCommand> commands) {
+        if (managedBy == null || managedBy.isBlank()) {
+            throw new IllegalArgumentException("managedBy is required: it names who reconciles these metrics.");
+        }
+        if (commandId == null || commandId.isBlank()) {
+            throw new IllegalArgumentException("A command id is required: it is how a replay is recognised.");
+        }
+        if (commands == null || commands.isEmpty()) {
+            throw new IllegalArgumentException("No command to apply.");
+        }
+        List<ReconcileOutcome> outcomes = new ArrayList<>();
+        synchronized (reconcileLock) {
+            for (ReconcileCommand command : commands) {
+                outcomes.add(reconcileOne(managedBy.trim(), commandId.trim(), command));
+            }
+        }
+        return outcomes;
+    }
+
+    private final Object reconcileLock = new Object();
+
+    private ReconcileOutcome reconcileOne(String managedBy, String commandId, ReconcileCommand command) {
+        String key = command == null ? null : command.externalKey();
+        if (key == null || key.isBlank()) {
+            return new ReconcileOutcome(key, null, "REJECTED", null, commandId, "externalKey is required.");
+        }
+        String id = managedMetricId(managedBy, key);
+        MetricState wanted = command.state() == null ? MetricState.ACTIVE : command.state();
+        if (!wanted.declarable()) {
+            return rejected(key, id, commandId, wanted + " is observed by this application, never declared.");
+        }
+        MetricConfig previous = metrics.get(id);
+        if (previous != null && previous.management() != null
+                && commandId.equals(previous.management().lastCommandId())) {
+            return new ReconcileOutcome(key, id, "UNCHANGED", previous.effectiveState(), commandId, null);
+        }
+        long now = System.currentTimeMillis();
+        MetricManagement management = previous != null && previous.management() != null
+            ? previous.management().withState(wanted, commandId, now)
+            : new MetricManagement(managedBy, key, wanted, commandId, now);
+        try {
+            if (command.metric() == null) {
+                if (previous == null) {
+                    return rejected(key, id, commandId, "No metric exists for this key, and no definition was given.");
+                }
+                MetricConfig updated = previous.withManagement(management);
+                persistToKafka(updated);
+                metrics.put(id, updated);
+                if (!wanted.computed()) purgeMeters(id);
+                return new ReconcileOutcome(key, id, "STATE_CHANGED", wanted, commandId, null);
+            }
+            String refusal = templateOnly(command.metric());
+            if (refusal != null) return rejected(key, id, commandId, refusal);
+            MetricConfig stored = save(command.metric(), id, previous, management);
+            // A metric that is not computed must not go on exporting its last value as if it were.
+            if (!wanted.computed()) purgeMeters(id);
+            return new ReconcileOutcome(key, id, previous == null ? "CREATED" : "UPDATED",
+                stored.effectiveState(), commandId, null);
+        } catch (IllegalArgumentException e) {
+            return rejected(key, id, commandId, e.getMessage());
+        } catch (MetricPersistenceException e) {
+            return rejected(key, id, commandId, "Not persisted, so not applied: " + e.getMessage());
+        }
+    }
+
+    private static ReconcileOutcome rejected(String key, String id, String commandId, String error) {
+        return new ReconcileOutcome(key, id, "REJECTED", null, commandId, error);
+    }
+
+    /**
+     * A contract maps onto a template, never onto SQL: nothing a model or a design document wrote
+     * reaches the Flink planner, and no DDL carries credentials from a reconciler.
+     */
+    private static String templateOnly(MetricConfig metric) {
+        MetricTemplateType type = metric.templateType() == null ? null : MetricTemplateType.fromValue(metric.templateType());
+        if (type == null || type == MetricTemplateType.RAW_SQL) {
+            return "A managed metric must use a template (templateType), never raw SQL.";
+        }
+        if (metric.createTableSql() != null && !metric.createTableSql().isBlank()) {
+            return "A managed metric cannot carry a CREATE TABLE statement.";
+        }
+        return null;
+    }
+
+    /**
+     * A managed metric is deleted only once retired and past the retention: {@code DELETE} takes
+     * the history with it, and a retired requirement keeps its evidence while an audit may ask.
+     */
+    void refuseDeletionOfManaged(MetricConfig metric, long now) {
+        if (metric == null || metric.management() == null) return;
+        MetricManagement m = metric.management();
+        if (metric.effectiveState() != MetricState.DEPRECATED) {
+            throw new ManagedMetricException("Metric '" + metric.name() + "' is managed by " + m.managedBy()
+                + " (" + m.externalKey() + ") and " + metric.effectiveState()
+                + ": only a DEPRECATED metric can be deleted. Retire it through the reconciliation first.");
+        }
+        long retention = explorerConfig.getManagedMetricRetentionMs();
+        if (retention < 0) {
+            throw new ManagedMetricException("Metric '" + metric.name()
+                + "' is kept for ever (explorer.managed-metric-retention-ms = -1).");
+        }
+        long since = m.stateChangedAt() == null ? now : m.stateChangedAt();
+        if (now - since < retention) {
+            throw new ManagedMetricException("Metric '" + metric.name() + "' was deprecated "
+                + java.time.Instant.ofEpochMilli(since) + " and is kept until "
+                + java.time.Instant.ofEpochMilli(since + retention)
+                + " (explorer.managed-metric-retention-ms).");
+        }
+    }
+
     private static MetricConfig withoutMeasurement(MetricConfig m) {
         return new MetricConfig(
             m.id(), m.name(), m.type(), m.sql(), m.description(),
             m.warningThreshold(), m.criticalThreshold(), null, null,
             null, m.history(), Map.of(), m.createTableSql(), m.templateType(),
             m.templateParams(), m.executionMode(), m.labelTopic(), m.labelFields(),
-            m.componentHistory());
+            m.componentHistory(), m.management());
     }
 
     public void delete(String id) {
+        refuseDeletionOfManaged(metrics.get(id), System.currentTimeMillis());
         metrics.remove(id);
         historyMap.remove(id);
         componentHistoryMap.remove(id);
@@ -941,7 +1099,7 @@ public class MetricService {
             executionMode.name(),
             metric.labelTopic(),
             metric.labelFields() != null ? List.copyOf(metric.labelFields()) : List.of()
-        );
+        ).withManagement(metric.management());
     }
 
     private void validateMetric(MetricConfig metric) {
@@ -2269,6 +2427,9 @@ public class MetricService {
         try {
             MetricConfig config = metrics.get(id);
             if (config == null) return Optional.empty();
+            // "Refresh now" on a metric the contract retired answers what is stored: computing it
+            // would append to a history that is meant to have stopped.
+            if (!config.effectiveState().computed()) return Optional.of(config);
             beginRefreshCycle();
             try {
                 // Deliberately not subject to refreshIntervalMs: this is somebody pressing
@@ -2313,8 +2474,12 @@ public class MetricService {
         int deferred = 0;
         List<Map.Entry<String, MetricConfig>> due = new ArrayList<>();
         for (Map.Entry<String, MetricConfig> entry : metrics.entrySet()) {
-            if (isDue(entry.getKey(), entry.getValue(), cycleStart)) due.add(entry);
-            else skipped++;
+            // A deprecated or not-applicable metric has nothing left to measure; its history stays.
+            if (entry.getValue().effectiveState().computed() && isDue(entry.getKey(), entry.getValue(), cycleStart)) {
+                due.add(entry);
+            } else {
+                skipped++;
+            }
         }
         due.sort(Comparator.comparingLong(e -> lastRefreshStartedAt.getOrDefault(e.getKey(), Long.MIN_VALUE)));
         for (Map.Entry<String, MetricConfig> entry : due) {
@@ -3085,7 +3250,7 @@ public class MetricService {
             current.executionMode(),
             current.labelTopic(),
             current.labelFields() != null ? List.copyOf(current.labelFields()) : List.of(),
-            componentHistorySnapshot(id)));
+            componentHistorySnapshot(id), current.management()));
     }
 
     // ── Kafka persistence ─────────────────────────────────────────────────────

@@ -46,8 +46,42 @@ public record MetricConfig(
      * would draw a fall that never happened, which is the shape this codebase refuses everywhere
      * else. A series is therefore drawn with gaps, not with holes in its alignment.
      */
-    Map<String, List<Double>> componentHistory
+    Map<String, List<Double>> componentHistory,
+    /**
+     * Present only on a metric a reconciler created from a design contract; see
+     * {@link MetricManagement}. {@code null} everywhere else, which is every metric made by hand.
+     */
+    MetricManagement management
 ) {
+    /**
+     * Backwards-compatible 19-arg constructor (unmanaged).
+     *
+     * <p>A copy site must not use it on a metric that may be managed: it would drop the marker
+     * and the state with it. {@link MetricService} copies through the full constructor.
+     */
+    public MetricConfig(String id, String name, String type, String sql, String description,
+                        Double warningThreshold, Double criticalThreshold, Double lastValue,
+                        Long lastUpdateTime, String errorMessage, List<Double> history,
+                        Map<String, Object> lastSummary, String createTableSql, String templateType,
+                        Map<String, Object> templateParams, String executionMode, String labelTopic,
+                        List<String> labelFields, Map<String, List<Double>> componentHistory) {
+        this(id, name, type, sql, description, warningThreshold, criticalThreshold, lastValue,
+             lastUpdateTime, errorMessage, history, lastSummary, createTableSql, templateType,
+             templateParams, executionMode, labelTopic, labelFields, componentHistory, null);
+    }
+
+    /** The state a refresh and a deletion obey: a metric made by hand is always {@code ACTIVE}. */
+    public MetricState effectiveState() {
+        return management == null || management.state() == null ? MetricState.ACTIVE : management.state();
+    }
+
+    /** The same metric under another management, every other field kept. */
+    public MetricConfig withManagement(MetricManagement next) {
+        return new MetricConfig(id, name, type, sql, description, warningThreshold, criticalThreshold,
+            lastValue, lastUpdateTime, errorMessage, history, lastSummary, createTableSql, templateType,
+            templateParams, executionMode, labelTopic, labelFields, componentHistory, next);
+    }
+
     /**
      * Backwards-compatible 18-arg constructor (no component series).
      *

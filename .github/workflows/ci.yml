@@ -1074,6 +1074,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Run every decision of seed-demo-once.sh
         run: ./seed-demo-once.test.sh
+      - name: Run every decision of setup-demo-deployments.sh
+        run: ./setup-demo-deployments.test.sh
 
   # Same argument, one script over: mcp-probe.sh is a diagnostic, and a diagnostic that reports
   # OK against a server which answered nothing useful is worse than none — it moves the blame for

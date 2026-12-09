@@ -11,6 +11,8 @@ public class McpProperties {
     public static final String ANY = "*";
     private boolean enabled = false;
     private boolean readonly = true;
+    /** POST /api/mcp/metrics/reconcile; see application.yml. */
+    private boolean metricReconciliation = false;
     private String authToken;
     private String authMode = "bearer";
     private Oauth2 oauth2 = new Oauth2();
@@ -129,6 +131,9 @@ public class McpProperties {
         private String actorField = "actor";
         private String environmentField = "environment";
         private String descriptionField = "description";
+        /** The {@code component_id} declared in catalog-info.yaml; snake case as the manifest writes it. */
+        private String componentIdField = "component_id";
+        private String commitField = "commit";
         public String getTopic() { return topic; }
         public void setTopic(String topic) { this.topic = topic; }
         public String getServiceField() { return serviceField; }
@@ -145,6 +150,10 @@ public class McpProperties {
         public void setEnvironmentField(String environmentField) { this.environmentField = environmentField; }
         public String getDescriptionField() { return descriptionField; }
         public void setDescriptionField(String descriptionField) { this.descriptionField = descriptionField; }
+        public String getComponentIdField() { return componentIdField; }
+        public void setComponentIdField(String componentIdField) { this.componentIdField = componentIdField; }
+        public String getCommitField() { return commitField; }
+        public void setCommitField(String commitField) { this.commitField = commitField; }
     }
 
     /**
@@ -251,6 +260,8 @@ public class McpProperties {
     public static boolean unrestricted(List<String> prefixes) { return prefixes == null || prefixes.isEmpty() || prefixes.contains(ANY); }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public boolean isMetricReconciliation() { return metricReconciliation; }
+    public void setMetricReconciliation(boolean metricReconciliation) { this.metricReconciliation = metricReconciliation; }
     public boolean isReadonly() { return readonly; }
     public void setReadonly(boolean readonly) { this.readonly = readonly; }
     public OAuth getOauth() { return oauth; }

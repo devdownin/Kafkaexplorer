@@ -202,6 +202,12 @@ public class ExplorerConfig {
      * {@link #getAuditHistoryMaxRecords()} still bounds what a single listing reads.
      */
     private long auditHistoryRetentionMs = 2_592_000_000L;
+    /**
+     * How long a metric a reconciler retired ({@code DEPRECATED}) must stay before it may be
+     * deleted; {@code -1} never. A retired requirement keeps its evidence for as long as an audit
+     * may ask for it, and {@code DELETE} takes the history with it.
+     */
+    private long managedMetricRetentionMs = 2_592_000_000L;
     private String auditHistoryTopic = "internal.audit.history";
     /**
      * Records read from the end of the audit-history topic when listing past runs. The topic is
@@ -512,6 +518,14 @@ public class ExplorerConfig {
 
     public void setInternalTopicReconcile(boolean internalTopicReconcile) {
         this.internalTopicReconcile = internalTopicReconcile;
+    }
+
+    public long getManagedMetricRetentionMs() {
+        return managedMetricRetentionMs;
+    }
+
+    public void setManagedMetricRetentionMs(long managedMetricRetentionMs) {
+        this.managedMetricRetentionMs = managedMetricRetentionMs;
     }
 
     public long getAuditHistoryRetentionMs() {

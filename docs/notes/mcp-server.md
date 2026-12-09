@@ -773,6 +773,11 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
   both with a non-`EXHAUSTED` stop reason, because an empty list there would say "nothing was
   deployed" about a question nobody measured. An event whose time cannot be read is dated by its
   record timestamp and marked `timeSource: RECORD` — publication can lag the deployment.
+  **`componentId` and `commit` are read, never derived** (`component-id-field`, `commit-field`):
+  they are what ties a deployment to the supervision manifest a component published for that
+  commit, so a value guessed from `service` — an image or directory name more often than an
+  identity — would attach the deployment to another component's contract. An event without them
+  carries `null`, and the `components` filter never matches it.
   The incident owner the agent's console asked for has no source here at all: Kafka carries no
   ownership, so that stays on the agent's side, with the services it declares.
 - **`kex_dlq_replay` (point 6) is the first `MutatingMcpTools`**, so it is a bean only with

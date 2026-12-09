@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -220,5 +221,17 @@ class MetricControllerTest {
                 .content("{\"name\":\"m\",\"sql\":\"SELECT 1 AS metric_value\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value("new-id"));
+    }
+
+    /** A managed metric that may not be deleted yet is a conflict, with the reason, never a 500. */
+    @Test
+    void deletingAManagedMetricTooEarlyIsAConflictThatSaysWhy() throws Exception {
+        Mockito.doThrow(new MetricService.ManagedMetricException("only a DEPRECATED metric can be deleted"))
+            .when(metricService).delete("managed-1");
+
+        mockMvc.perform(delete("/api/metrics/managed-1"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.error").value("only a DEPRECATED metric can be deleted"));
+        mockMvc.perform(delete("/api/metrics/other")).andExpect(status().isOk());
     }
 }
