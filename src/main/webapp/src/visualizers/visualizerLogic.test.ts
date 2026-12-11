@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AdaptiveFpsGovernor,
+  aggregateCompactTickByTopic,
   bioluminescentColorHex,
   buildFlowStudioQuery,
   computeBackpressure,
@@ -64,6 +65,30 @@ describe('visualizerLogic', () => {
     expect(sortTopographyRows(tick, 'topic')).toEqual([1, 0, 2]);
     expect(sortTopographyRows(tick, 'lag')).toEqual([0, 2, 1]);
     expect(sortTopographyRows(tick, 'throughput')).toEqual([1, 2, 0]);
+  });
+
+  it('aggregates compact ticks by topic and supports expanding a single topic', () => {
+    const tick: CompactTopographyTick = {
+      timestamp: 42, windowSizeTicks: 120,
+      partitionIndex: ['orders:0', 'orders:1', 'payments:0', 'payments:1'],
+      metrics: {
+        throughputNormalized: [0.2, 0.3, 0.4, 0.5],
+        throughputRawMsgSec: [100, 250, 400, 600],
+        lagHeatIndex: [0.1, 0.8, 0.2, 0.3],
+        lagRawOffsets: [50, 20_000, 100, 500],
+        isUnderReplicated: [0, 1, 0, 0],
+      },
+    };
+
+    const agg = aggregateCompactTickByTopic(tick);
+    expect(agg.partitionIndex).toEqual(['orders:*', 'payments:*']);
+    expect(agg.metrics.throughputRawMsgSec).toEqual([350, 1000]);
+    expect(agg.metrics.lagRawOffsets).toEqual([20_000, 500]);
+    expect(agg.metrics.isUnderReplicated).toEqual([1, 0]);
+
+    const expanded = aggregateCompactTickByTopic(tick, 'orders');
+    expect(expanded.partitionIndex).toEqual(['orders:0', 'orders:1', 'payments:*']);
+    expect(expanded.metrics.throughputRawMsgSec).toEqual([100, 250, 1000]);
   });
 
   it('produces valid thermal and bioluminescent colors and throttles FPS below 45 for 3s', () => {

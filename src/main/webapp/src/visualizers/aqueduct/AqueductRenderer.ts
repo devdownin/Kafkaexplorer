@@ -21,6 +21,7 @@ import {
 import {
   applyCameraPreset,
   createBloomRig,
+  createTextSprite,
   disposeObject3D,
   type BloomRig,
 } from '../webglSupport';
@@ -63,7 +64,6 @@ interface LaneRuntime {
  * - Phantom ISR replication conduits beneath each lane
  */
 export class AqueductRenderer implements IKafkaVisualizerRenderer {
-  private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
@@ -111,7 +111,6 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   private readonly uDlqRate = new Float32Array(MAX_AQUEDUCT_LANES);
 
   mount(container: HTMLElement): void {
-    this.container = container;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
 
@@ -310,6 +309,12 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       trough.position.set(0, 0.36, group.zCenter);
       this.rootGroup.add(trough);
 
+      const topicLabel = createTextSprite(group.topic, '#00f0ff', 4.4);
+      if (topicLabel) {
+        topicLabel.position.set(-halfLen - 2.3, 1.15, group.zCenter);
+        this.rootGroup.add(topicLabel);
+      }
+
       if (group.dlqTopic) {
         const spillwayGeo = new THREE.BoxGeometry(5.5, 0.28, 0.45);
         const spillwayMat = new THREE.MeshStandardMaterial({
@@ -325,6 +330,12 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         this.rootGroup.add(spillway);
         this.dlqMeshes.set(group.topic, spillway);
         this.pickables.push(spillway);
+
+        const dlqLabel = createTextSprite(`DLQ · ${group.dlqTopic}`, '#ff3366', 3.4);
+        if (dlqLabel) {
+          dlqLabel.position.set(2.5, 1.55, group.zCenter + group.totalWidth / 2 + 0.5);
+          this.rootGroup.add(dlqLabel);
+        }
       }
     }
 
@@ -546,6 +557,5 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;
-    this.container = null;
   }
 }

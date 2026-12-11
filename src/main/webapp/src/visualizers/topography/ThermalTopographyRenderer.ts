@@ -13,7 +13,7 @@ import type {
   SelectedEntity,
   VisualizerOptions,
 } from '../types';
-import { applyCameraPreset, createBloomRig, disposeObject3D, type BloomRig } from '../webglSupport';
+import { applyCameraPreset, createBloomRig, createTextSprite, disposeObject3D, type BloomRig } from '../webglSupport';
 import { DataTextureRingBuffer, TOPOGRAPHY_MAX_ROWS, TOPOGRAPHY_WIDTH } from './DataTextureRingBuffer';
 import { TOPOGRAPHY_RIDGE_FRAGMENT, TOPOGRAPHY_RIDGE_VERTEX } from './topographyShaders';
 
@@ -28,7 +28,6 @@ const RIDGE_HEIGHT_SCALE = 5.4;
  * - Dark opaque occlusion skirts + 3D temporal crosshair plane + double-click drill-down to Aqueduct
  */
 export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
-  private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 260);
@@ -41,6 +40,8 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   private ridgeMaterial: THREE.ShaderMaterial | null = null;
   private crosshairPlane: THREE.Mesh | null = null;
   private hitPlane: THREE.Mesh | null = null;
+  private labelsGroup = new THREE.Group();
+  private lastLabelSignature = '';
 
   private lastHistory: CompactTopographyTick[] = [];
   private options: VisualizerOptions = {
@@ -83,7 +84,6 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   }
 
   mount(container: HTMLElement): void {
-    this.container = container;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
 
@@ -120,6 +120,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
 
     this.buildRidgeMesh();
     this.buildCrosshairAndHitPlane();
+    this.scene.add(this.labelsGroup);
 
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
@@ -145,14 +146,26 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
 
   pushHistory(history: CompactTopographyTick[]): void {
     this.lastHistory = history;
-    this.ring.loadHistory(history, this.options.topographySort, this.options.scaleMode);
+    this.ring.loadHistory(
+      history,
+      this.options.topographySort,
+      this.options.scaleMode,
+      this.options.topographyAggregate ?? 'auto',
+      this.options.expandedTopic ?? null,
+    );
     this.syncUniforms();
   }
 
   pushTelemetryTick(_tick: FlowTelemetryTick, compact?: CompactTopographyTick): void {
     if (!compact || this.options.paused) return;
     this.lastHistory = [...this.lastHistory.slice(-(TOPOGRAPHY_WIDTH - 1)), compact];
-    this.ring.pushTick(compact, this.options.topographySort, this.options.scaleMode);
+    this.ring.pushTick(
+      compact,
+      this.options.topographySort,
+      this.options.scaleMode,
+      this.options.topographyAggregate ?? 'auto',
+      this.options.expandedTopic ?? null,
+    );
     this.syncUniforms();
   }
 
@@ -165,12 +178,20 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
-    const sortOrScaleChanged = (options.topographySort !== undefined && options.topographySort !== this.options.topographySort)
-      || (options.scaleMode !== undefined && options.scaleMode !== this.options.scaleMode);
+    const reloadNeeded = (options.topographySort !== undefined && options.topographySort !== this.options.topographySort)
+      || (options.scaleMode !== undefined && options.scaleMode !== this.options.scaleMode)
+      || (options.topographyAggregate !== undefined && options.topographyAggregate !== this.options.topographyAggregate)
+      || (options.expandedTopic !== undefined && options.expandedTopic !== this.options.expandedTopic);
     this.options = { ...this.options, ...options };
     if (options.cameraMode) this.setCameraMode(options.cameraMode);
-    if (sortOrScaleChanged && this.lastHistory.length > 0) {
-      this.ring.loadHistory(this.lastHistory, this.options.topographySort, this.options.scaleMode);
+    if (reloadNeeded && this.lastHistory.length > 0) {
+      this.ring.loadHistory(
+        this.lastHistory,
+        this.options.topographySort,
+        this.options.scaleMode,
+        this.options.topographyAggregate ?? 'auto',
+        this.options.expandedTopic ?? null,
+      );
       this.syncUniforms();
     }
   }
@@ -259,6 +280,33 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       const depth = Math.max(6, count * this.zSpacing);
       this.crosshairPlane.scale.set(1, 1, depth / 0.08);
     }
+    this.syncTopicLabels();
+  }
+
+  private syncTopicLabels(): void {
+    const rows = this.ring.rows;
+    const seen = new Map<string, { firstRow: number; aggregated: boolean }>();
+    for (let i = 0; i < rows.length; i++) {
+      if (!seen.has(rows[i].topic)) {
+        seen.set(rows[i].topic, { firstRow: i, aggregated: rows[i].aggregated });
+      }
+    }
+    const entries = [...seen.entries()].slice(0, 12);
+    const sig = `${rows.length}|${this.zSpacing}|${entries.map(([t, v]) => `${t}:${v.firstRow}:${v.aggregated ? 1 : 0}`).join(',')}`;
+    if (sig === this.lastLabelSignature) return;
+    this.lastLabelSignature = sig;
+
+    disposeObject3D(this.labelsGroup);
+    this.labelsGroup.clear();
+    const halfRows = (rows.length - 1) * 0.5;
+    for (const [topic, info] of entries) {
+      const text = info.aggregated ? `${topic} (all)` : topic;
+      const sprite = createTextSprite(text, info.aggregated ? '#ff9900' : '#00f0ff', 3.8);
+      if (!sprite) continue;
+      const z = (info.firstRow - halfRows) * this.zSpacing;
+      sprite.position.set(-RIDGE_SPAN_X / 2 - 2.4, 0.85, z);
+      this.labelsGroup.add(sprite);
+    }
   }
 
   private animate = (): void => {
@@ -312,7 +360,8 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       entity: {
         kind: 'partition',
         topic: meta.topic,
-        partitionId: meta.partitionId,
+        partitionId: meta.aggregated ? undefined : meta.partitionId,
+        aggregated: meta.aggregated,
         producerRateMsgPerSec: meta.latestRate,
         lagOffsets: meta.latestLag,
         isrCount: meta.underReplicated ? 1 : 3,
@@ -360,6 +409,5 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;
-    this.container = null;
   }
 }

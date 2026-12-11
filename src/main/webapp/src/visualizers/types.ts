@@ -9,6 +9,7 @@
 export type VisualizerKind = 'aqueduct' | 'loom' | 'topography';
 export type CameraMode = 'ISOMETRIC' | 'FREE' | 'TOP_DOWN';
 export type TopographySort = 'topic' | 'lag' | 'throughput';
+export type TopographyAggregateMode = 'auto' | 'topic' | 'partition';
 export type ScaleMode = 'log' | 'linear';
 
 export interface PartitionTopology {
@@ -103,6 +104,7 @@ export interface SelectedEntity {
   cleanupPolicy?: string;
   retentionMs?: number | null;
   dlqRateMsgPerSec?: number;
+  aggregated?: boolean;
 }
 
 export interface HoveredEntity {
@@ -120,6 +122,8 @@ export interface VisualizerOptions {
   scaleMode: ScaleMode;
   focusRebalance: boolean;
   maxTopics: number;
+  topographyAggregate?: TopographyAggregateMode;
+  expandedTopic?: string | null;
 }
 
 /**

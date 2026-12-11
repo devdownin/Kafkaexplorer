@@ -22,6 +22,7 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private ring = new DataTextureRingBuffer(TOPOGRAPHY_WIDTH, TOPOGRAPHY_MAX_ROWS);
+  private lastHistory: CompactTopographyTick[] = [];
   private options: VisualizerOptions = {
     performanceMode: true,
     paused: false,
@@ -44,6 +45,8 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.resize(container.clientWidth, container.clientHeight);
+    canvas.addEventListener('pointermove', this.onPointerMove);
+    canvas.addEventListener('pointerleave', this.onPointerLeave);
     canvas.addEventListener('click', this.onClick);
     canvas.addEventListener('dblclick', this.onDoubleClick);
   }
@@ -60,20 +63,47 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
   updateTopology(_topology: FlowTopology): void { /* driven by compact ticks */ }
 
   pushHistory(history: CompactTopographyTick[]): void {
-    this.ring.loadHistory(history, this.options.topographySort, this.options.scaleMode);
+    this.lastHistory = history;
+    this.ring.loadHistory(
+      history,
+      this.options.topographySort,
+      this.options.scaleMode,
+      this.options.topographyAggregate ?? 'auto',
+      this.options.expandedTopic ?? null,
+    );
     this.draw();
   }
 
   pushTelemetryTick(_tick: FlowTelemetryTick, compact?: CompactTopographyTick): void {
     if (!compact || this.options.paused) return;
-    this.ring.pushTick(compact, this.options.topographySort, this.options.scaleMode);
+    this.lastHistory = [...this.lastHistory.slice(-(TOPOGRAPHY_WIDTH - 1)), compact];
+    this.ring.pushTick(
+      compact,
+      this.options.topographySort,
+      this.options.scaleMode,
+      this.options.topographyAggregate ?? 'auto',
+      this.options.expandedTopic ?? null,
+    );
     this.draw();
   }
 
   setCameraMode(_mode: CameraMode): void { /* 2D orthographic */ }
 
   setOptions(options: Partial<VisualizerOptions>): void {
+    const reloadNeeded = (options.topographySort !== undefined && options.topographySort !== this.options.topographySort)
+      || (options.scaleMode !== undefined && options.scaleMode !== this.options.scaleMode)
+      || (options.topographyAggregate !== undefined && options.topographyAggregate !== this.options.topographyAggregate)
+      || (options.expandedTopic !== undefined && options.expandedTopic !== this.options.expandedTopic);
     this.options = { ...this.options, ...options };
+    if (reloadNeeded && this.lastHistory.length > 0) {
+      this.ring.loadHistory(
+        this.lastHistory,
+        this.options.topographySort,
+        this.options.scaleMode,
+        this.options.topographyAggregate ?? 'auto',
+        this.options.expandedTopic ?? null,
+      );
+    }
     this.draw();
   }
 
@@ -137,11 +167,21 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
     return {
       kind: 'partition',
       topic: meta.topic,
-      partitionId: meta.partitionId,
+      partitionId: meta.aggregated ? undefined : meta.partitionId,
+      aggregated: meta.aggregated,
       producerRateMsgPerSec: meta.latestRate,
       lagOffsets: meta.latestLag,
     };
   }
+
+  private onPointerMove = (e: PointerEvent): void => {
+    const entity = this.rowFromEvent(e);
+    this.hoverCb?.(entity ? { entity, clientX: e.clientX, clientY: e.clientY } : null);
+  };
+
+  private onPointerLeave = (): void => {
+    this.hoverCb?.(null);
+  };
 
   private onClick = (e: MouseEvent): void => {
     const entity = this.rowFromEvent(e);
@@ -155,6 +195,8 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
 
   dispose(): void {
     if (this.canvas) {
+      this.canvas.removeEventListener('pointermove', this.onPointerMove);
+      this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
       this.canvas.removeEventListener('click', this.onClick);
       this.canvas.removeEventListener('dblclick', this.onDoubleClick);
       this.canvas.remove();

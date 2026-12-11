@@ -61,7 +61,7 @@ export function createBloomRig(
   };
 }
 
-/** Recursively dispose geometries and materials on a Three.js hierarchy to prevent GPU VRAM leaks. */
+/** Recursively dispose geometries, materials, and sprite textures on a Three.js hierarchy. */
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse(obj => {
     const mesh = obj as THREE.Mesh;
@@ -71,10 +71,62 @@ export function disposeObject3D(root: THREE.Object3D): void {
     if (mesh.material) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const mat of mats) {
+        const spriteMat = mat as THREE.SpriteMaterial;
+        if (spriteMat.map) spriteMat.map.dispose();
         mat.dispose();
       }
     }
   });
+}
+
+/**
+ * Creates a crisp, lightweight billboard label sprite backed by an offscreen 2D CanvasTexture.
+ * Returns null in non-browser / jsdom environments where 2D canvas context is unavailable.
+ */
+export function createTextSprite(
+  text: string,
+  accentColor = '#00f0ff',
+  scaleWidth = 4.2,
+): THREE.Sprite | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const label = text.length > 32 ? `${text.slice(0, 31)}…` : text;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Dark translucent pill background with subtle accent border
+  ctx.fillStyle = 'rgba(6, 11, 20, 0.84)';
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(8, 12, canvas.width - 16, canvas.height - 24, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  // Left accent dot
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.arc(34, canvas.height / 2, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e6f1ff';
+  ctx.font = '600 28px "JetBrains Mono", monospace';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 54, canvas.height / 2 + 1, canvas.width - 74);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+
+  const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(scaleWidth, scaleWidth * (canvas.height / canvas.width), 1);
+  sprite.renderOrder = 20;
+  return sprite;
 }
 
 /** Position a camera according to ISOMETRIC (35.264° X, 45° Y), TOP_DOWN, or FREE preset. */

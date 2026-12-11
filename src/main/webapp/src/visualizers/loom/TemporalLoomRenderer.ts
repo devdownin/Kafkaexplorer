@@ -13,7 +13,7 @@ import type {
   VisualizerOptions,
 } from '../types';
 import { computeBackpressure, lerp, normalizeThroughput } from '../visualizerLogic';
-import { applyCameraPreset, createBloomRig, disposeObject3D, type BloomRig } from '../webglSupport';
+import { applyCameraPreset, createBloomRig, createTextSprite, disposeObject3D, type BloomRig } from '../webglSupport';
 import {
   LOOM_CLOTH_FRAGMENT,
   LOOM_CLOTH_VERTEX,
@@ -59,7 +59,6 @@ interface ThreadMeta {
  * - Rotating Compacted Cloth Beam cylinder with procedural cross-hatch weave shader
  */
 export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
-  private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
@@ -105,7 +104,6 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   private readonly uCompactionMask = new Float32Array(6);
 
   mount(container: HTMLElement): void {
-    this.container = container;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
 
@@ -243,13 +241,16 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     const threadSpacing = 0.42;
     const topicGap = 0.85;
 
+    const topicCenters: { name: string; color: string; zCenter: number }[] = [];
     this.uCompactionMask.fill(0);
     shownTopics.forEach((topic, tIdx) => {
       if (tIdx < 6) {
         this.uCompactionMask[tIdx] = topic.cleanupPolicy.includes('compact') ? 1.0 : 0.0;
       }
-      const color = new THREE.Color(TOPIC_NEON_PALETTE[tIdx % TOPIC_NEON_PALETTE.length]);
+      const hex = TOPIC_NEON_PALETTE[tIdx % TOPIC_NEON_PALETTE.length];
+      const color = new THREE.Color(hex);
       const cap = Math.min(topic.partitions.length, 8, LOOM_MAX_THREADS - this.threads.length);
+      const startZ = cursorZ;
       for (let i = 0; i < cap; i++) {
         const part = topic.partitions[i];
         this.threads.push({
@@ -272,6 +273,10 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
         threadColors.push(color);
         cursorZ += threadSpacing;
       }
+      if (cap > 0) {
+        const endZ = cursorZ - threadSpacing;
+        topicCenters.push({ name: topic.name, color: hex, zCenter: (startZ + endZ) * 0.5 });
+      }
       cursorZ += topicGap;
     });
 
@@ -283,6 +288,14 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     }
 
     const halfLen = LOOM_LENGTH / 2;
+
+    for (const tc of topicCenters) {
+      const label = createTextSprite(tc.name, tc.color, 4.0);
+      if (label) {
+        label.position.set(halfLen + 2.6, 0.85, tc.zCenter - offset);
+        this.rootGroup.add(label);
+      }
+    }
 
     // 1. Compacted Cloth Beam cylinder on the left (-X)
     const beamGeo = new THREE.CylinderGeometry(1.15, 1.15, totalDepth + 1.6, 28, 1);
@@ -300,6 +313,12 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     this.clothBeam.userData = { pickKind: 'compaction' };
     this.rootGroup.add(this.clothBeam);
     this.pickables.push(this.clothBeam);
+
+    const beamLabel = createTextSprite('COMPACTION BEAM', '#a855f7', 3.6);
+    if (beamLabel) {
+      beamLabel.position.set(-halfLen - 1.15, 1.85, 0);
+      this.rootGroup.add(beamLabel);
+    }
 
     // 2. Weft Ingestion Reed bar on the right (+X)
     const reedGeo = new THREE.BoxGeometry(0.45, 1.5, totalDepth + 1.6);
@@ -511,6 +530,5 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;
-    this.container = null;
   }
 }
