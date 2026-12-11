@@ -20,6 +20,7 @@ const SchemaRegistryExplorer = lazy(() => import('./pages/SchemaRegistryExplorer
 const Compare = lazy(() => import('./pages/Compare'));
 const Lineage = lazy(() => import('./pages/Lineage'));
 const Strata3D = lazy(() => import('./pages/Strata3D'));
+const FlowStudio = lazy(() => import('./pages/FlowStudio'));
 const Metrics = lazy(() => import('./pages/Metrics'));
 const Audit = lazy(() => import('./pages/Audit'));
 const DeadLetter = lazy(() => import('./pages/DeadLetter'));
@@ -92,6 +93,7 @@ const router = createBrowserRouter([
       { path: '/compare', element: <Compare /> },
       { path: '/lineage', element: <Lineage /> },
       { path: '/strata', element: <Strata3D /> },
+      { path: '/flow-studio', element: <FlowStudio /> },
       { path: '/metrics', element: <Metrics /> },
       { path: '/metrics/help', element: <MetricsHelp /> },
       { path: '/audit', element: <Audit /> },

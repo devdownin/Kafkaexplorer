@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Kafka Explorer Contributors
+
+import type { CompactTopographyTick, ScaleMode, TopographySort } from '../types';
+import { normalizeThroughput, sortTopographyRows } from '../visualizerLogic';
+
+export const TOPOGRAPHY_WIDTH = 128;
+export const TOPOGRAPHY_MAX_ROWS = 512;
+
+export interface TopographyRowMeta {
+  key: string;
+  topic: string;
+  partitionId: number;
+  latestRate: number;
+  latestLag: number;
+  underReplicated: boolean;
+}
+
+/**
+ * Circular RGBA pixel buffer (128 time columns x 512 partition rows) feeding a single
+ * THREE.DataTexture without per-tick reallocations:
+ * - R: normalized throughput altitude [0..255]
+ * - G: consumer lag thermal heat [0..255]
+ * - B: anomaly flag (under-replicated / DLQ) [0 or 255]
+ * - A: 255
+ */
+export class DataTextureRingBuffer {
+  readonly width: number;
+  readonly maxRows: number;
+  readonly data: Uint8Array;
+
+  private writeCol = 0;
+  private rowOrder: string[] = [];
+  private rowIndexByKey = new Map<string, number>();
+  private latestMeta: TopographyRowMeta[] = [];
+  private timestamps: number[] = [];
+
+  constructor(width = TOPOGRAPHY_WIDTH, maxRows = TOPOGRAPHY_MAX_ROWS) {
+    this.width = width;
+    this.maxRows = maxRows;
+    this.data = new Uint8Array(width * maxRows * 4);
+    this.timestamps = new Array<number>(width).fill(0);
+    for (let i = 3; i < this.data.length; i += 4) {
+      this.data[i] = 255;
+    }
+  }
+
+  /** Normalized UV X offset so uv.x = 0 maps to oldest tick and uv.x = 1 maps to newest. */
+  get timeOffset(): number {
+    return this.writeCol / this.width;
+  }
+
+  get rowCount(): number {
+    return this.rowOrder.length;
+  }
+
+  get rows(): readonly TopographyRowMeta[] {
+    return this.latestMeta;
+  }
+
+  timestampAtFraction(fraction: number): number {
+    const col = (this.writeCol + Math.floor(Math.min(0.999, Math.max(0, fraction)) * this.width)) % this.width;
+    return this.timestamps[col] ?? 0;
+  }
+
+  /** Read back a pixel sample for 2D fallback or crosshair inspection. */
+  sampleAt(row: number, fraction: number): { height: number; heat: number; anomaly: boolean } {
+    if (row < 0 || row >= this.rowOrder.length) return { height: 0, heat: 0, anomaly: false };
+    const col = (this.writeCol + Math.floor(Math.min(0.999, Math.max(0, fraction)) * this.width)) % this.width;
+    const idx = (row * this.width + col) * 4;
+    return {
+      height: this.data[idx] / 255,
+      heat: this.data[idx + 1] / 255,
+      anomaly: this.data[idx + 2] > 127,
+    };
+  }
+
+  /** Push one compact telemetry tick into the circular texture column. */
+  pushTick(tick: CompactTopographyTick, sort: TopographySort, scaleMode: ScaleMode): void {
+    const orderedIndices = sortTopographyRows(tick, sort).slice(0, this.maxRows);
+    const nextKeys = orderedIndices.map(i => tick.partitionIndex[i]);
+
+    // If the row order changed (topology update or sort switch), rebuild row index map
+    const orderChanged = nextKeys.length !== this.rowOrder.length
+      || nextKeys.some((k, i) => k !== this.rowOrder[i]);
+    if (orderChanged) {
+      this.rowOrder = nextKeys;
+      this.rowIndexByKey.clear();
+      nextKeys.forEach((k, i) => this.rowIndexByKey.set(k, i));
+    }
+
+    const col = this.writeCol;
+    this.timestamps[col] = tick.timestamp;
+    const metas: TopographyRowMeta[] = new Array(orderedIndices.length);
+
+    for (let row = 0; row < orderedIndices.length; row++) {
+      const src = orderedIndices[row];
+      const key = tick.partitionIndex[src];
+      const rawRate = tick.metrics.throughputRawMsgSec[src] ?? 0;
+      const h = scaleMode === 'log'
+        ? (tick.metrics.throughputNormalized[src] ?? normalizeThroughput(rawRate, 'log'))
+        : normalizeThroughput(rawRate, 'linear');
+      const heat = tick.metrics.lagHeatIndex[src] ?? 0;
+      const urp = (tick.metrics.isUnderReplicated[src] ?? 0) > 0;
+
+      const pixelIdx = (row * this.width + col) * 4;
+      this.data[pixelIdx] = Math.round(Math.min(1, Math.max(0, h)) * 255);
+      this.data[pixelIdx + 1] = Math.round(Math.min(1, Math.max(0, heat)) * 255);
+      this.data[pixelIdx + 2] = urp ? 255 : 0;
+      this.data[pixelIdx + 3] = 255;
+
+      const sep = key.lastIndexOf(':');
+      metas[row] = {
+        key,
+        topic: sep > 0 ? key.substring(0, sep) : key,
+        partitionId: sep > 0 ? Number(key.substring(sep + 1)) || 0 : 0,
+        latestRate: rawRate,
+        latestLag: tick.metrics.lagRawOffsets[src] ?? 0,
+        underReplicated: urp,
+      };
+    }
+
+    this.latestMeta = metas;
+    this.writeCol = (this.writeCol + 1) % this.width;
+  }
+
+  /** Replay a historical batch (e.g. from /api/flow-telemetry/history) cleanly. */
+  loadHistory(history: readonly CompactTopographyTick[], sort: TopographySort, scaleMode: ScaleMode): void {
+    this.data.fill(0);
+    for (let i = 3; i < this.data.length; i += 4) this.data[i] = 255;
+    this.writeCol = 0;
+    this.rowOrder = [];
+    this.rowIndexByKey.clear();
+    const slice = history.slice(-this.width);
+    for (const tick of slice) {
+      this.pushTick(tick, sort, scaleMode);
+    }
+  }
+}

@@ -431,6 +431,33 @@ public class KafkaAdminService {
         }
     }
 
+    /**
+     * Reads the latest end offset of each requested {@link TopicPartition} in a single batched
+     * {@code listOffsets} call. Used by {@code FlowTelemetryService} to compute per-partition
+     * ingestion rates without consuming message payloads.
+     */
+    public Map<TopicPartition, Long> listLatestOffsets(List<TopicPartition> partitions) {
+        if (partitions == null || partitions.isEmpty() || adminClient == null) return Map.of();
+        try {
+            ListOffsetsResult latest = adminClient.listOffsets(specs(partitions, OffsetSpec.latest()));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            Map<TopicPartition, Long> offsets = new LinkedHashMap<>();
+            for (TopicPartition tp : partitions) {
+                try {
+                    long offset = awaitOffset(latest, tp, deadline).offset();
+                    if (offset >= 0) offsets.put(tp, offset);
+                } catch (Exception ignored) {
+                    // Partition unavailable or timed out: omitted rather than reported as 0.
+                }
+            }
+            return offsets;
+        } catch (Exception e) {
+            log.debug("Could not read partition latest offsets: {}",
+                    LogSafe.text(SqlErrorClassifier.explain(e)));
+            return Map.of();
+        }
+    }
+
     private Map<String, Long> readRecordCounts(List<String> topicNames) {
         return readRecordCounts(topicNames, false);
     }

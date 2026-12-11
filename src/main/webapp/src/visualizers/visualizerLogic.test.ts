@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Kafka Explorer Contributors
+
+import { describe, expect, it } from 'vitest';
+import {
+  AdaptiveFpsGovernor,
+  bioluminescentColorHex,
+  buildFlowStudioQuery,
+  computeBackpressure,
+  normalizeThroughput,
+  readFlowStudioQuery,
+  selectTopTopics,
+  sortTopographyRows,
+  thermalColorRgb,
+} from './visualizerLogic';
+import type { CompactTopographyTick, TopicTelemetry } from './types';
+
+describe('visualizerLogic', () => {
+  it('round-trips view, topics, and mock flag through URL query', () => {
+    const q = buildFlowStudioQuery('topography', ['payment.transactions', 'orders.lifecycle'], true);
+    expect(readFlowStudioQuery(q)).toEqual({
+      view: 'topography',
+      topics: ['payment.transactions', 'orders.lifecycle'],
+      mock: true,
+    });
+    expect(readFlowStudioQuery('')).toEqual({ view: 'aqueduct', topics: [], mock: false });
+  });
+
+  it('normalizes throughput logarithmically and linearly within [0, 1]', () => {
+    expect(normalizeThroughput(0, 'log')).toBe(0);
+    expect(normalizeThroughput(500, 'log')).toBeGreaterThan(0.5);
+    expect(normalizeThroughput(1_000_000, 'log')).toBe(1);
+    expect(normalizeThroughput(5_000, 'linear', 10_000)).toBeCloseTo(0.5);
+    expect(computeBackpressure(12_500, 25_000)).toBeCloseTo(0.5);
+    expect(computeBackpressure(99_000, 25_000)).toBe(1);
+  });
+
+  it('selects Top-N most active topics and respects explicit selection', () => {
+    const mk = (name: string, rate: number, lag: number): TopicTelemetry => ({
+      name, dlqTopic: null, dlqRateMsgPerSec: 0, cleanupPolicy: 'delete',
+      partitions: [{
+        id: 0, leaderBrokerId: 1, isrCount: 3, replicaCount: 3,
+        producerRateMsgPerSec: rate, compactionActive: false,
+        consumers: [{ groupId: 'g', lagOffsets: lag, lagDelayMs: 0, consumeRateMsgPerSec: rate, state: 'STABLE', status: 'HEALTHY' }],
+      }],
+    });
+    const list = [mk('quiet', 10, 0), mk('hot', 9000, 100), mk('laggy', 500, 50_000)];
+    expect(selectTopTopics(list, 2).map(t => t.name)).toEqual(['hot', 'laggy']);
+    expect(selectTopTopics(list, 2, ['quiet']).map(t => t.name)).toEqual(['quiet']);
+  });
+
+  it('sorts topography rows by topic, lag, or throughput', () => {
+    const tick: CompactTopographyTick = {
+      timestamp: 1, windowSizeTicks: 120,
+      partitionIndex: ['b:0', 'a:0', 'c:0'],
+      metrics: {
+        throughputNormalized: [0.2, 0.9, 0.5],
+        throughputRawMsgSec: [200, 9000, 500],
+        lagHeatIndex: [0.9, 0.1, 0.4],
+        lagRawOffsets: [40_000, 100, 5_000],
+        isUnderReplicated: [0, 0, 0],
+      },
+    };
+    expect(sortTopographyRows(tick, 'topic')).toEqual([1, 0, 2]);
+    expect(sortTopographyRows(tick, 'lag')).toEqual([0, 2, 1]);
+    expect(sortTopographyRows(tick, 'throughput')).toEqual([1, 2, 0]);
+  });
+
+  it('produces valid thermal and bioluminescent colors and throttles FPS below 45 for 3s', () => {
+    expect(thermalColorRgb(0)).toEqual([0, 102, 255]);
+    expect(thermalColorRgb(1)).toEqual([255, 0, 102]);
+    expect(bioluminescentColorHex(0)).toBe('#00f0ff');
+    expect(bioluminescentColorHex(1)).toBe('#ff3300');
+
+    const gov = new AdaptiveFpsGovernor();
+    expect(gov.sample(40, 1.5)).toBe(1.0);
+    expect(gov.sample(40, 1.6)).toBeCloseTo(0.65);
+    expect(gov.sample(60, 1.0)).toBeCloseTo(0.65);
+  });
+});

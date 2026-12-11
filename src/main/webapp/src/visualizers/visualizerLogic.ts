@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Kafka Explorer Contributors
+
+import type {
+  CompactTopographyTick,
+  FlowTelemetryTick,
+  ScaleMode,
+  TopicTelemetry,
+  TopographySort,
+  VisualizerKind,
+} from './types';
+
+export const VISUALIZER_KINDS: readonly VisualizerKind[] = ['aqueduct', 'topography', 'loom'];
+export const DEFAULT_CRITICAL_LAG = 25_000;
+export const LOG_RATE_CEILING = Math.log1p(50_000);
+
+/** Read shareable Flow Studio state from URL search params. */
+export function readFlowStudioQuery(search: string): {
+  view: VisualizerKind;
+  topics: string[];
+  mock: boolean;
+} {
+  const params = new URLSearchParams(search);
+  const rawView = params.get('view');
+  const view: VisualizerKind = rawView === 'aqueduct' || rawView === 'loom' || rawView === 'topography'
+    ? rawView
+    : 'aqueduct';
+  const rawTopics = params.get('topics') ?? '';
+  const topics = [...new Set(rawTopics.split(',').map(t => t.trim()).filter(Boolean))];
+  const mock = params.get('mock') === '1' || params.get('mock') === 'true';
+  return { view, topics, mock };
+}
+
+/** Build URL search string for Flow Studio. */
+export function buildFlowStudioQuery(view: VisualizerKind, topics: string[], mock: boolean): string {
+  const params = new URLSearchParams();
+  if (view !== 'aqueduct') params.set('view', view);
+  if (topics.length > 0) params.set('topics', topics.join(','));
+  if (mock) params.set('mock', '1');
+  const encoded = params.toString();
+  return encoded ? `?${encoded}` : '';
+}
+
+/** Normalize throughput into [0, 1] using logarithmic or linear scale. */
+export function normalizeThroughput(rateMsgPerSec: number, mode: ScaleMode, linearCeiling = 10_000): number {
+  const safe = Math.max(0, Number.isFinite(rateMsgPerSec) ? rateMsgPerSec : 0);
+  if (mode === 'linear') {
+    return Math.min(1, safe / Math.max(1, linearCeiling));
+  }
+  return Math.min(1, Math.log1p(safe) / LOG_RATE_CEILING);
+}
+
+/** Compute normalized backpressure / heat index in [0, 1] from consumer lag offsets. */
+export function computeBackpressure(lagOffsets: number, criticalLag = DEFAULT_CRITICAL_LAG): number {
+  const safe = Math.max(0, Number.isFinite(lagOffsets) ? lagOffsets : 0);
+  return Math.min(1, safe / Math.max(1, criticalLag));
+}
+
+/** Linear interpolation helper for smooth 60 FPS animation between 1 Hz telemetry ticks. */
+export function lerp(current: number, target: number, alpha: number): number {
+  return current + (target - current) * Math.min(1, Math.max(0, alpha));
+}
+
+/** Select the Top-N most active topics (by combined throughput + lag pressure) when no explicit filter is set. */
+export function selectTopTopics(
+  topics: readonly TopicTelemetry[],
+  maxTopics: number,
+  explicitSelection: readonly string[] = [],
+): TopicTelemetry[] {
+  if (explicitSelection.length > 0) {
+    const allowed = new Set(explicitSelection);
+    return topics.filter(t => allowed.has(t.name)).slice(0, Math.max(1, maxTopics));
+  }
+  if (topics.length <= maxTopics) return [...topics];
+  return [...topics]
+    .sort((a, b) => topicActivityScore(b) - topicActivityScore(a))
+    .slice(0, Math.max(1, maxTopics));
+}
+
+export function topicActivityScore(topic: TopicTelemetry): number {
+  let rate = topic.dlqRateMsgPerSec * 10;
+  let lag = 0;
+  for (const p of topic.partitions) {
+    rate += p.producerRateMsgPerSec;
+    for (const c of p.consumers) lag += c.lagOffsets;
+  }
+  return rate + lag * 0.05;
+}
+
+/** Order partition indices for Thermal Topography Z-axis sorting. */
+export function sortTopographyRows(
+  tick: CompactTopographyTick,
+  sort: TopographySort,
+): number[] {
+  const count = tick.partitionIndex.length;
+  const order = Array.from({ length: count }, (_, i) => i);
+  if (sort === 'topic') {
+    return order.sort((a, b) => tick.partitionIndex[a].localeCompare(tick.partitionIndex[b]));
+  }
+  if (sort === 'lag') {
+    return order.sort((a, b) =>
+      (tick.metrics.lagRawOffsets[b] ?? 0) - (tick.metrics.lagRawOffsets[a] ?? 0)
+      || tick.partitionIndex[a].localeCompare(tick.partitionIndex[b]));
+  }
+  return order.sort((a, b) =>
+    (tick.metrics.throughputRawMsgSec[b] ?? 0) - (tick.metrics.throughputRawMsgSec[a] ?? 0)
+    || tick.partitionIndex[a].localeCompare(tick.partitionIndex[b]));
+}
+
+/**
+ * Thermal neon LUT (Electric Blue -> Cyan -> Violet -> Critical Magenta) returning [r, g, b] in 0..255.
+ * Used by both WebGL shaders and the 2D Canvas fallback.
+ */
+export function thermalColorRgb(heat: number): [number, number, number] {
+  const t = Math.min(1, Math.max(0, heat));
+  if (t < 0.33) {
+    const k = t / 0.33;
+    return [0, Math.round(lerp(102, 240, k)), 255];
+  }
+  if (t < 0.66) {
+    const k = (t - 0.33) / 0.33;
+    return [Math.round(lerp(0, 153, k)), Math.round(lerp(240, 0, k)), 255];
+  }
+  const k = (t - 0.66) / 0.34;
+  return [Math.round(lerp(153, 255, k)), 0, Math.round(lerp(255, 102, k))];
+}
+
+/** Bioluminescent backpressure color: Cyan (#00F0FF) -> Amber (#FF9900) -> Incandescent Orange (#FF3300). */
+export function bioluminescentColorHex(backpressure: number): string {
+  const t = Math.min(1, Math.max(0, backpressure));
+  let r: number, g: number, b: number;
+  if (t < 0.5) {
+    const k = t / 0.5;
+    r = Math.round(lerp(0, 255, k));
+    g = Math.round(lerp(240, 153, k));
+    b = Math.round(lerp(255, 0, k));
+  } else {
+    const k = (t - 0.5) / 0.5;
+    r = 255;
+    g = Math.round(lerp(153, 51, k));
+    b = 0;
+  }
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+/**
+ * Adaptive GPU particle budget governor: if FPS stays below 45 for 3 consecutive seconds,
+ * scales down particle budget by 35% (down to a 20% floor) to protect 60 FPS interactivity.
+ */
+export class AdaptiveFpsGovernor {
+  private lowStreakSeconds = 0;
+  private budgetScale = 1.0;
+
+  sample(fps: number, deltaSeconds: number): number {
+    if (fps < 45) {
+      this.lowStreakSeconds += deltaSeconds;
+      if (this.lowStreakSeconds >= 3) {
+        this.budgetScale = Math.max(0.2, this.budgetScale * 0.65);
+        this.lowStreakSeconds = 0;
+      }
+    } else {
+      this.lowStreakSeconds = 0;
+    }
+    return this.budgetScale;
+  }
+
+  get scale(): number {
+    return this.budgetScale;
+  }
+
+  reset(): void {
+    this.lowStreakSeconds = 0;
+    this.budgetScale = 1.0;
+  }
+}
+
+export function formatRate(msgPerSec: number): string {
+  if (!Number.isFinite(msgPerSec) || msgPerSec <= 0) return '0 msg/s';
+  if (msgPerSec >= 1_000_000) return `${(msgPerSec / 1_000_000).toFixed(1)}M msg/s`;
+  if (msgPerSec >= 1_000) return `${(msgPerSec / 1_000).toFixed(1)}K msg/s`;
+  return `${Math.round(msgPerSec)} msg/s`;
+}
+
+export function summarizeClusterTick(tick: FlowTelemetryTick | null): {
+  throughput: string;
+  partitions: number;
+  brokers: number;
+  rebalancing: boolean;
+} {
+  if (!tick) return { throughput: '0 msg/s', partitions: 0, brokers: 0, rebalancing: false };
+  return {
+    throughput: formatRate(tick.cluster.throughputMsgPerSec),
+    partitions: tick.cluster.totalPartitions,
+    brokers: tick.cluster.activeBrokers,
+    rebalancing: tick.cluster.rebalancingActive,
+  };
+}
