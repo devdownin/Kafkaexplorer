@@ -37,6 +37,12 @@ if "--method" in args and args[args.index("--method") + 1] == "PATCH":
     json.dump(state, open(state_path, "w"))
     print(json.dumps(state["release"]))
 else:
+    if state.get("release") is None:
+        json.dump(state, open(state_path, "w"))
+        print("gh: Not Found (HTTP 404)", file=sys.stderr)
+        sys.exit(1)
+    if "/releases/tags/" in args[1]:
+        state["release"].setdefault("id", 314159)
     json.dump(state, open(state_path, "w"))
     print(json.dumps(state["release"]))
 '''
@@ -113,10 +119,43 @@ class Script(unittest.TestCase):
         self.assertEqual(state["release"]["body"].count("`"), 2, "only the backticks around the tag")
 
     def test_missing_inputs_are_named_and_nothing_is_sent(self):
-        done, state = self.run_script({"draft": False, "body": ""}, RELEASE_ID="")
+        done, state = self.run_script({"draft": False, "body": ""}, RELEASE_TAG="")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("Release id", done.stderr)
-        self.assertEqual(state["calls"], [], "no call to GitHub without a Release to name")
+        self.assertIn("tag", done.stderr)
+        self.assertEqual(state["calls"], [], "no call to GitHub without a tag to name")
+
+    def test_push_event_without_release_id_withdraws_empty_release_by_tag(self):
+        done, state = self.run_script(
+            {"id": 314159, "draft": False, "body": "notes", "assets": []},
+            RELEASE_ID="",
+            RELEASE_TAG="v2.17.0",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIs(state["release"]["draft"], True)
+        paths = [call[1] for call in state["calls"]]
+        self.assertEqual(
+            paths,
+            [
+                "repos/devdownin/Kafkaexplorer/releases/tags/v2.17.0",
+                "repos/devdownin/Kafkaexplorer/releases/314159",
+            ],
+        )
+
+    def test_push_event_with_no_release_for_tag_is_a_noop(self):
+        done, state = self.run_script(None, RELEASE_ID="", RELEASE_TAG="v2.17.0")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        paths = [call[1] for call in state["calls"]]
+        self.assertEqual(paths, ["repos/devdownin/Kafkaexplorer/releases/tags/v2.17.0"])
+
+    def test_push_event_keeps_release_that_already_has_assets(self):
+        done, state = self.run_script(
+            {"id": 314159, "draft": False, "body": "notes", "assets": [{"name": "app.jar"}]},
+            RELEASE_ID="",
+            RELEASE_TAG="v2.17.0",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIs(state["release"]["draft"], False)
+        self.assertEqual(len(state["calls"]), 1, "only the read: no write when assets already exist")
 
 
 def job(name: str) -> str:
@@ -135,11 +174,11 @@ class Workflow(unittest.TestCase):
     def test_it_runs_after_both_jobs_that_can_leave_a_release_empty(self):
         self.assertRegex(job("withdraw"), r"(?m)^    needs: \[guard, build\]$")
 
-    def test_it_runs_only_for_a_failed_guard_or_build_on_a_release_event(self):
+    def test_it_runs_for_a_failed_guard_or_build_on_push_or_release(self):
         condition = self.condition()
         # `always()`: without it a failed dependency skips this job, which is the case it is for.
         self.assertIn("always()", condition)
-        self.assertIn("github.event_name == 'release'", condition)
+        self.assertNotIn("github.event_name == 'release'", condition)
         self.assertIn("needs.guard.result == 'failure'", condition)
         self.assertIn("needs.build.result == 'failure'", condition)
 
@@ -164,7 +203,7 @@ class Workflow(unittest.TestCase):
         # The tag name reaches the script through `env:`; `run:` is a fixed line.
         run = re.search(r"(?m)^        run: (.+)$", job("withdraw")).group(1)
         self.assertEqual(run, "python3 ci/withdraw-release.py")
-        self.assertIn("RELEASE_TAG: ${{ github.event.release.tag_name }}", job("withdraw"))
+        self.assertIn("RELEASE_TAG: ${{ env.RELEASE_TAG }}", job("withdraw"))
 
     def test_the_other_jobs_are_untouched(self):
         # `docker` still needs only guard and build: withdrawing must not become a gate on it.

@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 
 # First line of the note. Its presence is what makes a second run a no-op.
 MARKER = "<!-- release-withdrawn -->"
@@ -33,10 +34,17 @@ MARKER = "<!-- release-withdrawn -->"
 SAFE = re.compile(r"[^A-Za-z0-9._+\-]")
 
 
+class NotFoundError(RuntimeError):
+    """GitHub returned HTTP 404 for the requested resource."""
+
+
 def gh(*args: str):
     proc = subprocess.run(["gh", "api", *args], text=True, capture_output=True, check=False)
     if proc.returncode:
-        raise RuntimeError(f"gh api {' '.join(args)} failed: {proc.stderr.strip()}")
+        stderr = proc.stderr.strip()
+        if "HTTP 404" in stderr or "Not Found" in stderr:
+            raise NotFoundError(f"gh api {' '.join(args)} failed: {stderr}")
+        raise RuntimeError(f"gh api {' '.join(args)} failed: {stderr}")
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
@@ -57,10 +65,22 @@ def summary(message: str) -> None:
 
 
 def withdraw(repo: str, release_id: str, tag: str, run_url: str) -> str:
-    """Returns what was done: `withdrawn` or `already a draft`. Raises when GitHub does not agree."""
-    release = gh(f"repos/{repo}/releases/{release_id}")
+    """Returns what was done: `withdrawn`, `already a draft`, `no release`, or `has assets (kept)`."""
+    if release_id:
+        release = gh(f"repos/{repo}/releases/{release_id}")
+    else:
+        encoded_tag = urllib.parse.quote(tag, safe="")
+        try:
+            release = gh(f"repos/{repo}/releases/tags/{encoded_tag}")
+        except NotFoundError:
+            return "no release"
+        release_id = str(release.get("id") or "")
+        if not release_id:
+            raise RuntimeError(f"release lookup for tag {tag} returned no id")
     if release.get("draft"):
         return "already a draft"
+    if release.get("assets"):
+        return "has assets (kept)"
     body = release.get("body") or ""
     if not body.startswith(MARKER):
         body = note(tag, run_url) + "\n\n" + body
@@ -74,13 +94,13 @@ def withdraw(repo: str, release_id: str, tag: str, run_url: str) -> str:
 
 
 def main() -> int:
-    needed = {"GITHUB_REPOSITORY": "repository", "RELEASE_ID": "Release id",
-              "RELEASE_TAG": "tag", "RUN_URL": "run URL"}
+    needed = {"GITHUB_REPOSITORY": "repository", "RELEASE_TAG": "tag", "RUN_URL": "run URL"}
     missing = [label for name, label in needed.items() if not os.getenv(name)]
     if missing:
         print(f"::error::cannot withdraw the release, missing: {', '.join(missing)}", file=sys.stderr)
         return 2
-    repo, release_id = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_ID"]
+    repo = os.environ["GITHUB_REPOSITORY"]
+    release_id = os.getenv("RELEASE_ID", "")
     tag, run_url = os.environ["RELEASE_TAG"], os.environ["RUN_URL"]
     try:
         outcome = withdraw(repo, release_id, tag, run_url)
