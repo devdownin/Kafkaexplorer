@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Kafka Explorer Contributors
+package com.compagnonsdudev.kafkasqlexplorer.web;
+
+import com.compagnonsdudev.kafkasqlexplorer.domain.flowtelemetry.CompactTopographyTick;
+import com.compagnonsdudev.kafkasqlexplorer.domain.flowtelemetry.FlowTelemetryTick;
+import com.compagnonsdudev.kafkasqlexplorer.domain.flowtelemetry.FlowTopology;
+import com.compagnonsdudev.kafkasqlexplorer.service.FlowTelemetryService;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Read-only REST + Server-Sent Events endpoints powering the 3D Flow Studio visualizers
+ * (Bioluminescent Aqueduct, Temporal Loom, Thermal Topography).
+ */
+@RestController
+@RequestMapping("/api/flow-telemetry")
+public class FlowTelemetryController {
+
+    private static final long SSE_TIMEOUT_MS = 30L * 60L * 1000L; // 30 minutes; EventSource auto-reconnects
+
+    private final FlowTelemetryService telemetryService;
+
+    public FlowTelemetryController(FlowTelemetryService telemetryService) {
+        this.telemetryService = telemetryService;
+    }
+
+    @GetMapping("/topology")
+    public FlowTopology topology(
+            @RequestParam(name = "mock", defaultValue = "false") boolean mock,
+            @RequestParam(name = "topics", required = false) String topicsParam) {
+        return telemetryService.getTopology(mock, parseTopicFilter(topicsParam));
+    }
+
+    @GetMapping("/history")
+    public List<CompactTopographyTick> history(
+            @RequestParam(name = "mock", defaultValue = "false") boolean mock,
+            @RequestParam(name = "topics", required = false) String topicsParam) {
+        return telemetryService.getHistory(mock, parseTopicFilter(topicsParam));
+    }
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(
+            @RequestParam(name = "mock", defaultValue = "false") boolean mock,
+            @RequestParam(name = "topics", required = false) String topicsParam) {
+        Set<String> filter = parseTopicFilter(topicsParam);
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        AtomicBoolean closed = new AtomicBoolean(false);
+
+        FlowTelemetryService.Subscriber subscriber = new FlowTelemetryService.Subscriber() {
+            @Override
+            public boolean isMock() {
+                return mock;
+            }
+
+            @Override
+            public Set<String> topicFilter() {
+                return filter;
+            }
+
+            @Override
+            public void onTick(FlowTelemetryTick tick, CompactTopographyTick compact) {
+                if (closed.get()) return;
+                try {
+                    emitter.send(SseEmitter.event()
+                            .name("tick")
+                            .data(Map.of("tick", tick, "compact", compact), MediaType.APPLICATION_JSON));
+                } catch (IOException | IllegalStateException e) {
+                    if (closed.compareAndSet(false, true)) {
+                        emitter.complete();
+                    }
+                }
+            }
+        };
+
+        AutoCloseable subscription = telemetryService.subscribe(subscriber);
+        Runnable cleanup = () -> {
+            if (closed.compareAndSet(false, true)) {
+                try {
+                    subscription.close();
+                } catch (Exception ignored) {
+                    // Best-effort unsubscribe
+                }
+            }
+        };
+        emitter.onCompletion(cleanup);
+        emitter.onTimeout(() -> {
+            cleanup.run();
+            emitter.complete();
+        });
+        emitter.onError(ex -> cleanup.run());
+        return emitter;
+    }
+
+    private static Set<String> parseTopicFilter(String topicsParam) {
+        if (topicsParam == null || topicsParam.isBlank()) return Set.of();
+        Set<String> out = new LinkedHashSet<>();
+        for (String part : topicsParam.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) out.add(trimmed);
+        }
+        return out;
+    }
+}

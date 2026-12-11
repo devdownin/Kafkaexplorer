@@ -27,7 +27,8 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'Stream Flow',    icon: 'waves',           path: '/stream-flow',    group: 'Explore' },
 
   { name: 'Strata 3D',      icon: 'view_in_ar',      path: '/strata',          group: 'Observe' },
-  { name: 'Metrics',        icon: 'monitoring',      path: '/metrics',        group: 'Observe' },
+  { name: 'Flow Studio',    icon: 'water',           path: '/flow-studio',     group: 'Observe' },
+  { name: 'Metrics',        icon: 'monitoring',      path: '/metrics',         group: 'Observe' },
   { name: 'Audit',          icon: 'fact_check',      path: '/audit',          group: 'Observe' },
   { name: 'Dead Letter',    icon: 'report',          path: '/dead-letter',    group: 'Observe' },
   { name: 'Cluster',        icon: 'hub',             path: '/cluster',        group: 'Observe' },

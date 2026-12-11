@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Kafka Explorer Contributors
+
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import axios from 'axios';
+
+vi.mock('axios');
+const mockedAxios = vi.mocked(axios, true);
+
+// Mock WebGL2 unavailable in jsdom so FlowStudio cleanly exercises its 2D fallback path
+vi.mock('../visualizers/webglSupport', () => ({
+  isWebGL2Available: () => false,
+}));
+
+describe('FlowStudio page', () => {
+  beforeEach(() => {
+    mockedAxios.get.mockImplementation(url => {
+      if (String(url).includes('/topology')) {
+        return Promise.resolve({
+          data: {
+            timestamp: 1000,
+            activeBrokers: 3,
+            totalPartitions: 2,
+            simulated: true,
+            topics: [{
+              name: 'payment.transactions',
+              dlqTopic: 'payment.transactions.dlq',
+              cleanupPolicy: 'delete',
+              retentionMs: 604_800_000,
+              partitions: [
+                { id: 0, leaderBrokerId: 1, replicaCount: 3, isrCount: 3 },
+                { id: 1, leaderBrokerId: 2, replicaCount: 3, isrCount: 3 },
+              ],
+            }],
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+  });
+
+  it('switches between Aqueduc, Topographie Thermique, and Métier à Tisser and exposes view-specific controls', async () => {
+    const user = userEvent.setup();
+    const { default: FlowStudio } = await import('./FlowStudio');
+    const router = createMemoryRouter(
+      [{ path: '/flow-studio', element: <FlowStudio /> }],
+      { initialEntries: ['/flow-studio?mock=1'] },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByRole('tab', { name: /Aqueduc Bioluminescent/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('2D Fallback')).toBeInTheDocument();
+
+    // Switch to Topographie Thermique -> exposes Sort and Scale controls
+    await user.click(screen.getByRole('tab', { name: /Topographie Thermique/i }));
+    expect(screen.getByLabelText('Sort ridges by')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Scale: Log/i })).toBeInTheDocument();
+
+    // Switch to Métier à Tisser -> exposes Focus Rebalance control
+    await user.click(screen.getByRole('tab', { name: /Métier à Tisser/i }));
+    expect(screen.getByRole('button', { name: /Focus Rebalance/i })).toBeInTheDocument();
+  });
+});

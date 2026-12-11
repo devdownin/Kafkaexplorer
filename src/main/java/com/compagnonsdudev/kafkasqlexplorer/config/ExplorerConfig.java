@@ -887,4 +887,33 @@ public class ExplorerConfig {
     public void setFlinkTableStorePath(String flinkTableStorePath) {
         this.flinkTableStorePath = flinkTableStorePath;
     }
+
+    // ── Real-time 3D Flow Studio telemetry ────────────────────────────────────
+    private long flowTelemetryPollIntervalMs = 1000L;
+    private int flowTelemetryHistoryTicks = 120;
+    private int flowTelemetryMaxPartitions = 512;
+
+    public long getFlowTelemetryPollIntervalMs() {
+        return Math.max(500L, flowTelemetryPollIntervalMs);
+    }
+
+    public void setFlowTelemetryPollIntervalMs(long flowTelemetryPollIntervalMs) {
+        this.flowTelemetryPollIntervalMs = flowTelemetryPollIntervalMs;
+    }
+
+    public int getFlowTelemetryHistoryTicks() {
+        return Math.max(16, Math.min(512, flowTelemetryHistoryTicks));
+    }
+
+    public void setFlowTelemetryHistoryTicks(int flowTelemetryHistoryTicks) {
+        this.flowTelemetryHistoryTicks = flowTelemetryHistoryTicks;
+    }
+
+    public int getFlowTelemetryMaxPartitions() {
+        return Math.max(16, Math.min(1024, flowTelemetryMaxPartitions));
+    }
+
+    public void setFlowTelemetryMaxPartitions(int flowTelemetryMaxPartitions) {
+        this.flowTelemetryMaxPartitions = flowTelemetryMaxPartitions;
+    }
 }
