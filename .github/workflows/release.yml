@@ -108,15 +108,47 @@ jobs:
           restore-keys: |
             npm-${{ runner.os }}-
 
+      - name: Cache Maven wrapper
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       # The pom stays at 0.0.1-SNAPSHOT in the repository — that is the development
-      # version and nothing should have to bump it to cut a release. But packaging it
-      # verbatim meant a Release tagged v1.1 attaching `kafka-sql-explorer-0.0.1-SNAPSHOT.jar`:
-      # the one file a user downloads carried no relation to the version they clicked.
-      # `versions:set` rewrites the pom in the runner's checkout only, with no backup pom
-      # and no commit, so the artefact is named after the tag and the repository is
-      # untouched.
+      # version and nothing should have to bump it to cut a release. Rewriting the single
+      # project <version> directly in Python keeps this step offline and instantaneous,
+      # avoiding uncached `versions-maven-plugin` downloads (v2.20.0 stalled for 6 minutes
+      # in `versions:set` before `verify` even started).
       - name: Set the artefact version from the tag
-        run: ./mvnw -B versions:set -DnewVersion=${{ needs.guard.outputs.version }} -DgenerateBackupPoms=false
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          version = os.environ["VERSION"]
+          pom = pathlib.Path("pom.xml")
+          text = pom.read_text(encoding="utf-8")
+          pattern = re.compile(
+              r"(<artifactId>kafka-sql-explorer</artifactId>\s*<version>)0\.0\.1-SNAPSHOT(</version>)"
+          )
+          updated, count = pattern.subn(rf"\g<1>{version}\g<2>", text)
+          assert count == 1, f"expected 1 project version in pom.xml, replaced {count}"
+          pom.write_text(updated, encoding="utf-8")
+          print(f"Set pom.xml project version to {version}")
+          PY
+
+      - name: Bootstrap Maven wrapper with retries
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./mvnw --version; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
 
       - name: Build & Test with Maven
         # `verify`, not `package -DskipTests`. A tag can be pushed at any commit, and
