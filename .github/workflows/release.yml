@@ -697,14 +697,17 @@ jobs:
   #
   # Only for a failure that left nothing published — `guard` (a tag that cannot release) or
   # `build` (no JAR attached). A failing `docker` job is not one: the Release then carries its
-  # JAR and checksum, and hiding it would withdraw a release that is half there. Only for the
-  # `release` event: a tag pushed on its own has no Release until `build` creates one. A run
-  # cancelled by the concurrency group is not a failure, and is not withdrawn.
+  # JAR and checksum, and hiding it would withdraw a release that is half there. Runs on both
+  # `release` and `push` events: publishing a Release with a new tag from the GitHub UI fires
+  # both triggers, and when `push` supersedes `release` in the concurrency group, `withdraw`
+  # still looks up any empty published Release by tag (leaving a bare tag push or a Release
+  # that already has assets untouched). A run cancelled by the concurrency group is not a
+  # failure, and is not withdrawn.
   withdraw:
     name: Withdraw a release that failed to build
     runs-on: ubuntu-latest
     needs: [guard, build]
-    if: ${{ always() && github.event_name == 'release' && (needs.guard.result == 'failure' || needs.build.result == 'failure') }}
+    if: ${{ always() && (needs.guard.result == 'failure' || needs.build.result == 'failure') }}
     timeout-minutes: 5
     permissions:
       # Editing a Release (draft and its notes) is a write to repository contents. Nothing else.
@@ -724,6 +727,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ github.event.release.id }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 ci/withdraw-release.py
