@@ -13,6 +13,7 @@ import type {
   IKafkaVisualizerRenderer,
   ScaleMode,
   SelectedEntity,
+  TopographyAggregateMode,
   TopographySort,
   VisualizerKind,
 } from '../visualizers/types';
@@ -66,6 +67,8 @@ const FlowStudio: React.FC = () => {
   const [performanceMode, setPerformanceMode] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('ISOMETRIC');
   const [topographySort, setTopographySort] = useState<TopographySort>('topic');
+  const [topographyAggregate, setTopographyAggregate] = useState<TopographyAggregateMode>('auto');
+  const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
   const [scaleMode, setScaleMode] = useState<ScaleMode>('log');
   const [focusRebalance, setFocusRebalance] = useState(false);
 
@@ -110,11 +113,18 @@ const FlowStudio: React.FC = () => {
       paused,
       cameraMode,
       topographySort,
+      topographyAggregate,
+      expandedTopic,
       scaleMode,
       focusRebalance,
       maxTopics: view === 'loom' ? 6 : 5,
     });
-    renderer.onSelectEntity(entity => setSelected(entity));
+    renderer.onSelectEntity(entity => {
+      setSelected(entity);
+      if (view === 'topography' && entity?.aggregated) {
+        setExpandedTopic(prev => (prev === entity.topic ? null : entity.topic));
+      }
+    });
     renderer.onHoverEntity?.(hover => setHovered(hover));
     renderer.onDrillDownTopic?.(drillDownToAqueduct);
     renderer.onFpsSample?.(sample => setFps(sample));
@@ -143,10 +153,12 @@ const FlowStudio: React.FC = () => {
       paused,
       cameraMode,
       topographySort,
+      topographyAggregate,
+      expandedTopic,
       scaleMode,
       focusRebalance,
     });
-  }, [performanceMode, paused, cameraMode, topographySort, scaleMode, focusRebalance]);
+  }, [performanceMode, paused, cameraMode, topographySort, topographyAggregate, expandedTopic, scaleMode, focusRebalance]);
 
   // Manage shared SSE telemetry stream
   const topicsKey = selectedTopics.join(',');
@@ -265,6 +277,19 @@ const FlowStudio: React.FC = () => {
                   <option value="lag">Sort: Lag ↓</option>
                   <option value="throughput">Sort: Throughput ↓</option>
                 </select>
+                <select
+                  aria-label="Ridge grouping"
+                  value={topographyAggregate}
+                  onChange={e => {
+                    setTopographyAggregate(e.target.value as TopographyAggregateMode);
+                    setExpandedTopic(null);
+                  }}
+                  className="kse-input kse-select h-8 px-2 rounded-md border border-outline-variant bg-surface-container/90 text-xs text-on-surface"
+                >
+                  <option value="auto">Group: Auto (&gt;256)</option>
+                  <option value="topic">Group: Topics</option>
+                  <option value="partition">Group: Partitions</option>
+                </select>
                 <Button size="sm" variant="outline" onClick={() => setScaleMode(s => (s === 'log' ? 'linear' : 'log'))}>
                   Scale: {scaleMode === 'log' ? 'Log' : 'Linear'}
                 </Button>
@@ -362,7 +387,11 @@ const FlowStudio: React.FC = () => {
           >
             <p className="font-mono font-semibold text-on-surface truncate">
               {hovered.entity.topic}
-              {hovered.entity.partitionId !== undefined ? `:${hovered.entity.partitionId}` : ''}
+              {hovered.entity.aggregated
+                ? ' (all partitions)'
+                : hovered.entity.partitionId !== undefined
+                  ? `:${hovered.entity.partitionId}`
+                  : ''}
             </p>
             <div className="mt-1 space-y-0.5 text-[11px] text-on-surface-variant font-mono">
               {hovered.entity.producerRateMsgPerSec !== undefined && (
@@ -393,7 +422,9 @@ const FlowStudio: React.FC = () => {
               <h2 className="mt-1.5 text-sm font-bold font-mono text-on-surface break-all">
                 {selected.kind === 'dlq' && selected.dlqTopic ? selected.dlqTopic : selected.topic}
               </h2>
-              {selected.partitionId !== undefined && (
+              {selected.aggregated ? (
+                <p className="text-[11px] text-warning font-mono">Aggregated topic ridge (click to toggle partitions)</p>
+              ) : selected.partitionId !== undefined && (
                 <p className="text-[11px] text-on-surface-variant font-mono">Partition #{selected.partitionId}</p>
               )}
             </div>

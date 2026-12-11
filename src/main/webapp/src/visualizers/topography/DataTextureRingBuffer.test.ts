@@ -35,4 +35,42 @@ describe('DataTextureRingBuffer', () => {
     expect(latest.heat).toBeGreaterThan(0.85);
     expect(latest.anomaly).toBe(true);
   });
+
+  it('auto-aggregates topics when partition count exceeds 256 and expands a selected topic', () => {
+    const buf = new DataTextureRingBuffer(4, 512);
+    const partitionIndex: string[] = [];
+    const throughputNormalized: number[] = [];
+    const throughputRawMsgSec: number[] = [];
+    const lagHeatIndex: number[] = [];
+    const lagRawOffsets: number[] = [];
+    const isUnderReplicated: number[] = [];
+
+    for (let t = 0; t < 4; t++) {
+      for (let p = 0; p < 70; p++) {
+        partitionIndex.push(`topic-${t}:${p}`);
+        throughputNormalized.push(0.2);
+        throughputRawMsgSec.push(10);
+        lagHeatIndex.push(0.1);
+        lagRawOffsets.push(p === 0 ? 500 : 10);
+        isUnderReplicated.push(t === 1 && p === 5 ? 1 : 0);
+      }
+    }
+    const bigTick: CompactTopographyTick = {
+      timestamp: 5000,
+      windowSizeTicks: 4,
+      partitionIndex,
+      metrics: { throughputNormalized, throughputRawMsgSec, lagHeatIndex, lagRawOffsets, isUnderReplicated },
+    };
+
+    buf.pushTick(bigTick, 'topic', 'log', 'auto', null);
+    expect(buf.isAggregated).toBe(true);
+    expect(buf.rowCount).toBe(4);
+    expect(buf.rows[0].aggregated).toBe(true);
+    expect(buf.rows[0].latestRate).toBe(700);
+    expect(buf.rows[1].underReplicated).toBe(true);
+
+    buf.pushTick(bigTick, 'topic', 'log', 'auto', 'topic-0');
+    expect(buf.rowCount).toBe(70 + 3);
+    expect(buf.rows.some(r => r.topic === 'topic-0' && !r.aggregated && r.partitionId === 0)).toBe(true);
+  });
 });

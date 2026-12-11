@@ -439,6 +439,14 @@ const DeadLetter: React.FC = () => {
             <Button variant="secondary" icon="refresh" onClick={() => setReloadToken(n => n + 1)}>
               Refresh
             </Button>
+            <Link
+              to="/flow-studio?view=aqueduct"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
+              title="Open Bioluminescent Aqueduct to monitor live DLQ spillways"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
+              Live flow
+            </Link>
           </>
         }
       />

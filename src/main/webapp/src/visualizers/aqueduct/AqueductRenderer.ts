@@ -21,6 +21,7 @@ import {
 import {
   applyCameraPreset,
   createBloomRig,
+  createTextSprite,
   disposeObject3D,
   type BloomRig,
 } from '../webglSupport';
@@ -310,6 +311,12 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       trough.position.set(0, 0.36, group.zCenter);
       this.rootGroup.add(trough);
 
+      const topicLabel = createTextSprite(group.topic, '#00f0ff', 4.4);
+      if (topicLabel) {
+        topicLabel.position.set(-halfLen - 2.3, 1.15, group.zCenter);
+        this.rootGroup.add(topicLabel);
+      }
+
       if (group.dlqTopic) {
         const spillwayGeo = new THREE.BoxGeometry(5.5, 0.28, 0.45);
         const spillwayMat = new THREE.MeshStandardMaterial({
@@ -325,6 +332,12 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         this.rootGroup.add(spillway);
         this.dlqMeshes.set(group.topic, spillway);
         this.pickables.push(spillway);
+
+        const dlqLabel = createTextSprite(`DLQ · ${group.dlqTopic}`, '#ff3366', 3.4);
+        if (dlqLabel) {
+          dlqLabel.position.set(2.5, 1.55, group.zCenter + group.totalWidth / 2 + 0.5);
+          this.rootGroup.add(dlqLabel);
+        }
       }
     }
 

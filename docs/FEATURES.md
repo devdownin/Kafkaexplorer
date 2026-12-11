@@ -15,6 +15,15 @@ Open **Observe → Strata 3D** (route `/strata`) to inspect up to 48 Kafka topic
 
 See the [Strata 3D operator guide](STRATA-3D.md) and the [technical audit](notes/strata-3d-audit.md). These features are present in the source tree; a tagged Docker image must be published before claiming availability in a particular image tag.
 
+## Flow Studio 3D — live streaming visualizers
+
+Open **Observe → Flow Studio** (route `/flow-studio`) to watch real-time Kafka throughput, consumer lag, rebalancing, DLQ spillover, and log compaction across three hot-swappable WebGL2 views fed by one read-only SSE telemetry stream (`/api/flow-telemetry/stream`, plus a built-in deterministic **Simulator** toggle):
+
+- **Aqueduc Bioluminescent** (`?view=aqueduct`): translucent glass channels per topic/partition with GPU-instanced bioluminescent flow particles shifting from cyan to amber/incandescent orange under consumer backpressure, rotating consumer-group turbines, lateral crimson DLQ spillways, and phantom ISR conduits.
+- **Topographie Thermique** (`?view=topography`): single-draw-call 3D Joy Plot ridge map backed by a 128×512 GPU `DataTexture` ring buffer (altitude = throughput, thermal neon hue = consumer lag), temporal crosshair, automatic 1-ridge-per-topic aggregation above 256 partitions with click-to-expand, double-click drill-down into Aqueduct, and automatic 2D Canvas fallback when WebGL2 is unavailable.
+- **Métier à Tisser Temporel** (`?view=loom`): vibrating partition warp threads reacting to lag and consumer-group `REBALANCING` shockwaves, Focus Rebalance filter, animated consumer heddle frames, ingestion shuttles, and a rotating compaction cloth beam.
+- Direct **Live flow** entry links are available from Topic Explorer, Dead Letter, and Strata 3D.
+
 ## Schema Registry Explorer — optional schema contracts
 
 Open **Explore → Schema Registry** (route `/schema-registry`) to filter registered subjects,

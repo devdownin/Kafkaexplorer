@@ -22,6 +22,7 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private ring = new DataTextureRingBuffer(TOPOGRAPHY_WIDTH, TOPOGRAPHY_MAX_ROWS);
+  private lastHistory: CompactTopographyTick[] = [];
   private options: VisualizerOptions = {
     performanceMode: true,
     paused: false,
@@ -60,20 +61,47 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
   updateTopology(_topology: FlowTopology): void { /* driven by compact ticks */ }
 
   pushHistory(history: CompactTopographyTick[]): void {
-    this.ring.loadHistory(history, this.options.topographySort, this.options.scaleMode);
+    this.lastHistory = history;
+    this.ring.loadHistory(
+      history,
+      this.options.topographySort,
+      this.options.scaleMode,
+      this.options.topographyAggregate ?? 'auto',
+      this.options.expandedTopic ?? null,
+    );
     this.draw();
   }
 
   pushTelemetryTick(_tick: FlowTelemetryTick, compact?: CompactTopographyTick): void {
     if (!compact || this.options.paused) return;
-    this.ring.pushTick(compact, this.options.topographySort, this.options.scaleMode);
+    this.lastHistory = [...this.lastHistory.slice(-(TOPOGRAPHY_WIDTH - 1)), compact];
+    this.ring.pushTick(
+      compact,
+      this.options.topographySort,
+      this.options.scaleMode,
+      this.options.topographyAggregate ?? 'auto',
+      this.options.expandedTopic ?? null,
+    );
     this.draw();
   }
 
   setCameraMode(_mode: CameraMode): void { /* 2D orthographic */ }
 
   setOptions(options: Partial<VisualizerOptions>): void {
+    const reloadNeeded = (options.topographySort !== undefined && options.topographySort !== this.options.topographySort)
+      || (options.scaleMode !== undefined && options.scaleMode !== this.options.scaleMode)
+      || (options.topographyAggregate !== undefined && options.topographyAggregate !== this.options.topographyAggregate)
+      || (options.expandedTopic !== undefined && options.expandedTopic !== this.options.expandedTopic);
     this.options = { ...this.options, ...options };
+    if (reloadNeeded && this.lastHistory.length > 0) {
+      this.ring.loadHistory(
+        this.lastHistory,
+        this.options.topographySort,
+        this.options.scaleMode,
+        this.options.topographyAggregate ?? 'auto',
+        this.options.expandedTopic ?? null,
+      );
+    }
     this.draw();
   }
 
@@ -137,7 +165,8 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
     return {
       kind: 'partition',
       topic: meta.topic,
-      partitionId: meta.partitionId,
+      partitionId: meta.aggregated ? undefined : meta.partitionId,
+      aggregated: meta.aggregated,
       producerRateMsgPerSec: meta.latestRate,
       lagOffsets: meta.latestLag,
     };

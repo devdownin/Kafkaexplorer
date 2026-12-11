@@ -1196,9 +1196,19 @@ const TopicExplorer: React.FC = () => {
             )}
             <Badge tone="primary">{data.format}</Badge>
           </div>
-          <Button variant="primary" icon="terminal" onClick={openInEditor}>
-            {selectedFields.length > 0 ? `Select ${selectedFields.length} field${selectedFields.length > 1 ? 's' : ''}` : 'Query this topic'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/flow-studio?view=aqueduct&topics=${encodeURIComponent(data.topic.name)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
+              title="Inspect live partition flow and backpressure in Flow Studio"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
+              Live flow
+            </Link>
+            <Button variant="primary" icon="terminal" onClick={openInEditor}>
+              {selectedFields.length > 0 ? `Select ${selectedFields.length} field${selectedFields.length > 1 ? 's' : ''}` : 'Query this topic'}
+            </Button>
+          </div>
         </div>
       </div>
 

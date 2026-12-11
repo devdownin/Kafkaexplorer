@@ -13,6 +13,8 @@ import type {
 export const VISUALIZER_KINDS: readonly VisualizerKind[] = ['aqueduct', 'topography', 'loom'];
 export const DEFAULT_CRITICAL_LAG = 25_000;
 export const LOG_RATE_CEILING = Math.log1p(50_000);
+/** Above this partition count, Thermal Topography aggregates 1 ridge = 1 topic by default. */
+export const TOPOGRAPHY_AGGREGATE_THRESHOLD = 256;
 
 /** Read shareable Flow Studio state from URL search params. */
 export function readFlowStudioQuery(search: string): {
@@ -105,6 +107,74 @@ export function sortTopographyRows(
   return order.sort((a, b) =>
     (tick.metrics.throughputRawMsgSec[b] ?? 0) - (tick.metrics.throughputRawMsgSec[a] ?? 0)
     || tick.partitionIndex[a].localeCompare(tick.partitionIndex[b]));
+}
+
+/**
+ * Aggregates a compact multi-partition tick to 1 ridge per topic (summing throughput, taking max
+ * lag, ORing under-replicated flags). Optionally keeps `expandedTopic` split by partition.
+ */
+export function aggregateCompactTickByTopic(
+  tick: CompactTopographyTick,
+  expandedTopic: string | null = null,
+): CompactTopographyTick {
+  const index: string[] = [];
+  const norm: number[] = [];
+  const rawRate: number[] = [];
+  const heat: number[] = [];
+  const rawLag: number[] = [];
+  const urp: number[] = [];
+
+  const buckets = new Map<string, { rate: number; lag: number; urp: number }>();
+
+  for (let i = 0; i < tick.partitionIndex.length; i++) {
+    const key = tick.partitionIndex[i];
+    const sep = key.lastIndexOf(':');
+    const topic = sep > 0 ? key.substring(0, sep) : key;
+    const rate = tick.metrics.throughputRawMsgSec[i] ?? 0;
+    const lag = tick.metrics.lagRawOffsets[i] ?? 0;
+    const flag = tick.metrics.isUnderReplicated[i] ?? 0;
+
+    if (expandedTopic && topic === expandedTopic) {
+      index.push(key);
+      rawRate.push(rate);
+      norm.push(tick.metrics.throughputNormalized[i] ?? normalizeThroughput(rate, 'log'));
+      rawLag.push(lag);
+      heat.push(tick.metrics.lagHeatIndex[i] ?? computeBackpressure(lag));
+      urp.push(flag);
+      continue;
+    }
+
+    const existing = buckets.get(topic);
+    if (existing) {
+      existing.rate += rate;
+      existing.lag = Math.max(existing.lag, lag);
+      existing.urp = existing.urp || flag ? 1 : 0;
+    } else {
+      buckets.set(topic, { rate, lag, urp: flag ? 1 : 0 });
+    }
+  }
+
+  for (const [topic, agg] of buckets) {
+    index.push(`${topic}:*`);
+    rawRate.push(agg.rate);
+    norm.push(normalizeThroughput(agg.rate, 'log'));
+    rawLag.push(agg.lag);
+    heat.push(computeBackpressure(agg.lag));
+    urp.push(agg.urp);
+  }
+
+  return {
+    timestamp: tick.timestamp,
+    windowSizeTicks: tick.windowSizeTicks,
+    partitionIndex: index,
+    metrics: {
+      throughputNormalized: norm,
+      throughputRawMsgSec: rawRate,
+      lagHeatIndex: heat,
+      lagRawOffsets: rawLag,
+      isUnderReplicated: urp,
+    },
+  };
 }
 
 /**

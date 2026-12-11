@@ -9,6 +9,10 @@ before changing it.
 
 `SchemaRegistryExplorerService` reads the backend's configured `kafka.schema-registry-url` via bounded HTTP requests; it does not accept upstream URLs from the browser. Only GET requests and the Confluent **non-mutating** `/compatibility` POST are exposed via `/api/schema-registry/**`. The candidate schema is re-read from a registered subject/version, not accepted from a free-text request. Response envelopes use Java records in `domain/` and `api/types.ts`. Registry downtime never blocks KafkaExplorer startup. See [operator guide](../SCHEMA-REGISTRY.md).
 
+## Real-time Flow Telemetry (`/api/flow-telemetry/**`)
+
+`FlowTelemetryService` + `FlowTelemetryController` stream live, strictly read-only Kafka telemetry over Spring MVC `SseEmitter` (`GET /api/flow-telemetry/stream`, plus `topology` and `history` snapshots) for the Flow Studio 3D visualizers (`domain/flowtelemetry/`). Throughput (msg/s) is derived solely from bounded offset-delta snapshots via `KafkaAdminService.listLatestOffsets(...)`, paired with consumer-group lag/state, partition ISR health, and DLQ topic pairing; message payloads are never consumed and unmeasured JMX metrics are never fabricated. A ring buffer of up to 120 compact ticks (`CompactTopographyTick`) serves historical ridge-map hydration. When `mock=true` is requested, `FlowTelemetrySimulator` generates deterministic demo ticks without touching the broker. Tunable via `explorer.flow-telemetry-tick-ms`, `explorer.flow-telemetry-history-size`, and `explorer.flow-telemetry-max-sse-clients`.
+
 ## Backend layers
 
 ```

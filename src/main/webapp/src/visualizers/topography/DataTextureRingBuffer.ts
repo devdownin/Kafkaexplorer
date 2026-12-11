@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Kafka Explorer Contributors
 
-import type { CompactTopographyTick, ScaleMode, TopographySort } from '../types';
-import { normalizeThroughput, sortTopographyRows } from '../visualizerLogic';
+import type { CompactTopographyTick, ScaleMode, TopographyAggregateMode, TopographySort } from '../types';
+import {
+  aggregateCompactTickByTopic,
+  normalizeThroughput,
+  sortTopographyRows,
+  TOPOGRAPHY_AGGREGATE_THRESHOLD,
+} from '../visualizerLogic';
 
 export const TOPOGRAPHY_WIDTH = 128;
 export const TOPOGRAPHY_MAX_ROWS = 512;
@@ -11,6 +16,7 @@ export interface TopographyRowMeta {
   key: string;
   topic: string;
   partitionId: number;
+  aggregated: boolean;
   latestRate: number;
   latestLag: number;
   underReplicated: boolean;
@@ -34,6 +40,7 @@ export class DataTextureRingBuffer {
   private rowIndexByKey = new Map<string, number>();
   private latestMeta: TopographyRowMeta[] = [];
   private timestamps: number[] = [];
+  private aggregatedActive = false;
 
   constructor(width = TOPOGRAPHY_WIDTH, maxRows = TOPOGRAPHY_MAX_ROWS) {
     this.width = width;
@@ -58,6 +65,10 @@ export class DataTextureRingBuffer {
     return this.latestMeta;
   }
 
+  get isAggregated(): boolean {
+    return this.aggregatedActive;
+  }
+
   timestampAtFraction(fraction: number): number {
     const col = (this.writeCol + Math.floor(Math.min(0.999, Math.max(0, fraction)) * this.width)) % this.width;
     return this.timestamps[col] ?? 0;
@@ -76,7 +87,18 @@ export class DataTextureRingBuffer {
   }
 
   /** Push one compact telemetry tick into the circular texture column. */
-  pushTick(tick: CompactTopographyTick, sort: TopographySort, scaleMode: ScaleMode): void {
+  pushTick(
+    rawTick: CompactTopographyTick,
+    sort: TopographySort,
+    scaleMode: ScaleMode,
+    aggregateMode: TopographyAggregateMode = 'auto',
+    expandedTopic: string | null = null,
+  ): void {
+    const shouldAggregate = aggregateMode === 'topic'
+      || (aggregateMode === 'auto' && rawTick.partitionIndex.length > TOPOGRAPHY_AGGREGATE_THRESHOLD);
+    this.aggregatedActive = shouldAggregate;
+    const tick = shouldAggregate ? aggregateCompactTickByTopic(rawTick, expandedTopic) : rawTick;
+
     const orderedIndices = sortTopographyRows(tick, sort).slice(0, this.maxRows);
     const nextKeys = orderedIndices.map(i => tick.partitionIndex[i]);
 
@@ -110,10 +132,13 @@ export class DataTextureRingBuffer {
       this.data[pixelIdx + 3] = 255;
 
       const sep = key.lastIndexOf(':');
+      const suffix = sep > 0 ? key.substring(sep + 1) : '';
+      const isTopicAggregate = suffix === '*';
       metas[row] = {
         key,
         topic: sep > 0 ? key.substring(0, sep) : key,
-        partitionId: sep > 0 ? Number(key.substring(sep + 1)) || 0 : 0,
+        partitionId: isTopicAggregate ? -1 : (sep > 0 ? Number(suffix) || 0 : 0),
+        aggregated: isTopicAggregate,
         latestRate: rawRate,
         latestLag: tick.metrics.lagRawOffsets[src] ?? 0,
         underReplicated: urp,
@@ -125,7 +150,13 @@ export class DataTextureRingBuffer {
   }
 
   /** Replay a historical batch (e.g. from /api/flow-telemetry/history) cleanly. */
-  loadHistory(history: readonly CompactTopographyTick[], sort: TopographySort, scaleMode: ScaleMode): void {
+  loadHistory(
+    history: readonly CompactTopographyTick[],
+    sort: TopographySort,
+    scaleMode: ScaleMode,
+    aggregateMode: TopographyAggregateMode = 'auto',
+    expandedTopic: string | null = null,
+  ): void {
     this.data.fill(0);
     for (let i = 3; i < this.data.length; i += 4) this.data[i] = 255;
     this.writeCol = 0;
@@ -133,7 +164,7 @@ export class DataTextureRingBuffer {
     this.rowIndexByKey.clear();
     const slice = history.slice(-this.width);
     for (const tick of slice) {
-      this.pushTick(tick, sort, scaleMode);
+      this.pushTick(tick, sort, scaleMode, aggregateMode, expandedTopic);
     }
   }
 }
