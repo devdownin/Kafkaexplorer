@@ -64,7 +64,6 @@ interface LaneRuntime {
  * - Phantom ISR replication conduits beneath each lane
  */
 export class AqueductRenderer implements IKafkaVisualizerRenderer {
-  private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
@@ -112,7 +111,6 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   private readonly uDlqRate = new Float32Array(MAX_AQUEDUCT_LANES);
 
   mount(container: HTMLElement): void {
-    this.container = container;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
 
@@ -559,6 +557,5 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;
-    this.container = null;
   }
 }

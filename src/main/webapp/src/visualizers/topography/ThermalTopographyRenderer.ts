@@ -28,7 +28,6 @@ const RIDGE_HEIGHT_SCALE = 5.4;
  * - Dark opaque occlusion skirts + 3D temporal crosshair plane + double-click drill-down to Aqueduct
  */
 export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
-  private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 260);
@@ -85,7 +84,6 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   }
 
   mount(container: HTMLElement): void {
-    this.container = container;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
 
@@ -411,6 +409,5 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;
-    this.container = null;
   }
 }

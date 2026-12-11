@@ -45,6 +45,8 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.resize(container.clientWidth, container.clientHeight);
+    canvas.addEventListener('pointermove', this.onPointerMove);
+    canvas.addEventListener('pointerleave', this.onPointerLeave);
     canvas.addEventListener('click', this.onClick);
     canvas.addEventListener('dblclick', this.onDoubleClick);
   }
@@ -172,6 +174,15 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
     };
   }
 
+  private onPointerMove = (e: PointerEvent): void => {
+    const entity = this.rowFromEvent(e);
+    this.hoverCb?.(entity ? { entity, clientX: e.clientX, clientY: e.clientY } : null);
+  };
+
+  private onPointerLeave = (): void => {
+    this.hoverCb?.(null);
+  };
+
   private onClick = (e: MouseEvent): void => {
     const entity = this.rowFromEvent(e);
     if (entity) this.selectCb?.(entity);
@@ -184,6 +195,8 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
 
   dispose(): void {
     if (this.canvas) {
+      this.canvas.removeEventListener('pointermove', this.onPointerMove);
+      this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
       this.canvas.removeEventListener('click', this.onClick);
       this.canvas.removeEventListener('dblclick', this.onDoubleClick);
       this.canvas.remove();

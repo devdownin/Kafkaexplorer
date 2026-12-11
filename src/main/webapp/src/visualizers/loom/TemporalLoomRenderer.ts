@@ -59,7 +59,6 @@ interface ThreadMeta {
  * - Rotating Compacted Cloth Beam cylinder with procedural cross-hatch weave shader
  */
 export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
-  private container: HTMLElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
@@ -105,7 +104,6 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   private readonly uCompactionMask = new Float32Array(6);
 
   mount(container: HTMLElement): void {
-    this.container = container;
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
 
@@ -532,6 +530,5 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;
-    this.container = null;
   }
 }
