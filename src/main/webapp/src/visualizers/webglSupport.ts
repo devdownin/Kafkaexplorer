@@ -152,3 +152,34 @@ export function applyCameraPreset(
   }
   camera.lookAt(target);
 }
+
+/**
+ * Coalesces high-frequency pointermove events (120–240 Hz) before expensive 3D raycasting
+ * and React tooltip state updates: skips samples faster than `minIntervalMs` or smaller than
+ * `minDeltaPx` movement.
+ */
+export function createPointerHoverThrottle(minIntervalMs = 32, minDeltaPx = 4): {
+  shouldSample: (clientX: number, clientY: number, nowMs?: number) => boolean;
+  reset: () => void;
+} {
+  let lastTime = -Infinity;
+  let lastX = Number.NaN;
+  let lastY = Number.NaN;
+  return {
+    shouldSample(clientX: number, clientY: number, nowMs = performance.now()): boolean {
+      if (nowMs - lastTime < minIntervalMs) return false;
+      if (!Number.isNaN(lastX) && Math.hypot(clientX - lastX, clientY - lastY) < minDeltaPx) {
+        return false;
+      }
+      lastTime = nowMs;
+      lastX = clientX;
+      lastY = clientY;
+      return true;
+    },
+    reset(): void {
+      lastTime = -Infinity;
+      lastX = Number.NaN;
+      lastY = Number.NaN;
+    },
+  };
+}

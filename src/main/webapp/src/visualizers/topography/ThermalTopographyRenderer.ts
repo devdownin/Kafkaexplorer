@@ -13,7 +13,14 @@ import type {
   SelectedEntity,
   VisualizerOptions,
 } from '../types';
-import { applyCameraPreset, createBloomRig, createTextSprite, disposeObject3D, type BloomRig } from '../webglSupport';
+import {
+  applyCameraPreset,
+  createBloomRig,
+  createPointerHoverThrottle,
+  createTextSprite,
+  disposeObject3D,
+  type BloomRig,
+} from '../webglSupport';
 import { DataTextureRingBuffer, TOPOGRAPHY_MAX_ROWS, TOPOGRAPHY_WIDTH } from './DataTextureRingBuffer';
 import { TOPOGRAPHY_RIDGE_FRAGMENT, TOPOGRAPHY_RIDGE_VERTEX } from './topographyShaders';
 
@@ -61,11 +68,13 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
+  private hoverThrottle = createPointerHoverThrottle(32, 4);
   private rafId: number | null = null;
   private clock = new THREE.Clock();
   private elapsed = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
+  private needsRender = true;
   private zSpacing = 0.72;
 
   constructor() {
@@ -106,6 +115,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 10;
     controls.maxDistance = 120;
+    controls.addEventListener('change', this.markDirty);
     this.controls = controls;
 
     this.bloomRig = createBloomRig(renderer, this.scene, this.camera, w, h, {
@@ -126,9 +136,12 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
     renderer.domElement.addEventListener('click', this.onClick);
     renderer.domElement.addEventListener('dblclick', this.onDoubleClick);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     this.clock.start();
-    this.animate();
+    if (!document.hidden) {
+      this.animate();
+    }
   }
 
   resize(width: number, height: number): void {
@@ -138,6 +151,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     this.camera.updateProjectionMatrix();
     this.renderer?.setSize(w, h);
     this.bloomRig?.resize(w, h);
+    this.needsRender = true;
   }
 
   updateTopology(_topology: FlowTopology): void {
@@ -175,6 +189,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     applyCameraPreset(this.camera, mode, Math.min(75, Math.max(26, depth * 1.15 + 14)));
     this.controls?.target.set(0, 1.5, 0);
     this.controls?.update();
+    this.needsRender = true;
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
@@ -183,6 +198,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       || (options.topographyAggregate !== undefined && options.topographyAggregate !== this.options.topographyAggregate)
       || (options.expandedTopic !== undefined && options.expandedTopic !== this.options.expandedTopic);
     this.options = { ...this.options, ...options };
+    this.needsRender = true;
     if (options.cameraMode) this.setCameraMode(options.cameraMode);
     if (reloadNeeded && this.lastHistory.length > 0) {
       this.ring.loadHistory(
@@ -281,6 +297,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       this.crosshairPlane.scale.set(1, 1, depth / 0.08);
     }
     this.syncTopicLabels();
+    this.needsRender = true;
   }
 
   private syncTopicLabels(): void {
@@ -324,14 +341,33 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       if (this.ridgeMaterial) {
         this.ridgeMaterial.uniforms.uTime.value = this.elapsed;
       }
+      this.needsRender = true;
     }
     this.controls?.update();
-    if (this.renderer) {
+    if (this.renderer && this.needsRender) {
+      this.needsRender = false;
       if (!this.options.performanceMode && this.bloomRig) {
         this.bloomRig.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);
       }
+    }
+  };
+
+  private markDirty = (): void => {
+    this.needsRender = true;
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    } else if (this.renderer && this.rafId === null) {
+      this.clock.getDelta();
+      this.needsRender = true;
+      this.animate();
     }
   };
 
@@ -371,16 +407,22 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   }
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (!this.hoverThrottle.shouldSample(e.clientX, e.clientY)) return;
     const hit = this.pickPoint(e);
     if (this.crosshairPlane) {
       this.crosshairPlane.visible = Boolean(hit);
       if (hit) this.crosshairPlane.position.set(hit.x, (RIDGE_HEIGHT_SCALE + 1.5) * 0.5, 0);
+      this.needsRender = true;
     }
     this.hoverCb?.(hit ? { entity: hit.entity, clientX: e.clientX, clientY: e.clientY, timestampMs: hit.ts } : null);
   };
 
   private onPointerLeave = (): void => {
-    if (this.crosshairPlane) this.crosshairPlane.visible = false;
+    this.hoverThrottle.reset();
+    if (this.crosshairPlane) {
+      this.crosshairPlane.visible = false;
+      this.needsRender = true;
+    }
     this.hoverCb?.(null);
   };
 
@@ -396,6 +438,8 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
 
   dispose(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.controls?.removeEventListener('change', this.markDirty);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);

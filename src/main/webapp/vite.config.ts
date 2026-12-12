@@ -50,6 +50,7 @@ export default defineConfig({
           // et recharts (chunk charts).
           if (/[\\/]node_modules[\\/](clsx|tailwind-merge)[\\/]/.test(id)) return 'ui-utils';
           if (/[\\/]node_modules[\\/]monaco-editor[\\/]/.test(id)) return 'monaco';
+          if (/[\\/]node_modules[\\/]three[\\/]/.test(id)) return 'vendor-three';
           if (/[\\/]node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor)[\\/]/.test(id)) return 'charts';
           if (/[\\/]node_modules[\\/]react(-dom|-router|-router-dom)?[\\/]/.test(id)) return 'react-vendor';
         },

@@ -21,6 +21,7 @@ import {
 import {
   applyCameraPreset,
   createBloomRig,
+  createPointerHoverThrottle,
   createTextSprite,
   disposeObject3D,
   type BloomRig,
@@ -75,6 +76,8 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   private particleMaterial: THREE.ShaderMaterial | null = null;
   private turbines: THREE.Object3D[] = [];
   private isrMeshes: THREE.Mesh[] = [];
+  private isrHealthyMat: THREE.MeshStandardMaterial | null = null;
+  private isrDegradedMat: THREE.MeshStandardMaterial | null = null;
   private dlqMeshes: Map<string, THREE.Mesh> = new Map();
   private pickables: THREE.Object3D[] = [];
 
@@ -98,11 +101,13 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
+  private hoverThrottle = createPointerHoverThrottle(32, 4);
   private rafId: number | null = null;
   private clock = new THREE.Clock();
   private elapsed = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
+  private needsRender = true;
   private governor = new AdaptiveFpsGovernor();
 
   private readonly uBackpressure = new Float32Array(MAX_AQUEDUCT_LANES);
@@ -135,6 +140,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 8;
     controls.maxDistance = 80;
+    controls.addEventListener('change', this.markDirty);
     this.controls = controls;
 
     this.bloomRig = createBloomRig(renderer, this.scene, this.camera, w, h, {
@@ -156,12 +162,15 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     renderer.domElement.addEventListener('click', this.onClick);
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     if (this.topology) {
       this.rebuildScene(this.topology);
     }
     this.clock.start();
-    this.animate();
+    if (!document.hidden) {
+      this.animate();
+    }
   }
 
   resize(width: number, height: number): void {
@@ -171,6 +180,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     this.camera.updateProjectionMatrix();
     this.renderer?.setSize(w, h);
     this.bloomRig?.resize(w, h);
+    this.needsRender = true;
   }
 
   updateTopology(topology: FlowTopology): void {
@@ -238,11 +248,13 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     applyCameraPreset(this.camera, mode, dist);
     this.controls?.target.set(0, 0, 0);
     this.controls?.update();
+    this.needsRender = true;
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
     const prevMaxTopics = this.options.maxTopics;
     this.options = { ...this.options, ...options };
+    this.needsRender = true;
     if (options.cameraMode) {
       this.setCameraMode(options.cameraMode);
     }
@@ -302,10 +314,10 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
     const halfLen = AQUEDUCT_LENGTH / 2;
 
-    // Topic glass troughs & lateral DLQ spillways
+    // Topic glass troughs & lateral DLQ spillways (share glassMat across troughs)
     for (const group of this.layout.topics) {
       const troughGeo = new THREE.BoxGeometry(AQUEDUCT_LENGTH, 0.72, group.totalWidth + 0.3);
-      const trough = new THREE.Mesh(troughGeo, glassMat.clone());
+      const trough = new THREE.Mesh(troughGeo, glassMat);
       trough.position.set(0, 0.36, group.zCenter);
       this.rootGroup.add(trough);
 
@@ -339,35 +351,45 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       }
     }
 
-    // Per-partition lane bed, ISR phantom conduit, and sluice/turbine gate
+    // Per-partition lane bed, ISR phantom conduit, and sluice/turbine gate (shared materials)
     const laneFloorGeo = new THREE.BoxGeometry(AQUEDUCT_LENGTH - 0.4, 0.08, LANE_WIDTH * 0.88);
+    const laneFloorMat = new THREE.MeshStandardMaterial({ color: '#0b1c30', metalness: 0.4, roughness: 0.5 });
     const isrGeo = new THREE.CylinderGeometry(0.11, 0.11, AQUEDUCT_LENGTH - 0.8, 8);
     isrGeo.rotateZ(Math.PI / 2);
+    this.isrHealthyMat = new THREE.MeshStandardMaterial({
+      color: '#1b6ca8',
+      emissive: '#00aaff',
+      emissiveIntensity: 0.3,
+      transparent: true,
+      opacity: 0.7,
+    });
+    this.isrDegradedMat = new THREE.MeshStandardMaterial({
+      color: '#7a4400',
+      emissive: '#ff9900',
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.85,
+    });
     const turbineGeo = new THREE.TorusGeometry(0.32, 0.07, 8, 16);
+    const turbineMat = new THREE.MeshStandardMaterial({
+      color: '#5ec8ff',
+      emissive: '#0099ff',
+      emissiveIntensity: 0.55,
+      metalness: 0.7,
+      roughness: 0.25,
+    });
 
     for (const lane of this.layout.lanes) {
       this.uLaneZ[lane.index] = lane.z;
 
-      const floor = new THREE.Mesh(
-        laneFloorGeo,
-        new THREE.MeshStandardMaterial({ color: '#0b1c30', metalness: 0.4, roughness: 0.5 }),
-      );
+      const floor = new THREE.Mesh(laneFloorGeo, laneFloorMat);
       floor.position.set(0, 0.04, lane.z);
       floor.userData = { pickKind: 'partition', laneIndex: lane.index };
       this.rootGroup.add(floor);
       this.pickables.push(floor);
 
       // Phantom ISR replication conduit underneath the lane
-      const isrMesh = new THREE.Mesh(
-        isrGeo,
-        new THREE.MeshStandardMaterial({
-          color: '#1b6ca8',
-          emissive: '#00aaff',
-          emissiveIntensity: 0.35,
-          transparent: true,
-          opacity: 0.7,
-        }),
-      );
+      const isrMesh = new THREE.Mesh(isrGeo, this.isrHealthyMat);
       isrMesh.position.set(0, -0.32, lane.z);
       this.rootGroup.add(isrMesh);
       this.isrMeshes.push(isrMesh);
@@ -375,16 +397,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       // Sluice gate + rotating consumer turbine at the outlet (+X)
       const gateGroup = new THREE.Group();
       gateGroup.position.set(halfLen - 0.35, 0.42, lane.z);
-      const turbine = new THREE.Mesh(
-        turbineGeo,
-        new THREE.MeshStandardMaterial({
-          color: '#5ec8ff',
-          emissive: '#0099ff',
-          emissiveIntensity: 0.55,
-          metalness: 0.7,
-          roughness: 0.25,
-        }),
-      );
+      const turbine = new THREE.Mesh(turbineGeo, turbineMat);
       turbine.rotation.y = Math.PI / 2;
       turbine.userData = { pickKind: 'consumer', laneIndex: lane.index };
       gateGroup.add(turbine);
@@ -477,16 +490,14 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
           turbine.rotation.x += dt * (0.4 + rt.currentConsumeRate * 7.5);
         }
         const isr = this.isrMeshes[i];
-        if (isr) {
-          const mat = isr.material as THREE.MeshStandardMaterial;
-          if (rt.underReplicated) {
-            mat.emissive.set('#ff9900');
-            mat.emissiveIntensity = 0.5 + 0.5 * Math.sin(this.elapsed * 8.0);
-          } else {
-            mat.emissive.set('#00aaff');
-            mat.emissiveIntensity = 0.3;
-          }
+        if (isr && this.isrHealthyMat && this.isrDegradedMat) {
+          const desired = rt.underReplicated ? this.isrDegradedMat : this.isrHealthyMat;
+          if (isr.material !== desired) isr.material = desired;
         }
+      }
+
+      if (this.isrDegradedMat) {
+        this.isrDegradedMat.emissiveIntensity = 0.5 + 0.5 * Math.sin(this.elapsed * 8.0);
       }
 
       for (const [topic, mesh] of this.dlqMeshes) {
@@ -499,15 +510,34 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       if (this.particleMaterial) {
         this.particleMaterial.uniforms.uTime.value = this.elapsed;
       }
+      this.needsRender = true;
     }
 
     this.controls?.update();
-    if (this.renderer) {
+    if (this.renderer && this.needsRender) {
+      this.needsRender = false;
       if (!this.options.performanceMode && this.bloomRig) {
         this.bloomRig.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);
       }
+    }
+  };
+
+  private markDirty = (): void => {
+    this.needsRender = true;
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    } else if (this.renderer && this.rafId === null) {
+      this.clock.getDelta();
+      this.needsRender = true;
+      this.animate();
     }
   };
 
@@ -528,6 +558,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   }
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (!this.hoverThrottle.shouldSample(e.clientX, e.clientY)) return;
     const entity = this.pick(e);
     if (this.renderer) {
       this.renderer.domElement.style.cursor = entity ? 'pointer' : 'grab';
@@ -536,6 +567,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   };
 
   private onPointerLeave = (): void => {
+    this.hoverThrottle.reset();
     this.hoverCb?.(null);
   };
 
@@ -546,6 +578,8 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
   dispose(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.controls?.removeEventListener('change', this.markDirty);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('click', this.onClick);
@@ -554,6 +588,8 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     }
     this.controls?.dispose();
     this.bloomRig?.dispose();
+    this.isrHealthyMat?.dispose();
+    this.isrDegradedMat?.dispose();
     disposeObject3D(this.scene);
     this.renderer?.dispose();
     this.renderer = null;

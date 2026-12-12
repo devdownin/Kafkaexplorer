@@ -13,7 +13,14 @@ import type {
   VisualizerOptions,
 } from '../types';
 import { computeBackpressure, lerp, normalizeThroughput } from '../visualizerLogic';
-import { applyCameraPreset, createBloomRig, createTextSprite, disposeObject3D, type BloomRig } from '../webglSupport';
+import {
+  applyCameraPreset,
+  createBloomRig,
+  createPointerHoverThrottle,
+  createTextSprite,
+  disposeObject3D,
+  type BloomRig,
+} from '../webglSupport';
 import {
   LOOM_CLOTH_FRAGMENT,
   LOOM_CLOTH_VERTEX,
@@ -91,11 +98,13 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
+  private hoverThrottle = createPointerHoverThrottle(32, 4);
   private rafId: number | null = null;
   private clock = new THREE.Clock();
   private elapsed = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
+  private needsRender = true;
 
   private readonly uLag = new Float32Array(LOOM_MAX_THREADS);
   private readonly uRebalance = new Float32Array(LOOM_MAX_THREADS);
@@ -126,6 +135,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 8;
     controls.maxDistance = 85;
+    controls.addEventListener('change', this.markDirty);
     this.controls = controls;
 
     this.bloomRig = createBloomRig(renderer, this.scene, this.camera, w, h, {
@@ -147,10 +157,13 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
     renderer.domElement.addEventListener('click', this.onClick);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     if (this.topology) this.rebuildScene(this.topology);
     this.clock.start();
-    this.animate();
+    if (!document.hidden) {
+      this.animate();
+    }
   }
 
   resize(width: number, height: number): void {
@@ -160,6 +173,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     this.camera.updateProjectionMatrix();
     this.renderer?.setSize(w, h);
     this.bloomRig?.resize(w, h);
+    this.needsRender = true;
   }
 
   updateTopology(topology: FlowTopology): void {
@@ -212,11 +226,13 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     applyCameraPreset(this.camera, mode, 28);
     this.controls?.target.set(0, 0, 0);
     this.controls?.update();
+    this.needsRender = true;
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
     const prevMax = this.options.maxTopics;
     this.options = { ...this.options, ...options };
+    this.needsRender = true;
     if (options.cameraMode) this.setCameraMode(options.cameraMode);
     if (options.maxTopics !== undefined && options.maxTopics !== prevMax && this.topology) {
       this.rebuildScene(this.topology);
@@ -464,15 +480,34 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
 
       if (this.threadMaterial) this.threadMaterial.uniforms.uTime.value = this.elapsed;
       if (this.clothMaterial) this.clothMaterial.uniforms.uTime.value = this.elapsed;
+      this.needsRender = true;
     }
 
     this.controls?.update();
-    if (this.renderer) {
+    if (this.renderer && this.needsRender) {
+      this.needsRender = false;
       if (!this.options.performanceMode && this.bloomRig) {
         this.bloomRig.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);
       }
+    }
+  };
+
+  private markDirty = (): void => {
+    this.needsRender = true;
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    } else if (this.renderer && this.rafId === null) {
+      this.clock.getDelta();
+      this.needsRender = true;
+      this.animate();
     }
   };
 
@@ -506,12 +541,16 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   }
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (!this.hoverThrottle.shouldSample(e.clientX, e.clientY)) return;
     const entity = this.pick(e);
     if (this.renderer) this.renderer.domElement.style.cursor = entity ? 'pointer' : 'grab';
     this.hoverCb?.(entity ? { entity, clientX: e.clientX, clientY: e.clientY } : null);
   };
 
-  private onPointerLeave = (): void => { this.hoverCb?.(null); };
+  private onPointerLeave = (): void => {
+    this.hoverThrottle.reset();
+    this.hoverCb?.(null);
+  };
   private onClick = (e: MouseEvent): void => {
     const entity = this.pick(e);
     if (entity) this.selectCb?.(entity);
@@ -519,6 +558,8 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
 
   dispose(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.controls?.removeEventListener('change', this.markDirty);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);
