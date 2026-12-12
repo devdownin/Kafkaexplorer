@@ -7,14 +7,16 @@ import {
   aggregateCompactTickByTopic,
   bioluminescentColorHex,
   buildFlowStudioQuery,
+  buildSparklinePath,
   computeBackpressure,
+  detectFlowHotspots,
   normalizeThroughput,
   readFlowStudioQuery,
   selectTopTopics,
   sortTopographyRows,
   thermalColorRgb,
 } from './visualizerLogic';
-import type { CompactTopographyTick, TopicTelemetry } from './types';
+import type { CompactTopographyTick, FlowTelemetryTick, TopicTelemetry } from './types';
 
 describe('visualizerLogic', () => {
   it('round-trips view, topics, and mock flag through URL query', () => {
@@ -101,5 +103,42 @@ describe('visualizerLogic', () => {
     expect(gov.sample(40, 1.5)).toBe(1.0);
     expect(gov.sample(40, 1.6)).toBeCloseTo(0.65);
     expect(gov.sample(60, 1.0)).toBeCloseTo(0.65);
+  });
+
+  it('detects and ranks DLQ, URP, rebalance, and high-lag hotspots', () => {
+    const tick: FlowTelemetryTick = {
+      timestamp: 1000,
+      simulated: true,
+      cluster: { throughputMsgPerSec: 1200, activeBrokers: 3, totalPartitions: 2, rebalancingActive: true },
+      topics: [{
+        name: 'orders.events',
+        dlqTopic: 'orders.events.dlq',
+        dlqRateMsgPerSec: 12,
+        cleanupPolicy: 'delete',
+        partitions: [
+          {
+            id: 0, leaderBrokerId: 1, isrCount: 2, replicaCount: 3, producerRateMsgPerSec: 800, compactionActive: false,
+            consumers: [{ groupId: 'g1', lagOffsets: 25_000, lagDelayMs: 5000, consumeRateMsgPerSec: 400, state: 'REBALANCING', status: 'REBALANCING' }],
+          },
+          {
+            id: 1, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 400, compactionActive: false,
+            consumers: [{ groupId: 'g1', lagOffsets: 100, lagDelayMs: 10, consumeRateMsgPerSec: 400, state: 'STABLE', status: 'HEALTHY' }],
+          },
+        ],
+      }],
+    };
+
+    const hotspots = detectFlowHotspots(tick);
+    expect(hotspots.map(h => h.category)).toEqual(['dlq', 'urp', 'lag', 'rebalance']);
+    expect(hotspots[0].severity).toBe('critical');
+    expect(hotspots[3].severity).toBe('warning');
+    expect(detectFlowHotspots(null)).toEqual([]);
+  });
+
+  it('builds a normalized SVG sparkline path without NaN', () => {
+    expect(buildSparklinePath([10], 100, 32)).toBe('');
+    const path = buildSparklinePath([0, 50, 100], 104, 34, 2);
+    expect(path).toBe('M2.0,32.0 L52.0,17.0 L102.0,2.0');
+    expect(buildSparklinePath([0, 0, 0], 104, 34, 2)).toBe('M2.0,32.0 L52.0,32.0 L102.0,32.0');
   });
 });

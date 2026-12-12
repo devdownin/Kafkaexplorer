@@ -5,6 +5,7 @@ import type {
   CompactTopographyTick,
   FlowTelemetryTick,
   ScaleMode,
+  SelectedEntity,
   TopicTelemetry,
   TopographySort,
   VisualizerKind,
@@ -264,4 +265,149 @@ export function summarizeClusterTick(tick: FlowTelemetryTick | null): {
     brokers: tick.cluster.activeBrokers,
     rebalancing: tick.cluster.rebalancingActive,
   };
+}
+
+export interface FlowHotspot {
+  id: string;
+  severity: 'critical' | 'warning';
+  category: 'dlq' | 'urp' | 'rebalance' | 'lag';
+  topic: string;
+  partitionId?: number;
+  summary: string;
+  score: number;
+  entity: SelectedEntity;
+}
+
+/**
+ * Extracts actionable real-time anomalies (active DLQ spillovers, under-replicated partitions,
+ * consumer group rebalances, and elevated lag) from the latest telemetry tick, ordered by severity.
+ */
+export function detectFlowHotspots(tick: FlowTelemetryTick | null, maxItems = 12): FlowHotspot[] {
+  if (!tick) return [];
+  const hotspots: FlowHotspot[] = [];
+
+  for (const t of tick.topics) {
+    if (t.dlqTopic && t.dlqRateMsgPerSec > 0) {
+      hotspots.push({
+        id: `dlq:${t.name}`,
+        severity: 'critical',
+        category: 'dlq',
+        topic: t.name,
+        summary: `DLQ active (${formatRate(t.dlqRateMsgPerSec)})`,
+        score: 1_000_000 + t.dlqRateMsgPerSec,
+        entity: {
+          kind: 'dlq',
+          topic: t.name,
+          dlqTopic: t.dlqTopic,
+          dlqRateMsgPerSec: t.dlqRateMsgPerSec,
+          cleanupPolicy: t.cleanupPolicy,
+        },
+      });
+    }
+
+    for (const p of t.partitions) {
+      const lead = p.consumers[0];
+      const maxLag = p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0);
+
+      if (p.isrCount < p.replicaCount) {
+        hotspots.push({
+          id: `urp:${t.name}:${p.id}`,
+          severity: 'critical',
+          category: 'urp',
+          topic: t.name,
+          partitionId: p.id,
+          summary: `Under-replicated (ISR ${p.isrCount}/${p.replicaCount})`,
+          score: 900_000 + (p.replicaCount - p.isrCount) * 1000,
+          entity: {
+            kind: 'partition',
+            topic: t.name,
+            partitionId: p.id,
+            leaderBrokerId: p.leaderBrokerId,
+            isrCount: p.isrCount,
+            replicaCount: p.replicaCount,
+            producerRateMsgPerSec: p.producerRateMsgPerSec,
+            lagOffsets: maxLag,
+            cleanupPolicy: t.cleanupPolicy,
+          },
+        });
+      }
+
+      const rebal = p.consumers.find(c => c.status === 'REBALANCING' || c.state.includes('REBALANCE'));
+      if (rebal) {
+        hotspots.push({
+          id: `rebal:${t.name}:${p.id}:${rebal.groupId}`,
+          severity: 'warning',
+          category: 'rebalance',
+          topic: t.name,
+          partitionId: p.id,
+          summary: `Rebalancing (${rebal.groupId})`,
+          score: 500_000 + rebal.lagOffsets,
+          entity: {
+            kind: 'consumer',
+            topic: t.name,
+            partitionId: p.id,
+            groupId: rebal.groupId,
+            lagOffsets: rebal.lagOffsets,
+            consumeRateMsgPerSec: rebal.consumeRateMsgPerSec,
+            consumerState: rebal.state,
+          },
+        });
+      }
+
+      if (maxLag >= 5_000) {
+        hotspots.push({
+          id: `lag:${t.name}:${p.id}`,
+          severity: maxLag >= 20_000 ? 'critical' : 'warning',
+          category: 'lag',
+          topic: t.name,
+          partitionId: p.id,
+          summary: `Lag ${maxLag.toLocaleString()} offsets`,
+          score: maxLag,
+          entity: {
+            kind: 'partition',
+            topic: t.name,
+            partitionId: p.id,
+            leaderBrokerId: p.leaderBrokerId,
+            isrCount: p.isrCount,
+            replicaCount: p.replicaCount,
+            producerRateMsgPerSec: p.producerRateMsgPerSec,
+            lagOffsets: maxLag,
+            lagDelayMs: lead?.lagDelayMs ?? null,
+            cleanupPolicy: t.cleanupPolicy,
+          },
+        });
+      }
+    }
+  }
+
+  return hotspots
+    .sort((a, b) => (a.severity === b.severity ? b.score - a.score : a.severity === 'critical' ? -1 : 1))
+    .slice(0, maxItems);
+}
+
+/**
+ * Generates an SVG path string (`M x0,y0 L x1,y1 ...`) for a compact sparkline.
+ * Returns an empty string when fewer than 2 samples are available.
+ */
+export function buildSparklinePath(
+  values: readonly number[],
+  width: number,
+  height: number,
+  pad = 2,
+): string {
+  if (values.length < 2 || width <= pad * 2 || height <= pad * 2) return '';
+  const maxVal = values.reduce((m, v) => (Number.isFinite(v) && v > m ? v : m), 0);
+  const innerW = width - pad * 2;
+  const innerH = height - pad * 2;
+  const stepX = innerW / (values.length - 1);
+
+  return values
+    .map((v, i) => {
+      const safe = Number.isFinite(v) && v > 0 ? v : 0;
+      const norm = maxVal > 0 ? safe / maxVal : 0;
+      const x = pad + i * stepX;
+      const y = height - pad - norm * innerH;
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
 }

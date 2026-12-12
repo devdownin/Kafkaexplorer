@@ -4,6 +4,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Badge, Button, GlassPopover } from '../components/ui';
+import { copyText } from '../clipboard';
+import {
+  ChromaticLegend,
+  HotspotsPopover,
+  MiniSparkline,
+  ShortcutsHelpPopover,
+} from '../components/flow/FlowStudioOverlays';
 import type {
   CameraMode,
   CompactTopographyTick,
@@ -19,6 +26,7 @@ import type {
 } from '../visualizers/types';
 import {
   buildFlowStudioQuery,
+  detectFlowHotspots,
   formatRate,
   readFlowStudioQuery,
   summarizeClusterTick,
@@ -76,12 +84,16 @@ const FlowStudio: React.FC = () => {
   const [streamError, setStreamError] = useState<string | null>(null);
   const [topology, setTopology] = useState<FlowTopology | null>(null);
   const [latestTick, setLatestTick] = useState<FlowTelemetryTick | null>(null);
+  const [tickRing, setTickRing] = useState<FlowTelemetryTick[]>([]);
   const [fps, setFps] = useState<number>(60);
   const [selected, setSelected] = useState<SelectedEntity | null>(null);
   const [hovered, setHovered] = useState<HoveredEntity | null>(null);
-  const [topicFilterOpen, setTopicFilterOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'none' | 'topics' | 'display' | 'hotspots' | 'help'>('none');
+  const [wallboard, setWallboard] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const webgl2 = useMemo(() => isWebGL2Available(), []);
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<IKafkaVisualizerRenderer | null>(null);
   const historyRef = useRef<CompactTopographyTick[]>([]);
@@ -99,6 +111,47 @@ const FlowStudio: React.FC = () => {
     setSelectedTopics([topic]);
     setView('aqueduct');
   }, []);
+
+  const recenterCamera = useCallback(() => {
+    rendererRef.current?.setCameraMode(cameraMode);
+  }, [cameraMode]);
+
+  const toggleWallboard = useCallback(() => {
+    setWallboard(prev => {
+      const next = !prev;
+      if (next && rootRef.current?.requestFullscreen && !document.fullscreenElement) {
+        rootRef.current.requestFullscreen().catch(() => { /* fallback to CSS wallboard */ });
+      } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => { /* ignore */ });
+      }
+      return next;
+    });
+  }, []);
+
+  // Keyboard shortcuts: 1/2/3 switch view, Space pause, R recenter, F fullscreen, ? help, Esc close
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '1') { setView('aqueduct'); setSelected(null); }
+      else if (e.key === '2') { setView('topography'); setSelected(null); }
+      else if (e.key === '3') { setView('loom'); setSelected(null); }
+      else if (e.key === ' ') { e.preventDefault(); setPaused(p => !p); }
+      else if (e.key === 'r' || e.key === 'R') { recenterCamera(); }
+      else if (e.key === 'f' || e.key === 'F') { toggleWallboard(); }
+      else if (e.key === '?') { setOpenMenu(m => (m === 'help' ? 'none' : 'help')); }
+      else if (e.key === 'Escape') {
+        setOpenMenu('none');
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [recenterCamera, toggleWallboard]);
 
   // Mount & hot-swap the active IKafkaVisualizerRenderer
   useEffect(() => {
@@ -179,6 +232,7 @@ const FlowStudio: React.FC = () => {
       },
       onTick: (tick, compact) => {
         setLatestTick(tick);
+        setTickRing(prev => [...prev.slice(-29), tick]);
         historyRef.current = [...historyRef.current.slice(-119), compact];
         rendererRef.current?.pushTelemetryTick(tick, compact);
       },
@@ -189,14 +243,52 @@ const FlowStudio: React.FC = () => {
   }, [mockMode, topicsKey]);
 
   const summary = useMemo(() => summarizeClusterTick(latestTick), [latestTick]);
+  const hotspots = useMemo(() => detectFlowHotspots(latestTick), [latestTick]);
+  const criticalCount = useMemo(() => hotspots.filter(h => h.severity === 'critical').length, [hotspots]);
   const availableTopics = useMemo(() => (topology?.topics ?? []).map(t => t.name), [topology]);
+
+  const selectedSeries = useMemo(() => {
+    if (!selected) return { rates: [] as number[], lags: [] as number[] };
+    const rates: number[] = [];
+    const lags: number[] = [];
+    for (const tick of tickRing) {
+      const topic = tick.topics.find(t => t.name === selected.topic);
+      if (!topic) continue;
+      if (selected.partitionId !== undefined) {
+        const part = topic.partitions.find(p => p.id === selected.partitionId);
+        if (!part) continue;
+        rates.push(part.producerRateMsgPerSec);
+        lags.push(part.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0));
+      } else {
+        let sumRate = 0;
+        let maxLag = 0;
+        for (const part of topic.partitions) {
+          sumRate += part.producerRateMsgPerSec;
+          maxLag = Math.max(maxLag, part.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0));
+        }
+        rates.push(sumRate);
+        lags.push(maxLag);
+      }
+    }
+    return { rates, lags };
+  }, [selected, tickRing]);
 
   const toggleTopic = (name: string) => {
     setSelectedTopics(prev => (prev.includes(name) ? prev.filter(t => t !== name) : [...prev, name].slice(0, 6)));
   };
 
+  const handleCopyShareLink = async () => {
+    await copyText(window.location.href);
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
+
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'flex', overflow: 'hidden' }} className="bg-[#050810]">
+    <div
+      ref={rootRef}
+      style={wallboard ? undefined : { position: 'absolute', inset: 0, display: 'flex', overflow: 'hidden' }}
+      className={wallboard ? 'fixed inset-0 z-50 flex overflow-hidden bg-[#050810]' : 'bg-[#050810]'}
+    >
       {/* Main 3D / 2D Canvas */}
       <main className="flex-1 relative overflow-hidden">
         <div ref={canvasHostRef} className="w-full h-full" aria-label={`Flow Studio — ${VIEW_META[view].label}`} />
@@ -245,25 +337,33 @@ const FlowStudio: React.FC = () => {
             {mockMode && <Badge tone="primary">Demo</Badge>}
           </div>
 
+          {/* Clickable Hotspots pill */}
+          <button
+            type="button"
+            onClick={() => setOpenMenu(m => (m === 'hotspots' ? 'none' : 'hotspots'))}
+            aria-expanded={openMenu === 'hotspots'}
+            className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium backdrop-blur-md transition-colors ${
+              criticalCount > 0
+                ? 'bg-error/15 border-error/60 text-error hover:bg-error/25'
+                : hotspots.length > 0
+                  ? 'bg-warning/15 border-warning/60 text-warning hover:bg-warning/25'
+                  : 'bg-surface-container/85 border-outline-variant/60 text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
+              {hotspots.length > 0 ? 'warning' : 'verified'}
+            </span>
+            <span>
+              {hotspots.length > 0 ? `${hotspots.length} hotspot${hotspots.length > 1 ? 's' : ''}` : 'Sain'}
+            </span>
+          </button>
+
           {/* Playback & Mode controls */}
           <div className="pointer-events-auto ml-auto flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="outline" icon={paused ? 'play_arrow' : 'pause'}
               onClick={() => setPaused(p => !p)}>
               {paused ? 'Resume' : 'Pause'}
             </Button>
-
-            {webgl2 && (
-              <select
-                aria-label="Camera preset"
-                value={cameraMode}
-                onChange={e => setCameraMode(e.target.value as CameraMode)}
-                className="kse-input kse-select h-8 px-2 rounded-md border border-outline-variant bg-surface-container/90 text-xs text-on-surface"
-              >
-                <option value="ISOMETRIC">Isometric</option>
-                <option value="FREE">Perspective</option>
-                <option value="TOP_DOWN">Top-Down</option>
-              </select>
-            )}
 
             {view === 'topography' && (
               <>
@@ -276,19 +376,6 @@ const FlowStudio: React.FC = () => {
                   <option value="topic">Sort: Topic</option>
                   <option value="lag">Sort: Lag ↓</option>
                   <option value="throughput">Sort: Throughput ↓</option>
-                </select>
-                <select
-                  aria-label="Ridge grouping"
-                  value={topographyAggregate}
-                  onChange={e => {
-                    setTopographyAggregate(e.target.value as TopographyAggregateMode);
-                    setExpandedTopic(null);
-                  }}
-                  className="kse-input kse-select h-8 px-2 rounded-md border border-outline-variant bg-surface-container/90 text-xs text-on-surface"
-                >
-                  <option value="auto">Group: Auto (&gt;256)</option>
-                  <option value="topic">Group: Topics</option>
-                  <option value="partition">Group: Partitions</option>
                 </select>
                 <Button size="sm" variant="outline" onClick={() => setScaleMode(s => (s === 'log' ? 'linear' : 'log'))}>
                   Scale: {scaleMode === 'log' ? 'Log' : 'Linear'}
@@ -303,27 +390,44 @@ const FlowStudio: React.FC = () => {
               </Button>
             )}
 
-            <Button size="sm" variant={topicFilterOpen ? 'primary' : 'outline'} icon="filter_list"
-              onClick={() => setTopicFilterOpen(o => !o)}>
+            <Button size="sm" variant={openMenu === 'topics' ? 'primary' : 'outline'} icon="filter_list"
+              onClick={() => setOpenMenu(m => (m === 'topics' ? 'none' : 'topics'))}>
               Topics {selectedTopics.length > 0 ? `(${selectedTopics.length})` : ''}
             </Button>
 
-            <Button size="sm" variant={performanceMode ? 'primary' : 'outline'}
-              title="Disable Bloom post-processing and reduce particle count for integrated GPUs"
-              onClick={() => setPerformanceMode(p => !p)}>
-              Perf Mode
+            <Button size="sm" variant={openMenu === 'display' ? 'primary' : 'outline'} icon="tune"
+              onClick={() => setOpenMenu(m => (m === 'display' ? 'none' : 'display'))}>
+              Display
             </Button>
 
-            <Button size="sm" variant={mockMode ? 'primary' : 'outline'}
-              title="Toggle built-in deterministic telemetry simulator"
-              onClick={() => setMockMode(m => !m)}>
-              {mockMode ? 'Live Cluster' : 'Simulator'}
-            </Button>
+            <Button size="sm" variant={wallboard ? 'primary' : 'outline'}
+              icon={wallboard ? 'fullscreen_exit' : 'fullscreen'}
+              title="Toggle fullscreen wallboard mode (F)"
+              aria-label="Toggle fullscreen"
+              onClick={toggleWallboard}
+            />
+
+            <Button size="sm" variant={openMenu === 'help' ? 'primary' : 'outline'}
+              icon="help"
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+              onClick={() => setOpenMenu(m => (m === 'help' ? 'none' : 'help'))}
+            />
           </div>
         </div>
 
+        {/* Hotspots popover */}
+        {openMenu === 'hotspots' && (
+          <HotspotsPopover
+            hotspots={hotspots}
+            onSelect={entity => setSelected(entity)}
+            onIsolate={topic => setSelectedTopics([topic])}
+            onClose={() => setOpenMenu('none')}
+          />
+        )}
+
         {/* Topic filter popover */}
-        {topicFilterOpen && (
+        {openMenu === 'topics' && (
           <div className="absolute top-16 right-3 z-30 w-72 max-h-72 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
@@ -354,6 +458,81 @@ const FlowStudio: React.FC = () => {
           </div>
         )}
 
+        {/* Display settings popover (Camera, Grouping, Perf Mode, Simulator) */}
+        {openMenu === 'display' && (
+          <div
+            role="dialog"
+            aria-label="Display settings"
+            className="absolute top-16 right-3 z-30 w-72 bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                Affichage &amp; Source
+              </span>
+              <button type="button" onClick={() => setOpenMenu('none')} aria-label="Close display settings"
+                className="text-on-surface-variant hover:text-on-surface">
+                <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
+              </button>
+            </div>
+
+            {webgl2 && (
+              <div className="space-y-1">
+                <label htmlFor="flow-camera-preset" className="text-[11px] text-on-surface-variant">Camera preset</label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    id="flow-camera-preset"
+                    aria-label="Camera preset"
+                    value={cameraMode}
+                    onChange={e => setCameraMode(e.target.value as CameraMode)}
+                    className="kse-input kse-select h-8 flex-1 px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
+                  >
+                    <option value="ISOMETRIC">Isometric</option>
+                    <option value="FREE">Perspective</option>
+                    <option value="TOP_DOWN">Top-Down</option>
+                  </select>
+                  <Button size="sm" variant="outline" onClick={recenterCamera} title="Recenter camera (R)">
+                    Reset
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {view === 'topography' && (
+              <div className="space-y-1">
+                <label htmlFor="flow-ridge-group" className="text-[11px] text-on-surface-variant">Ridge grouping</label>
+                <select
+                  id="flow-ridge-group"
+                  aria-label="Ridge grouping"
+                  value={topographyAggregate}
+                  onChange={e => {
+                    setTopographyAggregate(e.target.value as TopographyAggregateMode);
+                    setExpandedTopic(null);
+                  }}
+                  className="kse-input kse-select h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
+                >
+                  <option value="auto">Auto (&gt;256 partitions)</option>
+                  <option value="topic">Group by topic</option>
+                  <option value="partition">All partitions</option>
+                </select>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-outline-variant/40 flex flex-col gap-2">
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span className="text-on-surface-variant">Perf Mode (no Bloom)</span>
+                <input type="checkbox" checked={performanceMode} onChange={() => setPerformanceMode(p => !p)} />
+              </label>
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span className="text-on-surface-variant">Simulator mode (demo)</span>
+                <input type="checkbox" checked={mockMode} onChange={() => setMockMode(m => !m)} />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* Keyboard shortcuts popover */}
+        {openMenu === 'help' && <ShortcutsHelpPopover onClose={() => setOpenMenu('none')} />}
+
         {/* Error notice */}
         {streamError && !mockMode && (
           <div role="alert" className="absolute bottom-4 left-4 z-20 max-w-md bg-error/15 border border-error/40 text-error px-3 py-2 rounded-lg text-xs flex items-center gap-2">
@@ -365,12 +544,8 @@ const FlowStudio: React.FC = () => {
           </div>
         )}
 
-        {/* Subtle legend at bottom-left */}
-        <div className="absolute bottom-4 left-4 z-10 pointer-events-none bg-surface-container/80 backdrop-blur-xs border border-outline-variant/50 rounded-lg px-3 py-1.5 text-[11px] text-on-surface-variant">
-          <span className="font-semibold text-on-surface">{VIEW_META[view].label}</span>
-          {' — '}{VIEW_META[view].subtitle}
-          {view === 'topography' && ' · Double-clic sur une crête → Aqueduc'}
-        </div>
+        {/* Context-aware chromatic legend at bottom-left */}
+        <ChromaticLegend view={view} />
 
         {/* Hover tooltip */}
         {hovered && (
@@ -435,6 +610,22 @@ const FlowStudio: React.FC = () => {
           </div>
 
           <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-3 text-xs">
+            {/* Rolling real-time mini-sparklines */}
+            <div className="space-y-2">
+              <MiniSparkline
+                label="Ingestion (30 ticks)"
+                values={selectedSeries.rates}
+                stroke="#00f0ff"
+                currentText={formatRate(selected.producerRateMsgPerSec ?? 0)}
+              />
+              <MiniSparkline
+                label="Consumer lag (30 ticks)"
+                values={selectedSeries.lags}
+                stroke="#ff9900"
+                currentText={`${(selected.lagOffsets ?? 0).toLocaleString()} offsets`}
+              />
+            </div>
+
             <dl className="space-y-2 font-mono">
               {selected.groupId && (
                 <div className="flex justify-between"><dt className="text-outline">Consumer Group</dt><dd className="text-on-surface">{selected.groupId}</dd></div>
@@ -468,6 +659,16 @@ const FlowStudio: React.FC = () => {
             </dl>
 
             <div className="pt-3 border-t border-outline-variant/40 flex flex-col gap-2">
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" variant="outline" icon="filter_center_focus" className="flex-1"
+                  onClick={() => setSelectedTopics([selected.topic])}>
+                  Isoler ce topic
+                </Button>
+                <Button size="sm" variant="outline" icon={copiedLink ? 'check' : 'link'}
+                  onClick={handleCopyShareLink}>
+                  {copiedLink ? 'Copié' : 'Lien'}
+                </Button>
+              </div>
               {view !== 'aqueduct' && (
                 <Button size="sm" variant="primary" icon="water" onClick={() => drillDownToAqueduct(selected.topic)}>
                   Inspect in Aqueduct

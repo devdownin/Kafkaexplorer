@@ -63,5 +63,17 @@ describe('FlowStudio page', () => {
     // Switch to Métier à Tisser -> exposes Focus Rebalance control
     await user.click(screen.getByRole('tab', { name: /Métier à Tisser/i }));
     expect(screen.getByRole('button', { name: /Focus Rebalance/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Temporal loom legend')).toBeInTheDocument();
+
+    // Display settings popover & keyboard shortcuts help
+    await user.click(screen.getByRole('button', { name: /Display/i }));
+    expect(screen.getByRole('dialog', { name: /Display settings/i })).toBeInTheDocument();
+
+    await user.keyboard('?');
+    expect(screen.getByRole('dialog', { name: /Keyboard shortcuts/i })).toBeInTheDocument();
+
+    await user.keyboard('1');
+    expect(screen.getByRole('tab', { name: /Aqueduc Bioluminescent/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Aqueduct color legend')).toBeInTheDocument();
   });
 });
