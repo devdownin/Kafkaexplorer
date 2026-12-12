@@ -226,7 +226,15 @@ jobs:
           cache-to: type=gha,mode=max,scope=source-image
 
       - name: Start the stack
-        run: docker compose up -d --no-build
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if docker compose pull --quiet kafka-data-init kafka && docker compose up -d --no-build; then
+              exit 0
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            sleep $((attempt * 15))
+          done
 
       - name: Wait for the app to report healthy
         # The image's own HEALTHCHECK decides, so this also tests the healthcheck.
@@ -1175,7 +1183,15 @@ jobs:
         run: python3 docs/check-image-pins.py --published
 
       - name: Pull the published images
-        run: docker compose pull --quiet
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if docker compose pull --quiet; then
+              exit 0
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            sleep $((attempt * 15))
+          done
 
       - name: Start the stack
         run: docker compose up -d
@@ -1384,7 +1400,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Pull the Explorer and the agent at their pins
-        run: docker compose pull --quiet kafka-data-init kafka explorer agent
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if docker compose pull --quiet kafka-data-init kafka explorer agent; then
+              exit 0
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            sleep $((attempt * 15))
+          done
 
       # --no-deps: the agent's dependency on spectra-api would otherwise start the whole
       # SpectraLLM half and its model download.
