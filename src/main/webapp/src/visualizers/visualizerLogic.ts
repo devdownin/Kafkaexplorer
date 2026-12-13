@@ -4,6 +4,7 @@
 import type {
   CompactTopographyTick,
   FlowTelemetryTick,
+  FlowTopology,
   ScaleMode,
   SelectedEntity,
   TopicTelemetry,
@@ -551,4 +552,87 @@ export function flowRowsToCsv(rows: readonly FlowTableRow[]): string {
     r.dlqRate,
   ].join(','));
   return [header, ...lines].join('\n');
+}
+
+export interface FlowStudioSnapshot {
+  capturedAt: string;
+  view: VisualizerKind;
+  simulated: boolean;
+  cluster: {
+    throughputMsgPerSec: number;
+    activeBrokers: number;
+    totalPartitions: number;
+    rebalancingActive: boolean;
+  };
+  topics: {
+    name: string;
+    dlqTopic: string | null;
+    dlqRateMsgPerSec: number;
+    cleanupPolicy: string;
+    partitions: {
+      id: number;
+      isrCount: number;
+      replicaCount: number;
+      producerRateMsgPerSec: number;
+      maxLagOffsets: number;
+      consumerState: string;
+    }[];
+  }[];
+  hotspots: {
+    severity: 'critical' | 'warning';
+    category: 'dlq' | 'urp' | 'rebalance' | 'lag';
+    topic: string;
+    partitionId?: number;
+    summary: string;
+  }[];
+}
+
+/**
+ * Builds an allowlisted JSON incident snapshot containing only metadata, throughput/lag KPIs,
+ * and active hotspots — strictly zero Kafka record keys, payloads, headers, or credentials.
+ */
+export function buildFlowSnapshotJson(
+  view: VisualizerKind,
+  topology: FlowTopology | null,
+  tick: FlowTelemetryTick | null,
+  hotspots: readonly FlowHotspot[],
+): FlowStudioSnapshot {
+  const ts = tick?.timestamp ?? topology?.timestamp ?? Date.now();
+  return {
+    capturedAt: new Date(ts).toISOString(),
+    view,
+    simulated: tick?.simulated ?? topology?.simulated ?? false,
+    cluster: tick ? {
+      throughputMsgPerSec: tick.cluster.throughputMsgPerSec,
+      activeBrokers: tick.cluster.activeBrokers,
+      totalPartitions: tick.cluster.totalPartitions,
+      rebalancingActive: tick.cluster.rebalancingActive,
+    } : {
+      throughputMsgPerSec: 0,
+      activeBrokers: topology?.activeBrokers ?? 0,
+      totalPartitions: topology?.totalPartitions ?? 0,
+      rebalancingActive: false,
+    },
+    topics: (tick?.topics ?? []).map(t => ({
+      name: t.name,
+      dlqTopic: t.dlqTopic,
+      dlqRateMsgPerSec: t.dlqRateMsgPerSec,
+      cleanupPolicy: t.cleanupPolicy,
+      partitions: t.partitions.map(p => ({
+        id: p.id,
+        isrCount: p.isrCount,
+        replicaCount: p.replicaCount,
+        producerRateMsgPerSec: p.producerRateMsgPerSec,
+        maxLagOffsets: p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0),
+        consumerState: p.consumers[0]?.state ?? 'IDLE',
+      })),
+    })),
+    hotspots: hotspots.map(h => ({
+      severity: h.severity,
+      category: h.category,
+      topic: h.topic,
+      ...(h.partitionId !== undefined ? { partitionId: h.partitionId } : {}),
+      summary: h.summary,
+    })),
+  };
 }

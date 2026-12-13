@@ -11,6 +11,7 @@ import {
   HotspotsPopover,
   MiniSparkline,
   ShortcutsHelpPopover,
+  TimeScrubberBar,
 } from '../components/flow/FlowStudioOverlays';
 import type {
   CameraMode,
@@ -26,6 +27,7 @@ import type {
   VisualizerKind,
 } from '../visualizers/types';
 import {
+  buildFlowSnapshotJson,
   buildFlowStudioQuery,
   detectFlowHotspots,
   flattenTelemetryRows,
@@ -98,12 +100,13 @@ const FlowStudio: React.FC = () => {
   const [fps, setFps] = useState<number>(60);
   const [selected, setSelected] = useState<SelectedEntity | null>(null);
   const [hovered, setHovered] = useState<HoveredEntity | null>(null);
-  const [openMenu, setOpenMenu] = useState<'none' | 'topics' | 'display' | 'hotspots' | 'help'>('none');
+  const [openMenu, setOpenMenu] = useState<'none' | 'topics' | 'display' | 'hotspots' | 'help' | 'snapshot'>('none');
   const [wallboard, setWallboard] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [legendCollapsed, setLegendCollapsed] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
+  const [replayIndex, setReplayIndex] = useState<number | null>(null);
 
   const webgl2 = useMemo(() => isWebGL2Available(), []);
   const effectiveWebgl2 = webgl2 && !webglLost;
@@ -165,7 +168,16 @@ const FlowStudio: React.FC = () => {
       if (e.key === '1') { setView('aqueduct'); setSelected(null); }
       else if (e.key === '2') { setView('topography'); setSelected(null); }
       else if (e.key === '3') { setView('loom'); setSelected(null); }
-      else if (e.key === ' ') { e.preventDefault(); setPaused(p => !p); }
+      else if (e.key === ' ') {
+        e.preventDefault();
+        setPaused(p => {
+          if (p) {
+            setReplayIndex(null);
+            if (historyRef.current.length > 0) rendererRef.current?.pushHistory?.(historyRef.current);
+          }
+          return !p;
+        });
+      }
       else if (e.key === 'r' || e.key === 'R') { recenterCamera(); }
       else if (e.key === 't' || e.key === 'T') { setTableOpen(o => !o); }
       else if (e.key === 'f' || e.key === 'F') { toggleWallboard(); }
@@ -262,7 +274,7 @@ const FlowStudio: React.FC = () => {
       },
       onTick: (tick, compact) => {
         setLatestTick(tick);
-        setTickRing(prev => [...prev.slice(-29), tick]);
+        setTickRing(prev => [...prev.slice(-119), tick]);
         historyRef.current = [...historyRef.current.slice(-119), compact];
         rendererRef.current?.pushTelemetryTick(tick, compact);
       },
@@ -272,23 +284,29 @@ const FlowStudio: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mockMode, topicsKey]);
 
-  const summary = useMemo(() => summarizeClusterTick(latestTick), [latestTick]);
-  const hotspots = useMemo(() => detectFlowHotspots(latestTick), [latestTick]);
-  const tableRows = useMemo(() => (tableOpen ? flattenTelemetryRows(latestTick) : []), [tableOpen, latestTick]);
+  const displayTick = useMemo(
+    () => (replayIndex !== null ? (tickRing[replayIndex] ?? latestTick) : latestTick),
+    [replayIndex, tickRing, latestTick],
+  );
+  const summary = useMemo(() => summarizeClusterTick(displayTick), [displayTick]);
+  const hotspots = useMemo(() => detectFlowHotspots(displayTick), [displayTick]);
+  const tableRows = useMemo(() => (tableOpen ? flattenTelemetryRows(displayTick) : []), [tableOpen, displayTick]);
   const criticalCount = useMemo(() => hotspots.filter(h => h.severity === 'critical').length, [hotspots]);
   const availableTopics = useMemo(() => (topology?.topics ?? []).map(t => t.name), [topology]);
-  const liveSelected = useMemo(() => refreshSelectedEntity(selected, latestTick), [selected, latestTick]);
+  const liveSelected = useMemo(() => refreshSelectedEntity(selected, displayTick), [selected, displayTick]);
   const isSilentCluster = !mockMode
     && status === 'live'
     && !streamError
-    && latestTick !== null
-    && (latestTick.topics.length === 0 || latestTick.cluster.throughputMsgPerSec <= 0);
+    && displayTick !== null
+    && (displayTick.topics.length === 0 || displayTick.cluster.throughputMsgPerSec <= 0);
 
   const selectedSeries = useMemo(() => {
     if (!selected) return { rates: [] as number[], lags: [] as number[] };
+    const end = replayIndex !== null ? replayIndex + 1 : tickRing.length;
+    const windowTicks = tickRing.slice(Math.max(0, end - 30), end);
     const rates: number[] = [];
     const lags: number[] = [];
-    for (const tick of tickRing) {
+    for (const tick of windowTicks) {
       const topic = tick.topics.find(t => t.name === selected.topic);
       if (!topic) continue;
       if (selected.partitionId !== undefined) {
@@ -308,7 +326,58 @@ const FlowStudio: React.FC = () => {
       }
     }
     return { rates, lags };
-  }, [selected, tickRing]);
+  }, [selected, tickRing, replayIndex]);
+
+  const handleScrub = useCallback((index: number) => {
+    const clamped = Math.max(0, Math.min(tickRing.length - 1, index));
+    setPaused(true);
+    setReplayIndex(clamped);
+    const targetTick = tickRing[clamped];
+    if (targetTick) {
+      rendererRef.current?.pushTelemetryTick(targetTick);
+    }
+    const histLen = historyRef.current.length;
+    if (histLen > 0) {
+      const offsetFromEnd = tickRing.length - 1 - clamped;
+      const histEnd = Math.max(1, histLen - offsetFromEnd);
+      rendererRef.current?.pushHistory?.(historyRef.current.slice(0, histEnd));
+    }
+  }, [tickRing]);
+
+  const handleReturnLive = useCallback(() => {
+    setReplayIndex(null);
+    setPaused(false);
+    if (historyRef.current.length > 0) {
+      rendererRef.current?.pushHistory?.(historyRef.current);
+    }
+  }, []);
+
+  const triggerDownload = (filename: string, href: string) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  const handleExportPng = () => {
+    const dataUrl = rendererRef.current?.captureDataUrl?.();
+    if (!dataUrl) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    triggerDownload(`flow-studio-${view}-${stamp}.png`, dataUrl);
+    setOpenMenu('none');
+  };
+
+  const handleExportJson = () => {
+    const snapshot = buildFlowSnapshotJson(view, topology, displayTick, hotspots);
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    triggerDownload(`flow-studio-${view}-${stamp}.json`, url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setOpenMenu('none');
+  };
 
   const toggleTopic = (name: string) => {
     setSelectedTopics(prev => (prev.includes(name) ? prev.filter(t => t !== name) : [...prev, name].slice(0, 6)));
@@ -407,7 +476,10 @@ const FlowStudio: React.FC = () => {
           {/* Playback & Mode controls */}
           <div className="pointer-events-auto ml-auto flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="outline" icon={paused ? 'play_arrow' : 'pause'}
-              onClick={() => setPaused(p => !p)}>
+              onClick={() => {
+                if (paused) handleReturnLive();
+                else setPaused(true);
+              }}>
               {paused ? 'Resume' : 'Pause'}
             </Button>
 
@@ -451,6 +523,12 @@ const FlowStudio: React.FC = () => {
               onClick={() => setTableOpen(o => !o)}>
               Table
             </Button>
+
+            <Button size="sm" variant={openMenu === 'snapshot' ? 'primary' : 'outline'} icon="photo_camera"
+              title="Export 3D PNG or allowlisted JSON snapshot (no payloads)"
+              aria-label="Export snapshot"
+              onClick={() => setOpenMenu(m => (m === 'snapshot' ? 'none' : 'snapshot'))}
+            />
 
             <Button size="sm" variant={wallboard ? 'primary' : 'outline'}
               icon={wallboard ? 'fullscreen_exit' : 'fullscreen'}
@@ -582,6 +660,36 @@ const FlowStudio: React.FC = () => {
           </div>
         )}
 
+        {/* Snapshot export popover */}
+        {openMenu === 'snapshot' && (
+          <div
+            role="dialog"
+            aria-label="Export snapshot"
+            className="absolute top-16 right-3 z-30 w-64 bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                Export Snapshot
+              </span>
+              <button type="button" onClick={() => setOpenMenu('none')} aria-label="Close snapshot menu"
+                className="text-on-surface-variant hover:text-on-surface">
+                <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-on-surface-variant">
+              Capture la vue courante ou un JSON d&apos;évidence (sans clés ni payloads Kafka).
+            </p>
+            <div className="flex flex-col gap-1.5 pt-1">
+              <Button size="sm" variant="outline" icon="image" onClick={handleExportPng}>
+                Export PNG (3D canvas)
+              </Button>
+              <Button size="sm" variant="outline" icon="data_object" onClick={handleExportJson}>
+                Export JSON (KPIs &amp; hotspots)
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Keyboard shortcuts popover */}
         {openMenu === 'help' && <ShortcutsHelpPopover onClose={() => setOpenMenu('none')} />}
 
@@ -621,6 +729,16 @@ const FlowStudio: React.FC = () => {
             view={view}
             collapsed={legendCollapsed}
             onToggle={() => setLegendCollapsed(c => !c)}
+          />
+        )}
+
+        {/* Time-Scrubber Replay Bar when paused with >= 2 buffered ticks */}
+        {paused && !tableOpen && (
+          <TimeScrubberBar
+            ticks={tickRing}
+            replayIndex={replayIndex}
+            onScrub={handleScrub}
+            onReturnLive={handleReturnLive}
           />
         )}
 

@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { Badge, Button } from '../ui';
 import { copyText } from '../../clipboard';
-import type { SelectedEntity, VisualizerKind } from '../../visualizers/types';
+import type { FlowTelemetryTick, SelectedEntity, VisualizerKind } from '../../visualizers/types';
 import {
   buildSparklinePath,
   flowRowsToCsv,
@@ -363,3 +363,64 @@ export const FlowDataTable: React.FC<{
   );
 });
 FlowDataTable.displayName = 'FlowDataTable';
+
+/** Compact bottom-center timeline scrubber shown in Pause mode for 120-tick incident replay. */
+export const TimeScrubberBar: React.FC<{
+  ticks: readonly FlowTelemetryTick[];
+  replayIndex: number | null;
+  onScrub: (index: number) => void;
+  onReturnLive: () => void;
+}> = React.memo(({ ticks, replayIndex, onScrub, onReturnLive }) => {
+  if (ticks.length < 2) return null;
+  const lastIdx = ticks.length - 1;
+  const activeIdx = replayIndex !== null ? Math.min(lastIdx, Math.max(0, replayIndex)) : lastIdx;
+  const activeTick = ticks[activeIdx];
+  const latestTick = ticks[lastIdx];
+  const deltaSec = Math.max(0, Math.round((latestTick.timestamp - activeTick.timestamp) / 1000));
+
+  return (
+    <div
+      role="region"
+      aria-label="Replay timeline scrubber"
+      className="absolute bottom-4 right-4 z-20 flex items-center gap-2 bg-surface-container/95 backdrop-blur-md border border-outline-variant/80 rounded-full px-3.5 py-1.5 shadow-xl text-xs max-w-[calc(100vw-2rem)]"
+    >
+      <button
+        type="button"
+        onClick={() => onScrub(Math.max(0, activeIdx - 10))}
+        disabled={activeIdx <= 0}
+        className="font-mono text-[11px] px-1.5 py-0.5 rounded border border-outline-variant text-on-surface-variant hover:text-on-surface disabled:opacity-40"
+        title="Step back 10 ticks"
+      >
+        -10
+      </button>
+      <input
+        type="range"
+        aria-label="Replay timeline"
+        min={0}
+        max={lastIdx}
+        value={activeIdx}
+        onChange={e => onScrub(Number(e.target.value))}
+        className="w-36 sm:w-52 accent-primary cursor-pointer"
+      />
+      <button
+        type="button"
+        onClick={() => onScrub(Math.min(lastIdx, activeIdx + 1))}
+        disabled={activeIdx >= lastIdx}
+        className="font-mono text-[11px] px-1.5 py-0.5 rounded border border-outline-variant text-on-surface-variant hover:text-on-surface disabled:opacity-40"
+        title="Step forward 1 tick"
+      >
+        +1
+      </button>
+      <span className="font-mono text-[11px] text-on-surface tabular-nums whitespace-nowrap">
+        {new Date(activeTick.timestamp).toLocaleTimeString()}
+      </span>
+      <span className="font-mono text-[10px] text-warning tabular-nums whitespace-nowrap">
+        {deltaSec === 0 ? 'LATEST' : `-${deltaSec}s`}
+      </span>
+      <Button size="sm" variant="primary" onClick={onReturnLive}>
+        Live
+      </Button>
+    </div>
+  );
+});
+TimeScrubberBar.displayName = 'TimeScrubberBar';

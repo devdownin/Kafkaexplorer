@@ -424,11 +424,32 @@ jobs:
       TIMESFM_MEM_LIMIT: 6g
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      # Same step-gating discipline as llm-offline below: on PRs touching only frontend/docs,
+      # the job reports success without spending ~10 min rebuilding TimesFM & PostgreSQL;
+      # every push to main and any PR touching forecast/backend/compose/Docker runs it in full.
+      - name: Does this change touch the forecast stack?
+        id: diff
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != 'pull_request' ]; then
+            echo "touched=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-only '${{ github.event.pull_request.base.sha }}'...HEAD > changed.txt
+          if grep -qE '^(services/timesfm/|forecast/|ci/|compose/|bin/forecast-stack\.sh$|Dockerfile|pom\.xml$|src/main/java/|\.github/workflows/(ci|forecast-image)\.yml$)' changed.txt; then
+            echo "touched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touched=false" >> "$GITHUB_OUTPUT"
+            echo "· nothing the forecast stack depends on changed — skipping heavy container build"
+          fi
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        if: steps.diff.outputs.touched == 'true'
         with:
           name: jar
           path: dist/
       - name: Stage tested JAR
+        if: steps.diff.outputs.touched == 'true'
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -436,7 +457,9 @@ jobs:
           [ ${#jars[@]} -eq 1 ]
           cp "${jars[0]}" app.jar
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4
+        if: steps.diff.outputs.touched == 'true'
       - name: Build explorer runtime
+        if: steps.diff.outputs.touched == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -446,6 +469,7 @@ jobs:
           cache-from: type=gha,scope=release-image
           cache-to: type=gha,mode=min,scope=release-image
       - name: Build pinned TimesFM CPU runtime
+        if: steps.diff.outputs.touched == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: services/timesfm
@@ -457,6 +481,7 @@ jobs:
       # image, so the service loads them with no network at all. `--network none` is the whole
       # test — a download attempt, from the HF client or from `uv`, fails the readiness below.
       - name: Build the offline forecast image (checkpoints baked in)
+        if: steps.diff.outputs.touched == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: services/timesfm
@@ -466,6 +491,7 @@ jobs:
           cache-from: type=gha,scope=timesfm-offline
           cache-to: type=gha,mode=max,scope=timesfm-offline
       - name: Start the offline image with no network
+        if: steps.diff.outputs.touched == 'true'
         run: |
           set -euo pipefail
           docker run -d --name forecast-offline --network none --read-only \
@@ -486,11 +512,13 @@ jobs:
           # The licence notices travel with the weights.
           docker exec forecast-offline test -s /licenses/TIMESTRAL-28M-LICENSE.txt
       - name: Remove the offline container
-        if: always()
+        if: always() && steps.diff.outputs.touched == 'true'
         run: docker rm -f forecast-offline || true
       - name: Check CI fixture and MCP parser contracts
+        if: steps.diff.outputs.touched == 'true'
         run: python3 -m unittest discover -s ci -p 'test_*.py'
       - name: Start isolated forecast stack
+        if: steps.diff.outputs.touched == 'true'
         run: |
           set -euo pipefail
           bin/forecast-stack.sh --prepare-only
@@ -501,17 +529,20 @@ jobs:
             -f docker-compose.yml -f compose/forecasts.yml -f compose/image.yml -f compose/ci.yml \
             up -d --no-build --wait --wait-timeout 900 kafka forecast-postgres timesfm explorer
       - name: Collect, infer and read the persisted result
+        if: steps.diff.outputs.touched == 'true'
         run: python3 ci/forecast-stack.py
       # The demo's overlay on the same stack: live traffic, the seeded history, and a forecast of each
       # of its two metrics from it. What docs/metrics-demo-scenarios.md promises, against the real
       # preparer, PostgreSQL and TimesFM — the one place the seeder's SQL meets all three.
       - name: The demo's live traffic and seeded history produce forecasts
+        if: steps.diff.outputs.touched == 'true'
         run: python3 ci/demo-forecast.py
       # And the page, in a real browser: the Metrics list's forecast filter and sort, the count it
       # announces against the cards it keeps, the forecast panel's thresholds. Relations only, never
       # whether the "breach expected" badge is on screen — that depends on where the demo's curve is
       # in its three-hour cycle, and a check on it would pass at some hours and fail at others.
       - name: The Metrics page agrees with the forecasts the server holds
+        if: steps.diff.outputs.touched == 'true'
         run: |
           set -euo pipefail
           npm install -g playwright@1
@@ -519,14 +550,14 @@ jobs:
           NODE_PATH="$(npm root -g)" node ci/demo-forecast-ui.mjs http://127.0.0.1:8080 \
             --expect demo-live-unshipped,demo-live-backlog
       - name: Capture service logs
-        if: failure()
+        if: failure() && steps.diff.outputs.touched == 'true'
         run: |
           docker compose -p forecast-ci --env-file .forecast-stack/.env \
             -f docker-compose.yml -f compose/forecasts.yml -f compose/image.yml -f compose/ci.yml \
             -f compose/demo-forecast.yml \
             logs --tail 200 explorer timesfm forecast-model-prefetch forecast-postgres demo-live demo-forecast-seed
       - name: Stop disposable stack
-        if: always()
+        if: always() && steps.diff.outputs.touched == 'true'
         run: |
           docker compose -p forecast-ci --env-file .forecast-stack/.env \
             -f docker-compose.yml -f compose/forecasts.yml -f compose/image.yml -f compose/ci.yml \

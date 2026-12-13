@@ -86,5 +86,11 @@ describe('FlowStudio page', () => {
     // Synchronous accessible table view toggle (T)
     await user.click(screen.getByRole('button', { name: /^Table$/i }));
     expect(screen.getByRole('region', { name: /Live telemetry table/i })).toBeInTheDocument();
+
+    // Snapshot export popover (PNG + allowlisted JSON)
+    await user.click(screen.getByRole('button', { name: /Export snapshot/i }));
+    expect(screen.getByRole('dialog', { name: /Export snapshot/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Export PNG/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Export JSON/i })).toBeInTheDocument();
   });
 });
