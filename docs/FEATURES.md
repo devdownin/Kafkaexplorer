@@ -20,9 +20,18 @@ See the [Strata 3D operator guide](STRATA-3D.md) and the [technical audit](notes
 Open **Observe → Flow Studio** (route `/flow-studio`) to watch real-time Kafka throughput, consumer lag, rebalancing, DLQ spillover, and log compaction across three hot-swappable WebGL2 views fed by one read-only SSE telemetry stream (`/api/flow-telemetry/stream`, plus a built-in deterministic **Simulator** toggle):
 
 - **Aqueduc Bioluminescent** (`?view=aqueduct`): translucent glass channels per topic/partition with GPU-instanced bioluminescent flow particles shifting from cyan to amber/incandescent orange under consumer backpressure, rotating consumer-group turbines, lateral crimson DLQ spillways, and phantom ISR conduits.
-- **Topographie Thermique** (`?view=topography`): single-draw-call 3D Joy Plot ridge map backed by a 128×512 GPU `DataTexture` ring buffer (altitude = throughput, thermal neon hue = consumer lag), temporal crosshair, automatic 1-ridge-per-topic aggregation above 256 partitions with click-to-expand, double-click drill-down into Aqueduct, and automatic 2D Canvas fallback when WebGL2 is unavailable.
+
+![Flow Studio 3D — Aqueduc Bioluminescent: translucent Fresnel glass topic channels, crimson DLQ spillways, consumer turbines, live KPIs and backpressure legend](img/flow-studio-aqueduct.png)
+
+- **Topographie Thermique** (`?view=topography`): single-draw-call 3D Joy Plot ridge map backed by a 128×512 GPU `DataTexture` ring buffer (altitude = throughput, thermal neon hue = consumer lag), temporal crosshair, dynamic-sort history preservation, automatic 1-ridge-per-topic aggregation above 256 partitions with click-to-expand, double-click drill-down into Aqueduct, and automatic 2D Canvas fallback with topic labels when WebGL2 is unavailable or lost.
+
+![Flow Studio 3D — Topographie Thermique: neon Joy Plot throughput ridges coloured by consumer lag with 3D topic labels and thermal legend](img/flow-studio-topography.png)
+
 - **Métier à Tisser Temporel** (`?view=loom`): vibrating partition warp threads reacting to lag and consumer-group `REBALANCING` shockwaves, Focus Rebalance filter, animated consumer heddle frames, ingestion shuttles, and a rotating compaction cloth beam.
-- **Interactive HUD & Inspector**: context-aware chromatic legends per view, clickable real-time **Hotspots** pill (`DLQ`, under-replicated partitions, `REBALANCING`, high lag) with one-click topic isolation, streamlined **Display** popover (camera presets + reset, ridge grouping, Perf Mode, Simulator), fullscreen NOC wallboard mode (`F`), keyboard shortcuts (`1`/`2`/`3`, `Space`, `R`, `F`, `?`, `Esc`), and an Inspector drawer carrying rolling 30-tick SVG sparklines (ingestion & consumer lag) plus shareable URL copy.
+
+![Flow Studio 3D — Métier à Tisser Temporel: vibrating warp threads, rebalancing shockwave, consumer heddle frames, ingestion shuttles and rotating compaction beam](img/flow-studio-loom.png)
+
+- **Interactive HUD, Table View & Inspector**: collapsible context-aware chromatic legends per view, clickable real-time **Hotspots** pill (`DLQ`, under-replicated partitions, `REBALANCING`, high lag) with one-click topic isolation, streamlined **Display** popover (smooth interpolated camera presets + reset, ridge grouping, Perf Mode, Simulator), synchronous accessible **Table** view (`T`) with CSV copy, fullscreen NOC wallboard mode (`F`), keyboard shortcuts (`1`/`2`/`3`, `Space`, `R`, `T`, `F`, `?`, `Esc`), `prefers-reduced-motion` support, 3D selection highlight, and a live-synced Inspector drawer carrying rolling 30-tick SVG sparklines (ingestion & consumer lag) plus shareable URL copy.
 - Direct **Live flow** entry links are available from Topic Explorer, Dead Letter, and Strata 3D.
 
 ## Schema Registry Explorer — optional schema contracts

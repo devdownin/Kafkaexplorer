@@ -53,6 +53,15 @@ Pensé pour les data engineers, les architectes, et tous ceux qui se sont un jou
 **Kafka Strata 3D** — les topics en colonnes colorées par famille, un pipeline aligné sur ses étapes, les liens que suggèrent ses noms.
 ![Kafka Strata 3D en couloirs de pipeline](docs/img/strata.png)
 
+**Flow Studio 3D — Aqueduc Bioluminescent** — canaux vitrés temps réel, contre-pression consommateur, turbines rotatives et déversoirs DLQ cramoisis.
+![Flow Studio 3D — Aqueduc Bioluminescent](docs/img/flow-studio-aqueduct.png)
+
+**Flow Studio 3D — Topographie Thermique** — carte de crêtes 3D (Joy Plot) pilotée par `DataTexture` GPU (altitude = débit, teinte thermique = lag).
+![Flow Studio 3D — Topographie Thermique](docs/img/flow-studio-topography.png)
+
+**Flow Studio 3D — Métier à Tisser Temporel** — fils de chaîne vibrants sous le lag et les ondes de choc `REBALANCING`, cadres lisses et cylindre de compaction.
+![Flow Studio 3D — Métier à Tisser Temporel](docs/img/flow-studio-loom.png)
+
 Ces captures sont générées, pas prises à la main : `docs/screenshots/` pilote le SPA compilé au-dessus de réponses d'API figées, calquées sur le jeu de données de démo. Voir son [README](docs/screenshots/README.md) pour les régénérer après un changement d'UI.
 
 </details>
@@ -65,6 +74,7 @@ Ces captures sont générées, pas prises à la main : `docs/screenshots/` pilot
 - 📝 **Un vrai éditeur SQL** — Monaco (le moteur de VS Code), auto-complétion des topics et tables, historique de requêtes, lecture earliest/latest.
 - 🎨 **Une interface spatiale, claire ou sombre** — une navigation en verre qui flotte au-dessus de plans de lecture opaques (tables, graphiques et éditeur SQL ne sont jamais floutés), claire par défaut avec un interrupteur de mode sombre qui mémorise votre choix, avec six couleurs d'accent et une densité compacte pour les écrans chargés. Les contrastes respectent WCAG AA, et la réduction des animations et de la transparence est honorée.
 - 🪐 **Kafka Strata 3D** — cockpit d'observabilité spatiale en lecture seule : 12 intervalles synchronisés sur 30 minutes, dépendances Flink déclarées, focus des partitions et comparaison fondée sur des mesures. **Lots D/E** : diagnostic WebGL local à la demande, enquête guidée en quatre étapes, signaux bornés par la couverture et le groupe consommateur sélectionné, export JSON local sans clés ni contenus de messages. Les topics sont colorés par **famille** (forme du socle en second canal, légende filtrante), **Arrange → Pipeline lanes** aligne chaque famille sur ses étapes, une couche **liens inférés** optionnelle lit les conventions de nommage, des particules parcourent chaque lien selon la production mesurée, et une métrique `TOPIC_COUNT_DELTA` en alerte colore son lien en rouge ou orange. [Guide d'exploitation](docs/STRATA-3D.md).
+- 🌊 **Flow Studio 3D** (`/flow-studio`) — trois visualisations WebGL2 temps réel interchangeables (**Aqueduc Bioluminescent**, **Topographie Thermique 3D**, **Métier à Tisser Temporel**) alimentées par un flux SSE unique en lecture seule (`/api/flow-telemetry/stream`, plus un **Simulateur** déterministe intégré), avec repli 2D Canvas automatique, pilule **Hotspots** cliquable (`DLQ`, `ISR`, `REBALANCING`, lag), vue **Tableau** synchrone (`T`) avec copie CSV, mode plein écran NOC (`F`), raccourcis clavier (`?`) et mini-sparklines 30 ticks dans l'inspecteur. [Tour des fonctionnalités](docs/FEATURES.md#flow-studio-3d--live-streaming-visualizers).
 - 🕸️ **Lignage & traçage** — un graphe interactif topics → tables → jobs actifs, résolu par le parseur de Flink lui-même ; plus le traçage d'un message à travers les topics par clé, header, JSONPath ou XPath, qui affiche ses sauts au fil de la recherche, dit exactement ce qu'il a lu, reprend là où le budget l'a arrêté, et compare deux clés côte à côte.
 - 🗺️ **Un modèle de données que vous n'avez pas eu à dessiner** — choisissez des topics et lisez-les comme des tables, avec les relations entre elles déduites des noms de colonnes clés. Kafka n'a pas de clés étrangères : chaque arête est donc une affirmation, qui porte son grade de confiance, énonce son évidence en toutes lettres, et s'ouvre en `JOIN` prêt à l'emploi — une relation ou tout un sous-graphe.
 - 🩺 **Audit du cluster en un clic** — messages toxiques, doublons, pertes en ligne et latence des flux, calculés sur tout le cluster en tâche de fond.

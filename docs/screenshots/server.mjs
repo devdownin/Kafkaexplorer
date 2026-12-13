@@ -86,6 +86,8 @@ const API = [
   [m => m === '/api/data-model', () => F.dataModel],
   [m => m === '/api/data-model/limits', () => F.dataModelLimits],
   [m => m === '/api/lineage', () => F.lineage],
+  [m => m === '/api/flow-telemetry/topology', () => F.flowTopology],
+  [m => m === '/api/flow-telemetry/history', () => F.flowHistory],
 ];
 
 /**
@@ -124,6 +126,14 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/stream-flow/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
     res.write(`event: result\ndata: ${JSON.stringify(F.streamFlow)}\n\n`);
+    return res.end();
+  }
+
+  // Flow Studio SSE stream: emit one deterministic tick frame and close so Playwright reaches
+  // `networkidle` cleanly while hydrating particles, ridges, threads, KPIs and hotspots.
+  if (pathname === '/api/flow-telemetry/stream') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+    res.write(`event: tick\ndata: ${JSON.stringify(F.flowTelemetryStreamPayload)}\n\n`);
     return res.end();
   }
 

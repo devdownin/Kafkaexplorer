@@ -95,6 +95,9 @@ UNCONTRACTED = {
     "metricTemplates": "the template descriptors are declared inside Metrics.tsx",
     "labelPreview": "MetricLabelPreview is declared inside Metrics.tsx, not in api/types.ts",
     "lineage": "the lineage response is typed at its call site",
+    "flowTopology": "FlowTopology lives in src/visualizers/types.ts, not in api/types.ts",
+    "flowHistory": "CompactTopographyTick[] lives in src/visualizers/types.ts, not in api/types.ts",
+    "flowTelemetryStreamPayload": "SSE envelope { tick, compact } typed in src/visualizers/telemetryClient.ts",
 }
 
 FIELD = re.compile(r"^  (\w+)(\??):", re.MULTILINE)

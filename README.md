@@ -53,6 +53,15 @@ Built for data engineers, architects and anyone who has ever asked *"what's actu
 **Kafka Strata 3D** — topics as columns coloured by family, a pipeline laid out along its stages, the links its names suggest.
 ![Kafka Strata 3D in pipeline lanes](docs/img/strata.png)
 
+**Flow Studio 3D — Aqueduc Bioluminescent** — real-time glass topic channels, consumer backpressure, rotating turbines, and crimson DLQ spillways.
+![Flow Studio 3D — Aqueduc Bioluminescent](docs/img/flow-studio-aqueduct.png)
+
+**Flow Studio 3D — Topographie Thermique** — single-draw-call 3D Joy Plot ridge map (altitude = throughput, neon thermal hue = consumer lag).
+![Flow Studio 3D — Topographie Thermique](docs/img/flow-studio-topography.png)
+
+**Flow Studio 3D — Métier à Tisser Temporel** — vibrating warp threads reacting to consumer lag and `REBALANCING` shockwaves, heddle frames, and compaction cloth beam.
+![Flow Studio 3D — Métier à Tisser Temporel](docs/img/flow-studio-loom.png)
+
 These are generated, not photographed: `docs/screenshots/` drives the compiled SPA over canned API responses shaped like the demo dataset. See its [README](docs/screenshots/README.md) to regenerate them after a UI change.
 
 </details>

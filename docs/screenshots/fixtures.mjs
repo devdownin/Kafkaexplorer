@@ -1150,3 +1150,225 @@ export const metricRefreshCosts = {
     'm-hop-latency': { lastDurationMs: 1350, collectionIntervalMs: 30000 },
   },
 };
+
+// ── Flow Studio 3D deterministic telemetry fixtures ───────────────────────────────────────────
+// Shaped against src/main/webapp/src/visualizers/types.ts (FlowTopology, FlowTelemetryTick,
+// CompactTopographyTick) so all three WebGL2 visualizers render rich, reproducible scenes.
+export const flowTopology = {
+  timestamp: NOW,
+  activeBrokers: 3,
+  totalPartitions: 15,
+  simulated: false,
+  topics: [
+    {
+      name: 'payment.transactions',
+      dlqTopic: 'payment.transactions.dlq',
+      cleanupPolicy: 'delete',
+      retentionMs: 604_800_000,
+      partitions: [
+        { id: 0, leaderBrokerId: 1, replicaCount: 3, isrCount: 3 },
+        { id: 1, leaderBrokerId: 2, replicaCount: 3, isrCount: 2 },
+        { id: 2, leaderBrokerId: 3, replicaCount: 3, isrCount: 3 },
+        { id: 3, leaderBrokerId: 1, replicaCount: 3, isrCount: 3 },
+      ],
+    },
+    {
+      name: 'orders.lifecycle',
+      dlqTopic: 'orders.lifecycle.dlq',
+      cleanupPolicy: 'delete',
+      retentionMs: 604_800_000,
+      partitions: [
+        { id: 0, leaderBrokerId: 2, replicaCount: 3, isrCount: 3 },
+        { id: 1, leaderBrokerId: 3, replicaCount: 3, isrCount: 3 },
+        { id: 2, leaderBrokerId: 1, replicaCount: 3, isrCount: 3 },
+        { id: 3, leaderBrokerId: 2, replicaCount: 3, isrCount: 3 },
+      ],
+    },
+    {
+      name: 'customer.profiles',
+      dlqTopic: null,
+      cleanupPolicy: 'compact',
+      retentionMs: null,
+      partitions: [
+        { id: 0, leaderBrokerId: 1, replicaCount: 3, isrCount: 3 },
+        { id: 1, leaderBrokerId: 2, replicaCount: 3, isrCount: 3 },
+        { id: 2, leaderBrokerId: 3, replicaCount: 3, isrCount: 3 },
+      ],
+    },
+    {
+      name: 'telemetry.sensors',
+      dlqTopic: null,
+      cleanupPolicy: 'delete',
+      retentionMs: 86_400_000,
+      partitions: [
+        { id: 0, leaderBrokerId: 3, replicaCount: 3, isrCount: 3 },
+        { id: 1, leaderBrokerId: 1, replicaCount: 3, isrCount: 3 },
+        { id: 2, leaderBrokerId: 2, replicaCount: 3, isrCount: 3 },
+        { id: 3, leaderBrokerId: 3, replicaCount: 3, isrCount: 3 },
+      ],
+    },
+  ],
+};
+
+const FLOW_PARTITIONS = flowTopology.topics.flatMap(t =>
+  t.partitions.map(p => ({
+    key: `${t.name}:${p.id}`,
+    topic: t.name,
+    id: p.id,
+    urp: p.isrCount < p.replicaCount ? 1 : 0,
+  })),
+);
+
+function buildFlowHistoryTick(stepIndex) {
+  const ts = NOW - (63 - stepIndex) * 1000;
+  const throughputNormalized = [];
+  const throughputRawMsgSec = [];
+  const lagHeatIndex = [];
+  const lagRawOffsets = [];
+  const isUnderReplicated = [];
+
+  FLOW_PARTITIONS.forEach((p, idx) => {
+    const wave = 0.5 + 0.5 * Math.sin(stepIndex * 0.16 + idx * 0.65);
+    const burst = Math.exp(-Math.pow((stepIndex - 38 + (idx % 5) * 3) / 7.5, 2));
+    const baseRate = p.topic === 'telemetry.sensors' ? 3200
+      : p.topic === 'payment.transactions' ? 1900
+      : p.topic === 'orders.lifecycle' ? 1400 : 480;
+    const rawRate = Math.round((baseRate * (0.35 + wave * 0.65) + burst * 2800) * 10) / 10;
+    const norm = Math.round(Math.min(1, Math.log1p(rawRate) / Math.log1p(50_000)) * 100) / 100;
+
+    const isHot = p.key === 'payment.transactions:1' || p.key === 'orders.lifecycle:0';
+    const lag = isHot
+      ? Math.round(14_000 + 6_500 * Math.sin(stepIndex * 0.12 + idx) + burst * 4_500)
+      : Math.round(120 + 1_600 * wave + (idx % 3) * 900);
+    const heat = Math.round(Math.min(1, lag / 25_000) * 100) / 100;
+
+    throughputRawMsgSec.push(rawRate);
+    throughputNormalized.push(norm);
+    lagRawOffsets.push(lag);
+    lagHeatIndex.push(heat);
+    isUnderReplicated.push(p.urp || (p.key === 'payment.transactions:0' ? 1 : 0));
+  });
+
+  return {
+    timestamp: ts,
+    windowSizeTicks: 120,
+    partitionIndex: FLOW_PARTITIONS.map(p => p.key),
+    metrics: {
+      throughputNormalized,
+      throughputRawMsgSec,
+      lagHeatIndex,
+      lagRawOffsets,
+      isUnderReplicated,
+    },
+  };
+}
+
+export const flowHistory = Array.from({ length: 64 }, (_, i) => buildFlowHistoryTick(i));
+
+export const flowTelemetryStreamPayload = {
+  tick: {
+    timestamp: NOW,
+    simulated: false,
+    cluster: {
+      throughputMsgPerSec: 18_420,
+      activeBrokers: 3,
+      totalPartitions: 15,
+      rebalancingActive: true,
+    },
+    topics: [
+      {
+        name: 'payment.transactions',
+        dlqTopic: 'payment.transactions.dlq',
+        dlqRateMsgPerSec: 14.5,
+        cleanupPolicy: 'delete',
+        partitions: [
+          {
+            id: 0, leaderBrokerId: 1, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 2140, compactionActive: false,
+            consumers: [{ groupId: 'fraud-scorer', lagOffsets: 420, lagDelayMs: 190, consumeRateMsgPerSec: 2100, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 1, leaderBrokerId: 2, isrCount: 2, replicaCount: 3, producerRateMsgPerSec: 2680, compactionActive: false,
+            consumers: [{ groupId: 'fraud-scorer', lagOffsets: 19_500, lagDelayMs: 7250, consumeRateMsgPerSec: 1120, state: 'STABLE', status: 'BACKPRESSURE' }],
+          },
+          {
+            id: 2, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1850, compactionActive: false,
+            consumers: [{ groupId: 'fraud-scorer', lagOffsets: 3800, lagDelayMs: 2050, consumeRateMsgPerSec: 1620, state: 'STABLE', status: 'LAGGING' }],
+          },
+          {
+            id: 3, leaderBrokerId: 1, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1620, compactionActive: false,
+            consumers: [{ groupId: 'fraud-scorer', lagOffsets: 280, lagDelayMs: 170, consumeRateMsgPerSec: 1610, state: 'STABLE', status: 'HEALTHY' }],
+          },
+        ],
+      },
+      {
+        name: 'orders.lifecycle',
+        dlqTopic: 'orders.lifecycle.dlq',
+        dlqRateMsgPerSec: 0,
+        cleanupPolicy: 'delete',
+        partitions: [
+          {
+            id: 0, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1580, compactionActive: false,
+            consumers: [{ groupId: 'fulfillment-svc', lagOffsets: 11_400, lagDelayMs: 7210, consumeRateMsgPerSec: 420, state: 'PREPARING_REBALANCE', status: 'REBALANCING' }],
+          },
+          {
+            id: 1, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1320, compactionActive: false,
+            consumers: [{ groupId: 'fulfillment-svc', lagOffsets: 950, lagDelayMs: 710, consumeRateMsgPerSec: 1280, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 2, leaderBrokerId: 1, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1190, compactionActive: false,
+            consumers: [{ groupId: 'fulfillment-svc', lagOffsets: 610, lagDelayMs: 510, consumeRateMsgPerSec: 1190, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 3, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1410, compactionActive: false,
+            consumers: [{ groupId: 'fulfillment-svc', lagOffsets: 1850, lagDelayMs: 1310, consumeRateMsgPerSec: 1350, state: 'STABLE', status: 'HEALTHY' }],
+          },
+        ],
+      },
+      {
+        name: 'customer.profiles',
+        dlqTopic: null,
+        dlqRateMsgPerSec: 0,
+        cleanupPolicy: 'compact',
+        partitions: [
+          {
+            id: 0, leaderBrokerId: 1, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 540, compactionActive: true,
+            consumers: [{ groupId: 'crm-projector', lagOffsets: 95, lagDelayMs: 175, consumeRateMsgPerSec: 540, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 1, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 490, compactionActive: true,
+            consumers: [{ groupId: 'crm-projector', lagOffsets: 110, lagDelayMs: 220, consumeRateMsgPerSec: 490, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 2, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 410, compactionActive: true,
+            consumers: [{ groupId: 'crm-projector', lagOffsets: 60, lagDelayMs: 145, consumeRateMsgPerSec: 410, state: 'STABLE', status: 'HEALTHY' }],
+          },
+        ],
+      },
+      {
+        name: 'telemetry.sensors',
+        dlqTopic: null,
+        dlqRateMsgPerSec: 0,
+        cleanupPolicy: 'delete',
+        partitions: [
+          {
+            id: 0, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 940, compactionActive: false,
+            consumers: [{ groupId: 'iot-aggregator', lagOffsets: 520, lagDelayMs: 550, consumeRateMsgPerSec: 930, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 1, leaderBrokerId: 1, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 880, compactionActive: false,
+            consumers: [{ groupId: 'iot-aggregator', lagOffsets: 410, lagDelayMs: 465, consumeRateMsgPerSec: 875, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 2, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 760, compactionActive: false,
+            consumers: [{ groupId: 'iot-aggregator', lagOffsets: 310, lagDelayMs: 405, consumeRateMsgPerSec: 760, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 3, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 610, compactionActive: false,
+            consumers: [{ groupId: 'iot-aggregator', lagOffsets: 220, lagDelayMs: 360, consumeRateMsgPerSec: 610, state: 'STABLE', status: 'HEALTHY' }],
+          },
+        ],
+      },
+    ],
+  },
+  compact: flowHistory[flowHistory.length - 1],
+};

@@ -248,6 +248,31 @@
         </div>
     </section>
 
+    <!-- Flow Studio 3D -->
+    <section id="flow-studio" class="py-24 px-6 border-t border-border/60">
+        <div class="max-w-6xl mx-auto">
+            <div class="max-w-3xl mb-12">
+                <p class="text-xs font-semibold uppercase tracking-widest text-primary mb-3">Real-time WebGL2 visualizers</p>
+                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-ink mb-4">Flow Studio 3D</h2>
+                <p class="text-muted leading-relaxed">Three hot-swappable WebGL2 views fed by one read-only SSE telemetry stream (<code class="font-mono text-xs">/api/flow-telemetry/stream</code>, plus a built-in deterministic simulator), with clickable real-time hotspots, an accessible synchronous table view, fullscreen NOC mode, and automatic 2D Canvas fallback.</p>
+            </div>
+            <div class="grid lg:grid-cols-3 gap-6">
+                <figure class="rounded-2xl border border-border bg-surface-light/70 p-3 shadow-xl">
+                    <picture><source media="(prefers-color-scheme: dark)" srcset="img/flow-studio-aqueduct-dark.png"><img src="img/flow-studio-aqueduct.png" alt="Flow Studio 3D — Aqueduc Bioluminescent: translucent glass topic channels, crimson DLQ spillways, consumer turbines and live backpressure legend" loading="lazy" class="w-full rounded-xl border border-border"></picture>
+                    <figcaption class="mt-3 px-1 text-sm text-muted"><strong class="text-ink">Aqueduc Bioluminescent</strong> — translucent glass channels, backpressure colour shift, consumer turbines and lateral DLQ spillways.</figcaption>
+                </figure>
+                <figure class="rounded-2xl border border-border bg-surface-light/70 p-3 shadow-xl">
+                    <picture><source media="(prefers-color-scheme: dark)" srcset="img/flow-studio-topography-dark.png"><img src="img/flow-studio-topography.png" alt="Flow Studio 3D — Topographie Thermique: neon 3D Joy Plot throughput ridges coloured by consumer lag with 3D topic labels" loading="lazy" class="w-full rounded-xl border border-border"></picture>
+                    <figcaption class="mt-3 px-1 text-sm text-muted"><strong class="text-ink">Topographie Thermique</strong> — single-draw-call 3D Joy Plot ridge map driven by a 128×512 GPU DataTexture (altitude = msg/s, hue = lag).</figcaption>
+                </figure>
+                <figure class="rounded-2xl border border-border bg-surface-light/70 p-3 shadow-xl">
+                    <picture><source media="(prefers-color-scheme: dark)" srcset="img/flow-studio-loom-dark.png"><img src="img/flow-studio-loom.png" alt="Flow Studio 3D — Métier à Tisser Temporel: vibrating warp threads, rebalancing shockwaves, consumer heddle frames and compaction cloth beam" loading="lazy" class="w-full rounded-xl border border-border"></picture>
+                    <figcaption class="mt-3 px-1 text-sm text-muted"><strong class="text-ink">Métier à Tisser Temporel</strong> — standing-wave lag threads, consumer rebalancing shockwaves, heddle frames and rotating compaction beam.</figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>
+
     <!-- Shipped UI/UX work (all merged; see CHANGELOG.md for the release that carries each) -->
     <section id="ui-ux-roadmap" class="py-12 border-t border-border">
         <div class="container mx-auto px-6 max-w-4xl">

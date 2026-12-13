@@ -186,7 +186,33 @@ const SCREENS = [
     // The scene alone: the page around it is the same chrome every other shot already shows.
     element: 'section[aria-label="3D topic visualization"]',
   },
+  {
+    name: 'flow-studio-aqueduct',
+    url: '/flow-studio?view=aqueduct',
+    settle: async page => settleFlowStudio(page),
+  },
+  {
+    name: 'flow-studio-topography',
+    url: '/flow-studio?view=topography',
+    settle: async page => settleFlowStudio(page),
+  },
+  {
+    name: 'flow-studio-loom',
+    url: '/flow-studio?view=loom',
+    settle: async page => settleFlowStudio(page),
+  },
 ];
+
+async function settleFlowStudio(page) {
+  await page.getByText(/msg\/s/).first().waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(900);
+  const pauseBtn = page.getByRole('button', { name: /^Pause$/i });
+  if (await pauseBtn.isVisible().catch(() => false)) {
+    await pauseBtn.click();
+  }
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(300);
+}
 
 /**
  * Scrolls the app's own scroll container by `px`.
@@ -248,11 +274,16 @@ let savedTo = 0;
  * l'image interdit. Vide, le comportement par défaut de Playwright est inchangé : la CI n'a rien
  * à poser.
  */
+const only = process.env.CAPTURE_ONLY
+  ? new Set(process.env.CAPTURE_ONLY.split(',').map(s => s.trim()).filter(Boolean))
+  : null;
+const selectedScreens = only ? SCREENS.filter(s => only.has(s.name)) : SCREENS;
+
 const browser = await chromium.launch(
   process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 fs.mkdirSync(outDir, { recursive: true });
 
-for (const screen of SCREENS) {
+for (const screen of selectedScreens) {
   const page = await browser.newPage({
     viewport: VIEWPORT,
     deviceScaleFactor: SCALE,
@@ -329,13 +360,13 @@ await browser.close();
 
 // Whatever this run produced describes an incomplete page if anything went unstubbed, so the
 // question is asked before any verdict is reached. See unstubbed.mjs.
-await failOnUnstubbedRoutes(baseUrl);
+await failOnUnstubbedRoutes(process.env.STUB_URL || baseUrl);
 
 if (failures.length) {
   console.error(`\n${failures.length} screen(s) failed:\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`\nAll ${SCREENS.length} ${theme} screens captured into ${outDir}/`);
+console.log(`\nAll ${selectedScreens.length} ${theme} screens captured into ${outDir}/`);
 if (quantised === 0) {
   console.log('pngquant not found — images left uncompressed (roughly 3× larger than they need to be).');
   console.log('Install it (apt install pngquant / brew install pngquant) or point PNGQUANT at a binary.');
