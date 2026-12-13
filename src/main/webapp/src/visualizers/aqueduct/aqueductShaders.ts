@@ -23,7 +23,6 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
   uniform float uDlqRate[MAX_LANES];
 
   varying float vBackpressure;
-  varying float vActive;
   varying float vIsDlq;
 
   void main() {
@@ -33,9 +32,16 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
     float laneZ = uLaneZ[lane];
     float dlq = uDlqRate[lane];
 
-    // Activate only a fraction of particles proportional to normalized throughput
+    // Activate only a fraction of particles proportional to normalized throughput;
+    // clip inactive instances outside NDC in the vertex shader to avoid fragment discard & Early-Z loss.
     float threshold = clamp(rate, 0.03, 1.0);
-    vActive = step(aSeed, threshold);
+    float active = step(aSeed, threshold);
+    if (active < 0.5) {
+      vBackpressure = 0.0;
+      vIsDlq = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
 
     // Advance along the aqueduct [0..1], slowing drastically inside the backpressure zone
     float rawProg = fract(aProgress + uTime * aSpeed * (0.25 + rate * 0.95));
@@ -60,7 +66,7 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
     vBackpressure = inJam * bp;
     vIsDlq = dlqBranch;
 
-    float sizeScale = (0.65 + rate * 0.85) * vActive;
+    float sizeScale = 0.65 + rate * 0.85;
     vec3 transformed = position * sizeScale + vec3(x, y, z);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
   }
@@ -68,11 +74,9 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
 
 export const AQUEDUCT_PARTICLE_FRAGMENT = /* glsl */ `
   varying float vBackpressure;
-  varying float vActive;
   varying float vIsDlq;
 
   void main() {
-    if (vActive < 0.5) discard;
     vec3 cyan = vec3(0.0, 0.94, 1.0);
     vec3 amber = vec3(1.0, 0.60, 0.0);
     vec3 orange = vec3(1.0, 0.20, 0.0);

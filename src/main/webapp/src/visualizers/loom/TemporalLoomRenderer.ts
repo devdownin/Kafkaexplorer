@@ -95,6 +95,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   private selectCb: ((entity: SelectedEntity | null) => void) | null = null;
   private hoverCb: ((hover: HoveredEntity | null) => void) | null = null;
   private fpsCb: ((fps: number) => void) | null = null;
+  private contextLostCb: (() => void) | null = null;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -157,6 +158,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
     renderer.domElement.addEventListener('click', this.onClick);
+    renderer.domElement.addEventListener('webglcontextlost', this.onWebglContextLost);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     if (this.topology) this.rebuildScene(this.topology);
@@ -231,9 +233,12 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
 
   setOptions(options: Partial<VisualizerOptions>): void {
     const prevMax = this.options.maxTopics;
+    const prevCameraMode = this.options.cameraMode;
     this.options = { ...this.options, ...options };
     this.needsRender = true;
-    if (options.cameraMode) this.setCameraMode(options.cameraMode);
+    if (options.cameraMode !== undefined && options.cameraMode !== prevCameraMode) {
+      this.setCameraMode(options.cameraMode);
+    }
     if (options.maxTopics !== undefined && options.maxTopics !== prevMax && this.topology) {
       this.rebuildScene(this.topology);
     }
@@ -242,6 +247,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   onSelectEntity(callback: (entity: SelectedEntity | null) => void): void { this.selectCb = callback; }
   onHoverEntity(callback: (hover: HoveredEntity | null) => void): void { this.hoverCb = callback; }
   onFpsSample(callback: (fps: number) => void): void { this.fpsCb = callback; }
+  onContextLost(callback: () => void): void { this.contextLostCb = callback; }
 
   private rebuildScene(topology: FlowTopology): void {
     disposeObject3D(this.rootGroup);
@@ -556,6 +562,15 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     if (entity) this.selectCb?.(entity);
   };
 
+  private onWebglContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.contextLostCb?.();
+  };
+
   dispose(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -564,6 +579,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);
       this.renderer.domElement.removeEventListener('click', this.onClick);
+      this.renderer.domElement.removeEventListener('webglcontextlost', this.onWebglContextLost);
       this.renderer.domElement.remove();
     }
     this.controls?.dispose();

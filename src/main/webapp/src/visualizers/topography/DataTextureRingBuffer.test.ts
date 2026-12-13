@@ -73,4 +73,45 @@ describe('DataTextureRingBuffer', () => {
     expect(buf.rowCount).toBe(70 + 3);
     expect(buf.rows.some(r => r.topic === 'topic-0' && !r.aggregated && r.partitionId === 0)).toBe(true);
   });
+
+  it('preserves historical columns per partition when dynamic sort reorders rows', () => {
+    const buf = new DataTextureRingBuffer(4, 8);
+    // Tick 1: topicA leads in lag (row 0) with high throughput (0.9); topicB is row 1 with low throughput (0.1)
+    const tick1: CompactTopographyTick = {
+      timestamp: 1000,
+      windowSizeTicks: 4,
+      partitionIndex: ['topicA:0', 'topicB:0'],
+      metrics: {
+        throughputNormalized: [0.9, 0.1],
+        throughputRawMsgSec: [9000, 100],
+        lagHeatIndex: [0.8, 0.2],
+        lagRawOffsets: [20_000, 2_000],
+        isUnderReplicated: [0, 0],
+      },
+    };
+    buf.pushTick(tick1, 'lag', 'log');
+    expect(buf.rows.map(r => r.key)).toEqual(['topicA:0', 'topicB:0']);
+
+    // Tick 2: topicB overtakes topicA in lag -> moves to row 0; topicA moves to row 1
+    const tick2: CompactTopographyTick = {
+      timestamp: 2000,
+      windowSizeTicks: 4,
+      partitionIndex: ['topicA:0', 'topicB:0'],
+      metrics: {
+        throughputNormalized: [0.85, 0.2],
+        throughputRawMsgSec: [8500, 200],
+        lagHeatIndex: [0.3, 0.95],
+        lagRawOffsets: [5_000, 30_000],
+        isUnderReplicated: [0, 0],
+      },
+    };
+    buf.pushTick(tick2, 'lag', 'log');
+    expect(buf.rows.map(r => r.key)).toEqual(['topicB:0', 'topicA:0']);
+
+    // Historical column 0 (written at tick 1) is at fraction 0.5 (col = (writeCol=2 + 2) % 4 = 0)
+    const topicBHistory = buf.sampleAt(0, 0.5);
+    const topicAHistory = buf.sampleAt(1, 0.5);
+    expect(topicBHistory.height).toBeCloseTo(0.1, 1);
+    expect(topicAHistory.height).toBeCloseTo(0.9, 1);
+  });
 });

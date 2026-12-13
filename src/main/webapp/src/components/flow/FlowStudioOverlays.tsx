@@ -6,23 +6,81 @@ import { Badge } from '../ui';
 import type { SelectedEntity, VisualizerKind } from '../../visualizers/types';
 import { buildSparklinePath, type FlowHotspot } from '../../visualizers/visualizerLogic';
 
-/** Context-aware chromatic legend rendered in the bottom-left HUD corner. */
-export const ChromaticLegend: React.FC<{ view: VisualizerKind }> = ({ view }) => {
-  if (view === 'aqueduct') {
+const LEGEND_TITLE: Record<VisualizerKind, { label: string; aria: string }> = {
+  aqueduct: { label: 'Backpressure', aria: 'Aqueduct color legend' },
+  topography: { label: 'Lag thermique', aria: 'Thermal topography color legend' },
+  loom: { label: 'Métier à Tisser', aria: 'Temporal loom legend' },
+};
+
+/** Context-aware, collapsible chromatic legend rendered in the bottom-left HUD corner. */
+export const ChromaticLegend: React.FC<{
+  view: VisualizerKind;
+  collapsed?: boolean;
+  onToggle?: () => void;
+}> = React.memo(({ view, collapsed = false, onToggle }) => {
+  const meta = LEGEND_TITLE[view];
+  if (collapsed) {
     return (
-      <div
-        aria-label="Aqueduct color legend"
-        className="absolute bottom-4 left-4 z-10 pointer-events-none bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-xl px-3.5 py-2.5 text-[11px] text-on-surface-variant shadow-lg space-y-1.5 max-w-md"
+      <button
+        type="button"
+        aria-label={meta.aria}
+        aria-expanded={false}
+        onClick={onToggle}
+        className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-1.5 bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-full px-3 py-1.5 text-[11px] font-medium text-on-surface-variant hover:text-on-surface shadow-lg"
       >
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-on-surface">Backpressure</span>
-          <span className="text-[10px]">Fluide</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[14px]">palette</span>
+        <span>Légende</span>
+      </button>
+    );
+  }
+
+  return (
+    <div
+      aria-label={meta.aria}
+      className="absolute bottom-4 left-4 z-10 bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-xl px-3.5 py-2.5 text-[11px] text-on-surface-variant shadow-lg space-y-1.5 max-w-[calc(100vw-2rem)] sm:max-w-md"
+    >
+      <div className="flex items-center gap-2">
+        <span className="font-semibold text-on-surface">{meta.label}</span>
+        {view === 'aqueduct' && (
+          <>
+            <span className="text-[10px]">Fluide</span>
+            <div
+              className="h-2 w-28 rounded-full"
+              style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #ff9900 50%, #ff3300 100%)' }}
+            />
+            <span className="text-[10px]">Saturation</span>
+          </>
+        )}
+        {view === 'topography' && (
+          <>
+            <span className="text-[10px]">0</span>
+            <div
+              className="h-2 w-28 rounded-full"
+              style={{ background: 'linear-gradient(90deg, #0066ff 0%, #00f0ff 33%, #9900ff 66%, #ff0066 100%)' }}
+            />
+            <span className="text-[10px]">Critique</span>
+          </>
+        )}
+        {view === 'loom' && (
           <div
-            className="h-2 w-28 rounded-full"
-            style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #ff9900 50%, #ff3300 100%)' }}
+            className="h-2 w-24 rounded-full"
+            style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #a855f7 50%, #ff9900 100%)' }}
           />
-          <span className="text-[10px]">Saturation</span>
-        </div>
+        )}
+        {onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label="Replier la légende"
+            aria-expanded={true}
+            className="ml-auto text-on-surface-variant hover:text-on-surface"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">expand_more</span>
+          </button>
+        )}
+      </div>
+
+      {view === 'aqueduct' && (
         <div className="flex flex-wrap items-center gap-3 text-[10px]">
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#ff0044]" /> DLQ spillway
@@ -34,54 +92,25 @@ export const ChromaticLegend: React.FC<{ view: VisualizerKind }> = ({ view }) =>
             <span className="w-2 h-2 rounded-full bg-[#ff9900]" /> ISR dégradé
           </span>
         </div>
-      </div>
-    );
-  }
-
-  if (view === 'topography') {
-    return (
-      <div
-        aria-label="Thermal topography color legend"
-        className="absolute bottom-4 left-4 z-10 pointer-events-none bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-xl px-3.5 py-2.5 text-[11px] text-on-surface-variant shadow-lg space-y-1.5 max-w-md"
-      >
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-on-surface">Lag thermique</span>
-          <span className="text-[10px]">0</span>
-          <div
-            className="h-2 w-28 rounded-full"
-            style={{ background: 'linear-gradient(90deg, #0066ff 0%, #00f0ff 33%, #9900ff 66%, #ff0066 100%)' }}
-          />
-          <span className="text-[10px]">Critique</span>
-        </div>
+      )}
+      {view === 'topography' && (
         <div className="text-[10px]">
           Hauteur = msg/s · Clic sur crête agrégée = déplier · Double-clic → Aqueduc
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      aria-label="Temporal loom legend"
-      className="absolute bottom-4 left-4 z-10 pointer-events-none bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-xl px-3.5 py-2.5 text-[11px] text-on-surface-variant shadow-lg space-y-1.5 max-w-md"
-    >
-      <div className="flex items-center gap-2">
-        <span className="font-semibold text-on-surface">Métier à Tisser</span>
-        <div
-          className="h-2 w-24 rounded-full"
-          style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #a855f7 50%, #ff9900 100%)' }}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-3 text-[10px]">
-        <span>Vibration = lag</span>
-        <span>·</span>
-        <span>Onde transverse = Rebalancing</span>
-        <span>·</span>
-        <span>Cylindre gauche = Compaction</span>
-      </div>
+      )}
+      {view === 'loom' && (
+        <div className="flex flex-wrap items-center gap-3 text-[10px]">
+          <span>Vibration = lag</span>
+          <span>·</span>
+          <span>Onde transverse = Rebalancing</span>
+          <span>·</span>
+          <span>Cylindre gauche = Compaction</span>
+        </div>
+      )}
     </div>
   );
-};
+});
+ChromaticLegend.displayName = 'ChromaticLegend';
 
 /** Clickable real-time anomaly list (DLQ, URP, Rebalancing, High Lag). */
 export const HotspotsPopover: React.FC<{
@@ -89,11 +118,11 @@ export const HotspotsPopover: React.FC<{
   onSelect: (entity: SelectedEntity) => void;
   onIsolate: (topic: string) => void;
   onClose: () => void;
-}> = ({ hotspots, onSelect, onIsolate, onClose }) => (
+}> = React.memo(({ hotspots, onSelect, onIsolate, onClose }) => (
   <div
     role="dialog"
     aria-label="Active flow hotspots"
-    className="absolute top-16 left-3 z-30 w-80 max-h-80 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2"
+    className="absolute top-16 left-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-80 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2"
   >
     <div className="flex items-center justify-between">
       <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
@@ -139,14 +168,15 @@ export const HotspotsPopover: React.FC<{
       </ul>
     )}
   </div>
-);
+));
+HotspotsPopover.displayName = 'HotspotsPopover';
 
 /** Compact keyboard shortcuts and mouse gestures cheat-sheet popover. */
-export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.memo(({ onClose }) => (
   <div
     role="dialog"
     aria-label="Keyboard shortcuts"
-    className="absolute top-16 right-3 z-30 w-72 bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2.5 text-xs"
+    className="absolute top-16 right-3 z-30 w-72 max-w-[calc(100vw-1.5rem)] bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2.5 text-xs"
   >
     <div className="flex items-center justify-between">
       <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
@@ -175,7 +205,8 @@ export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = ({ onClos
       Souris : glisser = orbite · molette = zoom · clic = inspecter · double-clic (Topographie) = ouvrir dans Aqueduc.
     </p>
   </div>
-);
+));
+ShortcutsHelpPopover.displayName = 'ShortcutsHelpPopover';
 
 /** Lightweight SVG sparkline rendered inside the Inspector drawer. */
 export const MiniSparkline: React.FC<{
@@ -183,7 +214,7 @@ export const MiniSparkline: React.FC<{
   values: readonly number[];
   stroke: string;
   currentText: string;
-}> = ({ label, values, stroke, currentText }) => {
+}> = React.memo(({ label, values, stroke, currentText }) => {
   const path = buildSparklinePath(values, 240, 36, 3);
   return (
     <div className="rounded-lg border border-outline-variant/50 bg-surface-container/50 px-2.5 py-2 space-y-1">
@@ -200,4 +231,5 @@ export const MiniSparkline: React.FC<{
       )}
     </div>
   );
-};
+});
+MiniSparkline.displayName = 'MiniSparkline';

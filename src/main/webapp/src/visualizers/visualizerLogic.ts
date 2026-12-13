@@ -411,3 +411,70 @@ export function buildSparklinePath(
     })
     .join(' ');
 }
+
+/**
+ * Merges the latest SSE telemetry tick into the currently selected Inspector entity so numeric
+ * KPIs (ingestion, consumption, lag, ISR, consumer state, DLQ rate) stay synchronized with live
+ * sparklines instead of freezing at click time.
+ */
+export function refreshSelectedEntity(
+  selected: SelectedEntity | null,
+  tick: FlowTelemetryTick | null,
+): SelectedEntity | null {
+  if (!selected || !tick) return selected;
+  const topic = tick.topics.find(t => t.name === selected.topic);
+  if (!topic) return selected;
+
+  if (selected.kind === 'dlq') {
+    return {
+      ...selected,
+      dlqTopic: topic.dlqTopic ?? selected.dlqTopic,
+      dlqRateMsgPerSec: topic.dlqRateMsgPerSec,
+      cleanupPolicy: topic.cleanupPolicy,
+    };
+  }
+
+  if (selected.aggregated || selected.partitionId === undefined) {
+    let totalRate = 0;
+    let maxLag = 0;
+    let minIsr: number | undefined;
+    let maxReplicas: number | undefined;
+    for (const p of topic.partitions) {
+      totalRate += p.producerRateMsgPerSec;
+      maxLag = Math.max(maxLag, p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0));
+      minIsr = minIsr === undefined ? p.isrCount : Math.min(minIsr, p.isrCount);
+      maxReplicas = maxReplicas === undefined ? p.replicaCount : Math.max(maxReplicas, p.replicaCount);
+    }
+    return {
+      ...selected,
+      producerRateMsgPerSec: totalRate,
+      lagOffsets: maxLag,
+      isrCount: minIsr ?? selected.isrCount,
+      replicaCount: maxReplicas ?? selected.replicaCount,
+      dlqRateMsgPerSec: topic.dlqRateMsgPerSec,
+      cleanupPolicy: topic.cleanupPolicy,
+    };
+  }
+
+  const part = topic.partitions.find(p => p.id === selected.partitionId);
+  if (!part) return selected;
+  const maxLag = part.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0);
+  const consumer = selected.groupId
+    ? part.consumers.find(c => c.groupId === selected.groupId) ?? part.consumers[0]
+    : part.consumers[0];
+
+  return {
+    ...selected,
+    leaderBrokerId: part.leaderBrokerId,
+    isrCount: part.isrCount,
+    replicaCount: part.replicaCount,
+    producerRateMsgPerSec: part.producerRateMsgPerSec,
+    lagOffsets: selected.kind === 'consumer' && consumer ? consumer.lagOffsets : maxLag,
+    lagDelayMs: consumer?.lagDelayMs ?? selected.lagDelayMs,
+    consumeRateMsgPerSec: consumer?.consumeRateMsgPerSec ?? selected.consumeRateMsgPerSec,
+    consumerState: consumer?.state ?? selected.consumerState,
+    dlqTopic: topic.dlqTopic ?? selected.dlqTopic,
+    dlqRateMsgPerSec: topic.dlqRateMsgPerSec,
+    cleanupPolicy: topic.cleanupPolicy,
+  };
+}

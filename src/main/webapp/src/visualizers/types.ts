@@ -142,5 +142,6 @@ export interface IKafkaVisualizerRenderer {
   onHoverEntity?(callback: (hover: HoveredEntity | null) => void): void;
   onDrillDownTopic?(callback: (topic: string) => void): void;
   onFpsSample?(callback: (fps: number) => void): void;
+  onContextLost?(callback: () => void): void;
   dispose(): void;
 }

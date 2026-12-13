@@ -98,6 +98,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   private selectCb: ((entity: SelectedEntity | null) => void) | null = null;
   private hoverCb: ((hover: HoveredEntity | null) => void) | null = null;
   private fpsCb: ((fps: number) => void) | null = null;
+  private contextLostCb: (() => void) | null = null;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -162,6 +163,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     renderer.domElement.addEventListener('click', this.onClick);
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
+    renderer.domElement.addEventListener('webglcontextlost', this.onWebglContextLost);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     if (this.topology) {
@@ -253,9 +255,10 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
   setOptions(options: Partial<VisualizerOptions>): void {
     const prevMaxTopics = this.options.maxTopics;
+    const prevCameraMode = this.options.cameraMode;
     this.options = { ...this.options, ...options };
     this.needsRender = true;
-    if (options.cameraMode) {
+    if (options.cameraMode !== undefined && options.cameraMode !== prevCameraMode) {
       this.setCameraMode(options.cameraMode);
     }
     if (options.maxTopics !== undefined && options.maxTopics !== prevMaxTopics && this.topology) {
@@ -273,6 +276,10 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
   onFpsSample(callback: (fps: number) => void): void {
     this.fpsCb = callback;
+  }
+
+  onContextLost(callback: () => void): void {
+    this.contextLostCb = callback;
   }
 
   private rebuildScene(topology: FlowTopology): void {
@@ -406,10 +413,10 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       this.pickables.push(turbine);
     }
 
-    // GPU Instanced particle system
+    // GPU Instanced particle system (8-triangle octahedron = 9x less geometry than SphereGeometry)
     if (this.layout.lanes.length > 0) {
       const count = this.options.performanceMode ? Math.floor(MAX_PARTICLES * 0.25) : MAX_PARTICLES;
-      const baseGeo = new THREE.SphereGeometry(0.085, 6, 6);
+      const baseGeo = new THREE.OctahedronGeometry(0.085, 0);
       const progress = new Float32Array(count);
       const laneIdx = new Float32Array(count);
       const speed = new Float32Array(count);
@@ -576,6 +583,15 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     if (entity) this.selectCb?.(entity);
   };
 
+  private onWebglContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.contextLostCb?.();
+  };
+
   dispose(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -584,6 +600,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('click', this.onClick);
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);
+      this.renderer.domElement.removeEventListener('webglcontextlost', this.onWebglContextLost);
       this.renderer.domElement.remove();
     }
     this.controls?.dispose();

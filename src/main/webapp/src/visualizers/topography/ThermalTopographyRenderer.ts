@@ -65,6 +65,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   private hoverCb: ((hover: HoveredEntity | null) => void) | null = null;
   private drillDownCb: ((topic: string) => void) | null = null;
   private fpsCb: ((fps: number) => void) | null = null;
+  private contextLostCb: (() => void) | null = null;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -136,6 +137,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
     renderer.domElement.addEventListener('click', this.onClick);
     renderer.domElement.addEventListener('dblclick', this.onDoubleClick);
+    renderer.domElement.addEventListener('webglcontextlost', this.onWebglContextLost);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     this.clock.start();
@@ -193,13 +195,16 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
+    const prevCameraMode = this.options.cameraMode;
     const reloadNeeded = (options.topographySort !== undefined && options.topographySort !== this.options.topographySort)
       || (options.scaleMode !== undefined && options.scaleMode !== this.options.scaleMode)
       || (options.topographyAggregate !== undefined && options.topographyAggregate !== this.options.topographyAggregate)
       || (options.expandedTopic !== undefined && options.expandedTopic !== this.options.expandedTopic);
     this.options = { ...this.options, ...options };
     this.needsRender = true;
-    if (options.cameraMode) this.setCameraMode(options.cameraMode);
+    if (options.cameraMode !== undefined && options.cameraMode !== prevCameraMode) {
+      this.setCameraMode(options.cameraMode);
+    }
     if (reloadNeeded && this.lastHistory.length > 0) {
       this.ring.loadHistory(
         this.lastHistory,
@@ -226,6 +231,10 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
 
   onFpsSample(callback: (fps: number) => void): void {
     this.fpsCb = callback;
+  }
+
+  onContextLost(callback: () => void): void {
+    this.contextLostCb = callback;
   }
 
   private buildRidgeMesh(): void {
@@ -436,6 +445,15 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     if (hit) this.drillDownCb?.(hit.entity.topic);
   };
 
+  private onWebglContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.contextLostCb?.();
+  };
+
   dispose(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -445,6 +463,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);
       this.renderer.domElement.removeEventListener('click', this.onClick);
       this.renderer.domElement.removeEventListener('dblclick', this.onDoubleClick);
+      this.renderer.domElement.removeEventListener('webglcontextlost', this.onWebglContextLost);
       this.renderer.domElement.remove();
     }
     this.controls?.dispose();

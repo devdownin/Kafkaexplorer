@@ -12,6 +12,7 @@ import {
   detectFlowHotspots,
   normalizeThroughput,
   readFlowStudioQuery,
+  refreshSelectedEntity,
   selectTopTopics,
   sortTopographyRows,
   thermalColorRgb,
@@ -140,5 +141,42 @@ describe('visualizerLogic', () => {
     const path = buildSparklinePath([0, 50, 100], 104, 34, 2);
     expect(path).toBe('M2.0,32.0 L52.0,17.0 L102.0,2.0');
     expect(buildSparklinePath([0, 0, 0], 104, 34, 2)).toBe('M2.0,32.0 L52.0,32.0 L102.0,32.0');
+  });
+
+  it('refreshes selected partition, consumer, dlq, and aggregated topic entities from latest tick', () => {
+    const tick: FlowTelemetryTick = {
+      timestamp: 2000,
+      simulated: false,
+      cluster: { throughputMsgPerSec: 1500, activeBrokers: 3, totalPartitions: 2, rebalancingActive: false },
+      topics: [{
+        name: 'payments',
+        dlqTopic: 'payments.dlq',
+        dlqRateMsgPerSec: 7,
+        cleanupPolicy: 'compact',
+        partitions: [
+          {
+            id: 0, leaderBrokerId: 1, isrCount: 2, replicaCount: 3, producerRateMsgPerSec: 900, compactionActive: true,
+            consumers: [{ groupId: 'billing', lagOffsets: 4200, lagDelayMs: 900, consumeRateMsgPerSec: 880, state: 'STABLE', status: 'HEALTHY' }],
+          },
+          {
+            id: 1, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 600, compactionActive: true,
+            consumers: [{ groupId: 'billing', lagOffsets: 100, lagDelayMs: 10, consumeRateMsgPerSec: 600, state: 'STABLE', status: 'HEALTHY' }],
+          },
+        ],
+      }],
+    };
+
+    const part = refreshSelectedEntity({ kind: 'partition', topic: 'payments', partitionId: 0, producerRateMsgPerSec: 10, lagOffsets: 0 }, tick);
+    expect(part?.producerRateMsgPerSec).toBe(900);
+    expect(part?.lagOffsets).toBe(4200);
+    expect(part?.isrCount).toBe(2);
+
+    const dlq = refreshSelectedEntity({ kind: 'dlq', topic: 'payments', dlqTopic: 'payments.dlq', dlqRateMsgPerSec: 0 }, tick);
+    expect(dlq?.dlqRateMsgPerSec).toBe(7);
+
+    const agg = refreshSelectedEntity({ kind: 'partition', topic: 'payments', aggregated: true, producerRateMsgPerSec: 0 }, tick);
+    expect(agg?.producerRateMsgPerSec).toBe(1500);
+    expect(agg?.lagOffsets).toBe(4200);
+    expect(agg?.isrCount).toBe(2);
   });
 });

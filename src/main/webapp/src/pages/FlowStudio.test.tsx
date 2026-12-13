@@ -75,5 +75,12 @@ describe('FlowStudio page', () => {
     await user.keyboard('1');
     expect(screen.getByRole('tab', { name: /Aqueduc Bioluminescent/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Aqueduct color legend')).toBeInTheDocument();
+
+    // Collapsible legend & Space pause/resume toggle
+    await user.click(screen.getByRole('button', { name: /Replier la légende/i }));
+    expect(screen.getByRole('button', { name: 'Aqueduct color legend' })).toHaveAttribute('aria-expanded', 'false');
+
+    await user.keyboard(' ');
+    expect(screen.getByRole('button', { name: /Resume/i })).toBeInTheDocument();
   });
 });

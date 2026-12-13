@@ -29,6 +29,7 @@ import {
   detectFlowHotspots,
   formatRate,
   readFlowStudioQuery,
+  refreshSelectedEntity,
   summarizeClusterTick,
 } from '../visualizers/visualizerLogic';
 import { FlowTelemetryClient, type StreamStatus } from '../visualizers/telemetryClient';
@@ -68,11 +69,18 @@ const FlowStudio: React.FC = () => {
   const navigate = useNavigate();
   const initial = useMemo(() => readFlowStudioQuery(location.search), [location.search]);
 
+  const prefersReducedMotion = useMemo(
+    () => typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
+
   const [view, setView] = useState<VisualizerKind>(initial.view);
   const [selectedTopics, setSelectedTopics] = useState<string[]>(initial.topics);
   const [mockMode, setMockMode] = useState<boolean>(initial.mock);
-  const [paused, setPaused] = useState(false);
-  const [performanceMode, setPerformanceMode] = useState(false);
+  const [paused, setPaused] = useState(prefersReducedMotion);
+  const [performanceMode, setPerformanceMode] = useState(prefersReducedMotion);
   const [cameraMode, setCameraMode] = useState<CameraMode>('ISOMETRIC');
   const [topographySort, setTopographySort] = useState<TopographySort>('topic');
   const [topographyAggregate, setTopographyAggregate] = useState<TopographyAggregateMode>('auto');
@@ -91,8 +99,11 @@ const FlowStudio: React.FC = () => {
   const [openMenu, setOpenMenu] = useState<'none' | 'topics' | 'display' | 'hotspots' | 'help'>('none');
   const [wallboard, setWallboard] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [webglLost, setWebglLost] = useState(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
 
   const webgl2 = useMemo(() => isWebGL2Available(), []);
+  const effectiveWebgl2 = webgl2 && !webglLost;
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<IKafkaVisualizerRenderer | null>(null);
@@ -128,6 +139,17 @@ const FlowStudio: React.FC = () => {
     });
   }, []);
 
+  // Sync wallboard state if the user exits native fullscreen via browser Esc
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setWallboard(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
   // Keyboard shortcuts: 1/2/3 switch view, Space pause, R recenter, F fullscreen, ? help, Esc close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -158,7 +180,7 @@ const FlowStudio: React.FC = () => {
     const host = canvasHostRef.current;
     if (!host) return;
 
-    const renderer = createRenderer(view, webgl2);
+    const renderer = createRenderer(view, effectiveWebgl2);
     rendererRef.current = renderer;
     renderer.mount(host);
     renderer.setOptions({
@@ -180,7 +202,8 @@ const FlowStudio: React.FC = () => {
     });
     renderer.onHoverEntity?.(hover => setHovered(hover));
     renderer.onDrillDownTopic?.(drillDownToAqueduct);
-    renderer.onFpsSample?.(sample => setFps(sample));
+    renderer.onFpsSample?.(sample => setFps(prev => (Math.abs(prev - sample) >= 2 ? sample : prev)));
+    renderer.onContextLost?.(() => setWebglLost(true));
 
     if (topologyRef.current) renderer.updateTopology(topologyRef.current);
     if (historyRef.current.length > 0) renderer.pushHistory?.(historyRef.current);
@@ -197,7 +220,7 @@ const FlowStudio: React.FC = () => {
     };
     // Renderer lifecycle only recreates when view or WebGL2 capability changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, webgl2, drillDownToAqueduct]);
+  }, [view, effectiveWebgl2, drillDownToAqueduct]);
 
   // Push option updates into the live renderer without recreating the WebGL context
   useEffect(() => {
@@ -246,6 +269,12 @@ const FlowStudio: React.FC = () => {
   const hotspots = useMemo(() => detectFlowHotspots(latestTick), [latestTick]);
   const criticalCount = useMemo(() => hotspots.filter(h => h.severity === 'critical').length, [hotspots]);
   const availableTopics = useMemo(() => (topology?.topics ?? []).map(t => t.name), [topology]);
+  const liveSelected = useMemo(() => refreshSelectedEntity(selected, latestTick), [selected, latestTick]);
+  const isSilentCluster = !mockMode
+    && status === 'live'
+    && !streamError
+    && latestTick !== null
+    && (latestTick.topics.length === 0 || latestTick.cluster.throughputMsgPerSec <= 0);
 
   const selectedSeries = useMemo(() => {
     if (!selected) return { rates: [] as number[], lags: [] as number[] };
@@ -291,7 +320,12 @@ const FlowStudio: React.FC = () => {
     >
       {/* Main 3D / 2D Canvas */}
       <main className="flex-1 relative overflow-hidden">
-        <div ref={canvasHostRef} className="w-full h-full" aria-label={`Flow Studio — ${VIEW_META[view].label}`} />
+        <div
+          ref={canvasHostRef}
+          onPointerDown={() => setOpenMenu('none')}
+          className="w-full h-full"
+          aria-label={`Flow Studio — ${VIEW_META[view].label}`}
+        />
 
         {/* Top floating HUD bar */}
         <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
@@ -333,7 +367,11 @@ const FlowStudio: React.FC = () => {
             <span className="text-outline">·</span>
             <span className="text-on-surface-variant font-mono tabular-nums">{fps} FPS</span>
             {summary.rebalancing && <Badge tone="warning">Rebalancing</Badge>}
-            {!webgl2 && <Badge tone="neutral">2D Fallback</Badge>}
+            {webglLost ? (
+              <Badge tone="warning">WebGL lost · 2D Fallback</Badge>
+            ) : !effectiveWebgl2 && (
+              <Badge tone="neutral">2D Fallback</Badge>
+            )}
             {mockMode && <Badge tone="primary">Demo</Badge>}
           </div>
 
@@ -475,7 +513,7 @@ const FlowStudio: React.FC = () => {
               </button>
             </div>
 
-            {webgl2 && (
+            {effectiveWebgl2 && (
               <div className="space-y-1">
                 <label htmlFor="flow-camera-preset" className="text-[11px] text-on-surface-variant">Camera preset</label>
                 <div className="flex items-center gap-1.5">
@@ -544,8 +582,31 @@ const FlowStudio: React.FC = () => {
           </div>
         )}
 
+        {/* Silent / empty real cluster guidance */}
+        {isSilentCluster && (
+          <div
+            role="status"
+            className="absolute bottom-4 right-4 z-20 max-w-sm bg-surface-container/90 backdrop-blur-md border border-outline-variant/60 text-on-surface-variant px-3.5 py-2 rounded-xl text-xs flex flex-wrap items-center gap-2 shadow-lg"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-base text-primary">info</span>
+            <span>Cluster connecté — 0 msg/s observé.</span>
+            {selectedTopics.length > 0 && (
+              <button type="button" onClick={() => setSelectedTopics([])} className="text-primary underline font-medium">
+                Reset filtre
+              </button>
+            )}
+            <button type="button" onClick={() => setMockMode(true)} className="text-primary underline font-medium">
+              Simulateur
+            </button>
+          </div>
+        )}
+
         {/* Context-aware chromatic legend at bottom-left */}
-        <ChromaticLegend view={view} />
+        <ChromaticLegend
+          view={view}
+          collapsed={legendCollapsed}
+          onToggle={() => setLegendCollapsed(c => !c)}
+        />
 
         {/* Hover tooltip */}
         {hovered && (
@@ -586,21 +647,21 @@ const FlowStudio: React.FC = () => {
         )}
       </main>
 
-      {/* Right Inspector Drawer */}
-      {selected && (
-        <aside className="w-80 shrink-0 border-l border-outline-variant/60 bg-background-dark flex flex-col z-20">
+      {/* Right Inspector Drawer (responsive overlay on mobile, docked on sm+) */}
+      {liveSelected && (
+        <aside className="fixed inset-y-0 right-0 sm:static w-80 max-w-[90vw] shrink-0 border-l border-outline-variant/60 bg-background-dark flex flex-col z-30 sm:z-20 shadow-2xl sm:shadow-none">
           <div className="p-4 border-b border-outline-variant/60 flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <Badge tone={selected.kind === 'dlq' ? 'error' : selected.kind === 'consumer' ? 'warning' : 'primary'}>
-                {selected.kind}
+              <Badge tone={liveSelected.kind === 'dlq' ? 'error' : liveSelected.kind === 'consumer' ? 'warning' : 'primary'}>
+                {liveSelected.kind}
               </Badge>
               <h2 className="mt-1.5 text-sm font-bold font-mono text-on-surface break-all">
-                {selected.kind === 'dlq' && selected.dlqTopic ? selected.dlqTopic : selected.topic}
+                {liveSelected.kind === 'dlq' && liveSelected.dlqTopic ? liveSelected.dlqTopic : liveSelected.topic}
               </h2>
-              {selected.aggregated ? (
+              {liveSelected.aggregated ? (
                 <p className="text-[11px] text-warning font-mono">Aggregated topic ridge (click to toggle partitions)</p>
-              ) : selected.partitionId !== undefined && (
-                <p className="text-[11px] text-on-surface-variant font-mono">Partition #{selected.partitionId}</p>
+              ) : liveSelected.partitionId !== undefined && (
+                <p className="text-[11px] text-on-surface-variant font-mono">Partition #{liveSelected.partitionId}</p>
               )}
             </div>
             <button type="button" onClick={() => setSelected(null)} aria-label="Close inspector"
@@ -616,52 +677,52 @@ const FlowStudio: React.FC = () => {
                 label="Ingestion (30 ticks)"
                 values={selectedSeries.rates}
                 stroke="#00f0ff"
-                currentText={formatRate(selected.producerRateMsgPerSec ?? 0)}
+                currentText={formatRate(liveSelected.producerRateMsgPerSec ?? 0)}
               />
               <MiniSparkline
                 label="Consumer lag (30 ticks)"
                 values={selectedSeries.lags}
                 stroke="#ff9900"
-                currentText={`${(selected.lagOffsets ?? 0).toLocaleString()} offsets`}
+                currentText={`${(liveSelected.lagOffsets ?? 0).toLocaleString()} offsets`}
               />
             </div>
 
             <dl className="space-y-2 font-mono">
-              {selected.groupId && (
-                <div className="flex justify-between"><dt className="text-outline">Consumer Group</dt><dd className="text-on-surface">{selected.groupId}</dd></div>
+              {liveSelected.groupId && (
+                <div className="flex justify-between"><dt className="text-outline">Consumer Group</dt><dd className="text-on-surface">{liveSelected.groupId}</dd></div>
               )}
-              {selected.consumerState && (
-                <div className="flex justify-between"><dt className="text-outline">State</dt><dd className="text-warning">{selected.consumerState}</dd></div>
+              {liveSelected.consumerState && (
+                <div className="flex justify-between"><dt className="text-outline">State</dt><dd className="text-warning">{liveSelected.consumerState}</dd></div>
               )}
-              {selected.producerRateMsgPerSec !== undefined && (
-                <div className="flex justify-between"><dt className="text-outline">Ingestion</dt><dd className="text-primary">{formatRate(selected.producerRateMsgPerSec)}</dd></div>
+              {liveSelected.producerRateMsgPerSec !== undefined && (
+                <div className="flex justify-between"><dt className="text-outline">Ingestion</dt><dd className="text-primary">{formatRate(liveSelected.producerRateMsgPerSec)}</dd></div>
               )}
-              {selected.consumeRateMsgPerSec !== undefined && (
-                <div className="flex justify-between"><dt className="text-outline">Consumption</dt><dd className="text-success">{formatRate(selected.consumeRateMsgPerSec)}</dd></div>
+              {liveSelected.consumeRateMsgPerSec !== undefined && (
+                <div className="flex justify-between"><dt className="text-outline">Consumption</dt><dd className="text-success">{formatRate(liveSelected.consumeRateMsgPerSec)}</dd></div>
               )}
-              {selected.lagOffsets !== undefined && (
-                <div className="flex justify-between"><dt className="text-outline">Lag</dt><dd className="text-on-surface">{selected.lagOffsets.toLocaleString()} offsets</dd></div>
+              {liveSelected.lagOffsets !== undefined && (
+                <div className="flex justify-between"><dt className="text-outline">Lag</dt><dd className="text-on-surface">{liveSelected.lagOffsets.toLocaleString()} offsets</dd></div>
               )}
-              {selected.isrCount !== undefined && selected.replicaCount !== undefined && (
+              {liveSelected.isrCount !== undefined && liveSelected.replicaCount !== undefined && (
                 <div className="flex justify-between">
                   <dt className="text-outline">ISR / Replicas</dt>
-                  <dd className={selected.isrCount < selected.replicaCount ? 'text-warning' : 'text-success'}>
-                    {selected.isrCount} / {selected.replicaCount}
+                  <dd className={liveSelected.isrCount < liveSelected.replicaCount ? 'text-warning' : 'text-success'}>
+                    {liveSelected.isrCount} / {liveSelected.replicaCount}
                   </dd>
                 </div>
               )}
-              {selected.cleanupPolicy && (
-                <div className="flex justify-between"><dt className="text-outline">Cleanup policy</dt><dd className="text-on-surface">{selected.cleanupPolicy}</dd></div>
+              {liveSelected.cleanupPolicy && (
+                <div className="flex justify-between"><dt className="text-outline">Cleanup policy</dt><dd className="text-on-surface">{liveSelected.cleanupPolicy}</dd></div>
               )}
-              {selected.dlqRateMsgPerSec !== undefined && selected.dlqRateMsgPerSec > 0 && (
-                <div className="flex justify-between"><dt className="text-outline">DLQ rate</dt><dd className="text-error">{formatRate(selected.dlqRateMsgPerSec)}</dd></div>
+              {liveSelected.dlqRateMsgPerSec !== undefined && liveSelected.dlqRateMsgPerSec > 0 && (
+                <div className="flex justify-between"><dt className="text-outline">DLQ rate</dt><dd className="text-error">{formatRate(liveSelected.dlqRateMsgPerSec)}</dd></div>
               )}
             </dl>
 
             <div className="pt-3 border-t border-outline-variant/40 flex flex-col gap-2">
               <div className="flex items-center gap-1.5">
                 <Button size="sm" variant="outline" icon="filter_center_focus" className="flex-1"
-                  onClick={() => setSelectedTopics([selected.topic])}>
+                  onClick={() => setSelectedTopics([liveSelected.topic])}>
                   Isoler ce topic
                 </Button>
                 <Button size="sm" variant="outline" icon={copiedLink ? 'check' : 'link'}
@@ -670,24 +731,24 @@ const FlowStudio: React.FC = () => {
                 </Button>
               </div>
               {view !== 'aqueduct' && (
-                <Button size="sm" variant="primary" icon="water" onClick={() => drillDownToAqueduct(selected.topic)}>
+                <Button size="sm" variant="primary" icon="water" onClick={() => drillDownToAqueduct(liveSelected.topic)}>
                   Inspect in Aqueduct
                 </Button>
               )}
               <Link
-                to={`/topic/${encodeURIComponent(selected.kind === 'dlq' && selected.dlqTopic ? selected.dlqTopic : selected.topic)}`}
+                to={`/topic/${encodeURIComponent(liveSelected.kind === 'dlq' && liveSelected.dlqTopic ? liveSelected.dlqTopic : liveSelected.topic)}`}
                 className="inline-flex items-center gap-1.5 text-primary hover:underline"
               >
                 <span aria-hidden="true" className="material-symbols-outlined text-[15px]">open_in_new</span>
                 Open in Topic Explorer
               </Link>
-              {selected.kind === 'dlq' && (
+              {liveSelected.kind === 'dlq' && (
                 <Link to="/dead-letter" className="inline-flex items-center gap-1.5 text-error hover:underline">
                   <span aria-hidden="true" className="material-symbols-outlined text-[15px]">report</span>
                   Open Dead Letter monitor
                 </Link>
               )}
-              {selected.kind === 'consumer' && (
+              {liveSelected.kind === 'consumer' && (
                 <Link to="/cluster" className="inline-flex items-center gap-1.5 text-primary hover:underline">
                   <span aria-hidden="true" className="material-symbols-outlined text-[15px]">hub</span>
                   Inspect consumer groups in Cluster

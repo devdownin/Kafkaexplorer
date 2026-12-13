@@ -34,6 +34,7 @@ export class DataTextureRingBuffer {
   readonly width: number;
   readonly maxRows: number;
   readonly data: Uint8Array;
+  private readonly scratch: Uint8Array;
 
   private writeCol = 0;
   private rowOrder: string[] = [];
@@ -46,6 +47,7 @@ export class DataTextureRingBuffer {
     this.width = width;
     this.maxRows = maxRows;
     this.data = new Uint8Array(width * maxRows * 4);
+    this.scratch = new Uint8Array(width * maxRows * 4);
     this.timestamps = new Array<number>(width).fill(0);
     for (let i = 3; i < this.data.length; i += 4) {
       this.data[i] = 255;
@@ -102,10 +104,35 @@ export class DataTextureRingBuffer {
     const orderedIndices = sortTopographyRows(tick, sort).slice(0, this.maxRows);
     const nextKeys = orderedIndices.map(i => tick.partitionIndex[i]);
 
-    // If the row order changed (topology update or sort switch), rebuild row index map
+    // If the row order changed (topology update or dynamic sort switch), permute existing
+    // historical columns into the new row slots so past ticks stay bound to their own partition.
     const orderChanged = nextKeys.length !== this.rowOrder.length
       || nextKeys.some((k, i) => k !== this.rowOrder[i]);
     if (orderChanged) {
+      if (this.rowOrder.length > 0) {
+        const rowBytes = this.width * 4;
+        for (let newRow = 0; newRow < nextKeys.length; newRow++) {
+          const oldIdx = this.rowIndexByKey.get(nextKeys[newRow]);
+          const dstStart = newRow * rowBytes;
+          if (oldIdx !== undefined) {
+            this.scratch.set(this.data.subarray(oldIdx * rowBytes, (oldIdx + 1) * rowBytes), dstStart);
+          } else {
+            this.scratch.fill(0, dstStart, dstStart + rowBytes);
+            for (let p = dstStart + 3; p < dstStart + rowBytes; p += 4) {
+              this.scratch[p] = 255;
+            }
+          }
+        }
+        const activeBytes = nextKeys.length * rowBytes;
+        this.data.set(this.scratch.subarray(0, activeBytes), 0);
+        const prevBytes = this.rowOrder.length * rowBytes;
+        if (prevBytes > activeBytes) {
+          this.data.fill(0, activeBytes, prevBytes);
+          for (let p = activeBytes + 3; p < prevBytes; p += 4) {
+            this.data[p] = 255;
+          }
+        }
+      }
       this.rowOrder = nextKeys;
       this.rowIndexByKey.clear();
       nextKeys.forEach((k, i) => this.rowIndexByKey.set(k, i));
