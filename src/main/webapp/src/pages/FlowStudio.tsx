@@ -7,6 +7,7 @@ import { Badge, Button, GlassPopover } from '../components/ui';
 import { copyText } from '../clipboard';
 import {
   ChromaticLegend,
+  FlowDataTable,
   HotspotsPopover,
   MiniSparkline,
   ShortcutsHelpPopover,
@@ -27,6 +28,7 @@ import type {
 import {
   buildFlowStudioQuery,
   detectFlowHotspots,
+  flattenTelemetryRows,
   formatRate,
   readFlowStudioQuery,
   refreshSelectedEntity,
@@ -101,6 +103,7 @@ const FlowStudio: React.FC = () => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [legendCollapsed, setLegendCollapsed] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
 
   const webgl2 = useMemo(() => isWebGL2Available(), []);
   const effectiveWebgl2 = webgl2 && !webglLost;
@@ -164,11 +167,13 @@ const FlowStudio: React.FC = () => {
       else if (e.key === '3') { setView('loom'); setSelected(null); }
       else if (e.key === ' ') { e.preventDefault(); setPaused(p => !p); }
       else if (e.key === 'r' || e.key === 'R') { recenterCamera(); }
+      else if (e.key === 't' || e.key === 'T') { setTableOpen(o => !o); }
       else if (e.key === 'f' || e.key === 'F') { toggleWallboard(); }
       else if (e.key === '?') { setOpenMenu(m => (m === 'help' ? 'none' : 'help')); }
       else if (e.key === 'Escape') {
         setOpenMenu('none');
         setSelected(null);
+        setTableOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -233,8 +238,10 @@ const FlowStudio: React.FC = () => {
       expandedTopic,
       scaleMode,
       focusRebalance,
+      selectedTopic: selected?.topic ?? null,
+      selectedPartitionId: selected?.partitionId ?? null,
     });
-  }, [performanceMode, paused, cameraMode, topographySort, topographyAggregate, expandedTopic, scaleMode, focusRebalance]);
+  }, [performanceMode, paused, cameraMode, topographySort, topographyAggregate, expandedTopic, scaleMode, focusRebalance, selected]);
 
   // Manage shared SSE telemetry stream
   const topicsKey = selectedTopics.join(',');
@@ -267,6 +274,7 @@ const FlowStudio: React.FC = () => {
 
   const summary = useMemo(() => summarizeClusterTick(latestTick), [latestTick]);
   const hotspots = useMemo(() => detectFlowHotspots(latestTick), [latestTick]);
+  const tableRows = useMemo(() => (tableOpen ? flattenTelemetryRows(latestTick) : []), [tableOpen, latestTick]);
   const criticalCount = useMemo(() => hotspots.filter(h => h.severity === 'critical').length, [hotspots]);
   const availableTopics = useMemo(() => (topology?.topics ?? []).map(t => t.name), [topology]);
   const liveSelected = useMemo(() => refreshSelectedEntity(selected, latestTick), [selected, latestTick]);
@@ -438,6 +446,12 @@ const FlowStudio: React.FC = () => {
               Display
             </Button>
 
+            <Button size="sm" variant={tableOpen ? 'primary' : 'outline'} icon="table_rows"
+              title="Toggle live telemetry table (T)"
+              onClick={() => setTableOpen(o => !o)}>
+              Table
+            </Button>
+
             <Button size="sm" variant={wallboard ? 'primary' : 'outline'}
               icon={wallboard ? 'fullscreen_exit' : 'fullscreen'}
               title="Toggle fullscreen wallboard mode (F)"
@@ -602,11 +616,23 @@ const FlowStudio: React.FC = () => {
         )}
 
         {/* Context-aware chromatic legend at bottom-left */}
-        <ChromaticLegend
-          view={view}
-          collapsed={legendCollapsed}
-          onToggle={() => setLegendCollapsed(c => !c)}
-        />
+        {!tableOpen && (
+          <ChromaticLegend
+            view={view}
+            collapsed={legendCollapsed}
+            onToggle={() => setLegendCollapsed(c => !c)}
+          />
+        )}
+
+        {/* Synchronous accessible data table overlay */}
+        {tableOpen && (
+          <FlowDataTable
+            rows={tableRows}
+            selectedKey={liveSelected && liveSelected.partitionId !== undefined ? `${liveSelected.topic}:${liveSelected.partitionId}` : null}
+            onSelect={entity => setSelected(entity)}
+            onClose={() => setTableOpen(false)}
+          />
+        )}
 
         {/* Hover tooltip */}
         {hovered && (

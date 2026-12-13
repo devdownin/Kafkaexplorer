@@ -124,6 +124,8 @@ export interface VisualizerOptions {
   maxTopics: number;
   topographyAggregate?: TopographyAggregateMode;
   expandedTopic?: string | null;
+  selectedTopic?: string | null;
+  selectedPartitionId?: number | null;
 }
 
 /**

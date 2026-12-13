@@ -20,6 +20,8 @@ import {
 } from '../visualizerLogic';
 import {
   applyCameraPreset,
+  CameraTransition,
+  computeCameraPresetPosition,
   createBloomRig,
   createPointerHoverThrottle,
   createTextSprite,
@@ -78,8 +80,11 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   private isrMeshes: THREE.Mesh[] = [];
   private isrHealthyMat: THREE.MeshStandardMaterial | null = null;
   private isrDegradedMat: THREE.MeshStandardMaterial | null = null;
+  private troughMeshes = new Map<string, THREE.Mesh>();
   private dlqMeshes: Map<string, THREE.Mesh> = new Map();
   private pickables: THREE.Object3D[] = [];
+  private cameraTransition = new CameraTransition();
+  private hasInitializedCamera = false;
 
   private layout: AqueductSceneLayout = { topics: [], lanes: [], totalDepth: 1 };
   private laneRuntimes: LaneRuntime[] = [];
@@ -142,6 +147,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     controls.minDistance = 8;
     controls.maxDistance = 80;
     controls.addEventListener('change', this.markDirty);
+    controls.addEventListener('start', this.onControlsStart);
     this.controls = controls;
 
     this.bloomRig = createBloomRig(renderer, this.scene, this.camera, w, h, {
@@ -247,15 +253,29 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   setCameraMode(mode: CameraMode): void {
     this.options.cameraMode = mode;
     const dist = Math.max(22, this.layout.totalDepth * 1.45 + 10);
-    applyCameraPreset(this.camera, mode, dist);
-    this.controls?.target.set(0, 0, 0);
-    this.controls?.update();
+    const origin = new THREE.Vector3(0, 0, 0);
+    if (!this.hasInitializedCamera) {
+      applyCameraPreset(this.camera, mode, dist, origin);
+      this.controls?.target.copy(origin);
+      this.controls?.update();
+      this.hasInitializedCamera = true;
+    } else {
+      const toPos = computeCameraPresetPosition(mode, dist, origin);
+      this.cameraTransition.start(
+        this.camera.position,
+        this.controls?.target ?? origin,
+        toPos,
+        origin,
+        0.32,
+      );
+    }
     this.needsRender = true;
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
     const prevMaxTopics = this.options.maxTopics;
     const prevCameraMode = this.options.cameraMode;
+    const prevSelectedTopic = this.options.selectedTopic;
     this.options = { ...this.options, ...options };
     this.needsRender = true;
     if (options.cameraMode !== undefined && options.cameraMode !== prevCameraMode) {
@@ -263,6 +283,8 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     }
     if (options.maxTopics !== undefined && options.maxTopics !== prevMaxTopics && this.topology) {
       this.rebuildScene(this.topology);
+    } else if (options.selectedTopic !== undefined && options.selectedTopic !== prevSelectedTopic) {
+      this.syncSelectionHighlight();
     }
   }
 
@@ -287,6 +309,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     this.rootGroup.clear();
     this.turbines = [];
     this.isrMeshes = [];
+    this.troughMeshes.clear();
     this.dlqMeshes.clear();
     this.pickables = [];
     this.particleMesh = null;
@@ -321,12 +344,15 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
     const halfLen = AQUEDUCT_LENGTH / 2;
 
-    // Topic glass troughs & lateral DLQ spillways (share glassMat across troughs)
+    // Topic glass troughs & lateral DLQ spillways (per-topic uniform clone for selection highlight)
     for (const group of this.layout.topics) {
       const troughGeo = new THREE.BoxGeometry(AQUEDUCT_LENGTH, 0.72, group.totalWidth + 0.3);
-      const trough = new THREE.Mesh(troughGeo, glassMat);
+      const troughMat = glassMat.clone();
+      troughMat.uniforms.uHighlight.value = group.topic === this.options.selectedTopic ? 1.0 : 0.0;
+      const trough = new THREE.Mesh(troughGeo, troughMat);
       trough.position.set(0, 0.36, group.zCenter);
       this.rootGroup.add(trough);
+      this.troughMeshes.set(group.topic, trough);
 
       const topicLabel = createTextSprite(group.topic, '#00f0ff', 4.4);
       if (topicLabel) {
@@ -357,6 +383,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         }
       }
     }
+    glassMat.dispose();
 
     // Per-partition lane bed, ISR phantom conduit, and sluice/turbine gate (shared materials)
     const laneFloorGeo = new THREE.BoxGeometry(AQUEDUCT_LENGTH - 0.4, 0.08, LANE_WIDTH * 0.88);
@@ -520,6 +547,10 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       this.needsRender = true;
     }
 
+    if (this.cameraTransition.step(dt, this.camera, this.controls?.target)) {
+      this.needsRender = true;
+    }
+
     this.controls?.update();
     if (this.renderer && this.needsRender) {
       this.needsRender = false;
@@ -529,6 +560,20 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         this.renderer.render(this.scene, this.camera);
       }
     }
+  };
+
+  private syncSelectionHighlight(): void {
+    for (const [topic, mesh] of this.troughMeshes) {
+      const mat = mesh.material as THREE.ShaderMaterial;
+      if (mat.uniforms?.uHighlight) {
+        mat.uniforms.uHighlight.value = topic === this.options.selectedTopic ? 1.0 : 0.0;
+      }
+    }
+    this.needsRender = true;
+  }
+
+  private onControlsStart = (): void => {
+    this.cameraTransition.cancel();
   };
 
   private markDirty = (): void => {
@@ -596,6 +641,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.controls?.removeEventListener('change', this.markDirty);
+    this.controls?.removeEventListener('start', this.onControlsStart);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('click', this.onClick);

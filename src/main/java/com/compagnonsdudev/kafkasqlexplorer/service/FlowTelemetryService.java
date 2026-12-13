@@ -344,15 +344,15 @@ public class FlowTelemetryService {
         for (FlowTelemetryTick.TopicTelemetry topic : tick.topics()) {
             for (FlowTelemetryTick.PartitionTelemetry p : topic.partitions()) {
                 index.add(topic.name() + ":" + p.id());
-                double rate = Math.max(0.0, p.producerRateMsgPerSec());
+                double rate = round2(Math.max(0.0, p.producerRateMsgPerSec()));
                 rawRate.add(rate);
-                norm.add(Math.min(1.0, Math.log1p(rate) / LOG_THROUGHPUT_CEILING));
+                norm.add(round2(Math.min(1.0, Math.log1p(rate) / LOG_THROUGHPUT_CEILING)));
 
                 long maxLag = p.consumers().stream()
                         .mapToLong(FlowTelemetryTick.ConsumerTelemetry::lagOffsets)
                         .max().orElse(0L);
                 rawLag.add(maxLag);
-                heat.add(Math.min(1.0, maxLag / CRITICAL_LAG_OFFSETS));
+                heat.add(round2(Math.min(1.0, maxLag / CRITICAL_LAG_OFFSETS)));
                 urp.add((p.isrCount() < p.replicaCount() || topic.dlqRateMsgPerSec() > 0.0) ? 1 : 0);
             }
         }
@@ -448,6 +448,10 @@ public class FlowTelemetryService {
             if (allTopics.contains(candidate)) return candidate;
         }
         return null;
+    }
+
+    private static double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private static Long parseLongOrNull(String value) {

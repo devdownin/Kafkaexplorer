@@ -82,5 +82,9 @@ describe('FlowStudio page', () => {
 
     await user.keyboard(' ');
     expect(screen.getByRole('button', { name: /Resume/i })).toBeInTheDocument();
+
+    // Synchronous accessible table view toggle (T)
+    await user.click(screen.getByRole('button', { name: /^Table$/i }));
+    expect(screen.getByRole('region', { name: /Live telemetry table/i })).toBeInTheDocument();
   });
 });

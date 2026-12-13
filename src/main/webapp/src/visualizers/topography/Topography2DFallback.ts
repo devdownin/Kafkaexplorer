@@ -122,36 +122,59 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
     const rows = Math.min(this.ring.rowCount, 48);
     if (rows === 0) return;
 
-    const padX = 32;
+    const padLeft = 148;
+    const padRight = 24;
+    const plotW = Math.max(80, w - padLeft - padRight);
     const padTop = 70;
     const padBottom = 32;
     const stepY = (h - padTop - padBottom) / Math.max(1, rows);
     const peakH = Math.min(44, stepY * 2.4);
 
+    const buf = this.ring.data;
+    const texW = this.ring.width;
+    const writeCol = Math.round(this.ring.timeOffset * texW) % texW;
+    const latestCol = (writeCol + texW - 1) % texW;
+    const cols = 64;
+    const labelledTopics = new Set<string>();
+
+    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.textBaseline = 'middle';
+
     for (let r = 0; r < rows; r++) {
       const baseY = padTop + (r + 1) * stepY;
       const meta = this.ring.rows[r];
-      const latest = this.ring.sampleAt(r, 0.99);
-      const [cr, cg, cb] = thermalColorRgb(latest.heat);
+      const rowOffset = r * texW;
+      const latestIdx = (rowOffset + latestCol) * 4;
+      const latestHeat = buf[latestIdx + 1] / 255;
+      const [cr, cg, cb] = thermalColorRgb(latestHeat);
+      const isSelected = Boolean(meta && this.options.selectedTopic && meta.topic === this.options.selectedTopic);
 
       ctx.beginPath();
-      ctx.moveTo(padX, baseY);
-      const cols = 64;
+      ctx.moveTo(padLeft, baseY);
       for (let c = 0; c <= cols; c++) {
         const frac = c / cols;
-        const sample = this.ring.sampleAt(r, frac);
-        const x = padX + frac * (w - padX * 2);
-        const y = baseY - sample.height * peakH;
+        const col = (writeCol + Math.floor(Math.min(0.999, frac) * texW)) % texW;
+        const height = buf[(rowOffset + col) * 4] / 255;
+        const x = padLeft + frac * plotW;
+        const y = baseY - height * peakH;
         ctx.lineTo(x, y);
       }
-      ctx.lineTo(w - padX, baseY);
+      ctx.lineTo(padLeft + plotW, baseY);
       ctx.closePath();
       ctx.fillStyle = '#050810';
       ctx.fill();
 
-      ctx.strokeStyle = meta?.underReplicated ? '#ff9900' : `rgb(${cr},${cg},${cb})`;
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = isSelected ? '#00f0ff' : meta?.underReplicated ? '#ff9900' : `rgb(${cr},${cg},${cb})`;
+      ctx.lineWidth = isSelected ? 2.2 : 1.4;
       ctx.stroke();
+
+      if (meta && (rows <= 16 || !labelledTopics.has(meta.topic))) {
+        labelledTopics.add(meta.topic);
+        const rawLabel = meta.aggregated ? `${meta.topic} (*)` : rows <= 16 ? `${meta.topic}:${meta.partitionId}` : meta.topic;
+        const label = rawLabel.length > 20 ? `${rawLabel.slice(0, 19)}…` : rawLabel;
+        ctx.fillStyle = isSelected ? '#00f0ff' : '#94a3b8';
+        ctx.fillText(label, 12, baseY - 2, padLeft - 20);
+      }
     }
   }
 

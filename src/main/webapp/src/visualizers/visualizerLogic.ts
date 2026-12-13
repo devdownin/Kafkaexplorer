@@ -478,3 +478,77 @@ export function refreshSelectedEntity(
     cleanupPolicy: topic.cleanupPolicy,
   };
 }
+
+export interface FlowTableRow {
+  key: string;
+  topic: string;
+  partitionId: number;
+  rate: number;
+  lag: number;
+  isrCount: number;
+  replicaCount: number;
+  state: string;
+  dlqRate: number;
+  entity: SelectedEntity;
+}
+
+/** Flattens the latest telemetry tick into keyboard-accessible, sortable table rows. */
+export function flattenTelemetryRows(tick: FlowTelemetryTick | null): FlowTableRow[] {
+  if (!tick) return [];
+  const rows: FlowTableRow[] = [];
+  for (const t of tick.topics) {
+    for (const p of t.partitions) {
+      const lead = p.consumers[0];
+      const maxLag = p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0);
+      rows.push({
+        key: `${t.name}:${p.id}`,
+        topic: t.name,
+        partitionId: p.id,
+        rate: p.producerRateMsgPerSec,
+        lag: maxLag,
+        isrCount: p.isrCount,
+        replicaCount: p.replicaCount,
+        state: lead?.state ?? 'IDLE',
+        dlqRate: t.dlqRateMsgPerSec,
+        entity: {
+          kind: 'partition',
+          topic: t.name,
+          partitionId: p.id,
+          leaderBrokerId: p.leaderBrokerId,
+          isrCount: p.isrCount,
+          replicaCount: p.replicaCount,
+          producerRateMsgPerSec: p.producerRateMsgPerSec,
+          consumeRateMsgPerSec: lead?.consumeRateMsgPerSec ?? 0,
+          lagOffsets: maxLag,
+          lagDelayMs: lead?.lagDelayMs ?? null,
+          consumerState: lead?.state ?? 'IDLE',
+          cleanupPolicy: t.cleanupPolicy,
+          dlqTopic: t.dlqTopic ?? undefined,
+          dlqRateMsgPerSec: t.dlqRateMsgPerSec,
+        },
+      });
+    }
+  }
+  return rows;
+}
+
+function escapeCsvCell(value: string | number): string {
+  const s = String(value);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Serializes flattened Flow Studio rows to RFC 4180 CSV for quick incident copy/export. */
+export function flowRowsToCsv(rows: readonly FlowTableRow[]): string {
+  const header = 'topic,partition,rate_msg_sec,lag_offsets,isr,replicas,state,dlq_rate_msg_sec';
+  const lines = rows.map(r => [
+    escapeCsvCell(r.topic),
+    r.partitionId,
+    r.rate,
+    r.lag,
+    r.isrCount,
+    r.replicaCount,
+    escapeCsvCell(r.state),
+    r.dlqRate,
+  ].join(','));
+  return [header, ...lines].join('\n');
+}

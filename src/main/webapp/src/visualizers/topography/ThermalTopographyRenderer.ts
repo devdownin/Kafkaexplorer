@@ -15,6 +15,8 @@ import type {
 } from '../types';
 import {
   applyCameraPreset,
+  CameraTransition,
+  computeCameraPresetPosition,
   createBloomRig,
   createPointerHoverThrottle,
   createTextSprite,
@@ -46,9 +48,12 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   private ridgeMesh: THREE.InstancedMesh | null = null;
   private ridgeMaterial: THREE.ShaderMaterial | null = null;
   private crosshairPlane: THREE.Mesh | null = null;
+  private selectionBar: THREE.Mesh | null = null;
   private hitPlane: THREE.Mesh | null = null;
   private labelsGroup = new THREE.Group();
   private lastLabelSignature = '';
+  private cameraTransition = new CameraTransition();
+  private hasInitializedCamera = false;
 
   private lastHistory: CompactTopographyTick[] = [];
   private options: VisualizerOptions = {
@@ -117,6 +122,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     controls.minDistance = 10;
     controls.maxDistance = 120;
     controls.addEventListener('change', this.markDirty);
+    controls.addEventListener('start', this.onControlsStart);
     this.controls = controls;
 
     this.bloomRig = createBloomRig(renderer, this.scene, this.camera, w, h, {
@@ -131,6 +137,12 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
 
     this.buildRidgeMesh();
     this.buildCrosshairAndHitPlane();
+    this.selectionBar = new THREE.Mesh(
+      new THREE.BoxGeometry(RIDGE_SPAN_X + 0.6, 0.09, 0.16),
+      new THREE.MeshBasicMaterial({ color: '#00f0ff', transparent: true, opacity: 0.9 }),
+    );
+    this.selectionBar.visible = false;
+    this.scene.add(this.selectionBar);
     this.scene.add(this.labelsGroup);
 
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
@@ -188,9 +200,23 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
   setCameraMode(mode: CameraMode): void {
     this.options.cameraMode = mode;
     const depth = Math.max(14, this.ring.rowCount * this.zSpacing);
-    applyCameraPreset(this.camera, mode, Math.min(75, Math.max(26, depth * 1.15 + 14)));
-    this.controls?.target.set(0, 1.5, 0);
-    this.controls?.update();
+    const dist = Math.min(75, Math.max(26, depth * 1.15 + 14));
+    const target = new THREE.Vector3(0, 1.5, 0);
+    if (!this.hasInitializedCamera) {
+      applyCameraPreset(this.camera, mode, dist, target);
+      this.controls?.target.copy(target);
+      this.controls?.update();
+      this.hasInitializedCamera = true;
+    } else {
+      const toPos = computeCameraPresetPosition(mode, dist, target);
+      this.cameraTransition.start(
+        this.camera.position,
+        this.controls?.target ?? target,
+        toPos,
+        target,
+        0.32,
+      );
+    }
     this.needsRender = true;
   }
 
@@ -200,6 +226,8 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       || (options.scaleMode !== undefined && options.scaleMode !== this.options.scaleMode)
       || (options.topographyAggregate !== undefined && options.topographyAggregate !== this.options.topographyAggregate)
       || (options.expandedTopic !== undefined && options.expandedTopic !== this.options.expandedTopic);
+    const selectionChanged = (options.selectedTopic !== undefined && options.selectedTopic !== this.options.selectedTopic)
+      || (options.selectedPartitionId !== undefined && options.selectedPartitionId !== this.options.selectedPartitionId);
     this.options = { ...this.options, ...options };
     this.needsRender = true;
     if (options.cameraMode !== undefined && options.cameraMode !== prevCameraMode) {
@@ -214,6 +242,8 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
         this.options.expandedTopic ?? null,
       );
       this.syncUniforms();
+    } else if (selectionChanged) {
+      this.syncSelectionHighlight();
     }
   }
 
@@ -306,6 +336,28 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       this.crosshairPlane.scale.set(1, 1, depth / 0.08);
     }
     this.syncTopicLabels();
+    this.syncSelectionHighlight();
+    this.needsRender = true;
+  }
+
+  private syncSelectionHighlight(): void {
+    if (!this.selectionBar) return;
+    const topic = this.options.selectedTopic;
+    if (!topic || this.ring.rowCount === 0) {
+      this.selectionBar.visible = false;
+      this.needsRender = true;
+      return;
+    }
+    const rows = this.ring.rows;
+    const partId = this.options.selectedPartitionId;
+    const idx = rows.findIndex(r => r.topic === topic && (partId == null || r.aggregated || r.partitionId === partId));
+    if (idx < 0) {
+      this.selectionBar.visible = false;
+    } else {
+      const z = (idx - (rows.length - 1) * 0.5) * this.zSpacing;
+      this.selectionBar.position.set(0, 0.08, z);
+      this.selectionBar.visible = true;
+    }
     this.needsRender = true;
   }
 
@@ -352,6 +404,9 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
       }
       this.needsRender = true;
     }
+    if (this.cameraTransition.step(dt, this.camera, this.controls?.target)) {
+      this.needsRender = true;
+    }
     this.controls?.update();
     if (this.renderer && this.needsRender) {
       this.needsRender = false;
@@ -361,6 +416,10 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
         this.renderer.render(this.scene, this.camera);
       }
     }
+  };
+
+  private onControlsStart = (): void => {
+    this.cameraTransition.cancel();
   };
 
   private markDirty = (): void => {
@@ -458,6 +517,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.controls?.removeEventListener('change', this.markDirty);
+    this.controls?.removeEventListener('start', this.onControlsStart);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);

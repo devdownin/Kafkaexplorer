@@ -50,7 +50,8 @@ public class FlowTelemetryController {
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(
             @RequestParam(name = "mock", defaultValue = "false") boolean mock,
-            @RequestParam(name = "topics", required = false) String topicsParam) {
+            @RequestParam(name = "topics", required = false) String topicsParam,
+            @RequestParam(name = "includeCompact", defaultValue = "true") boolean includeCompact) {
         Set<String> filter = parseTopicFilter(topicsParam);
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
         AtomicBoolean closed = new AtomicBoolean(false);
@@ -70,9 +71,12 @@ public class FlowTelemetryController {
             public void onTick(FlowTelemetryTick tick, CompactTopographyTick compact) {
                 if (closed.get()) return;
                 try {
+                    Map<String, Object> payload = includeCompact
+                            ? Map.of("tick", tick, "compact", compact)
+                            : Map.of("tick", tick);
                     emitter.send(SseEmitter.event()
                             .name("tick")
-                            .data(Map.of("tick", tick, "compact", compact), MediaType.APPLICATION_JSON));
+                            .data(payload, MediaType.APPLICATION_JSON));
                 } catch (IOException | IllegalStateException e) {
                     if (closed.compareAndSet(false, true)) {
                         emitter.complete();

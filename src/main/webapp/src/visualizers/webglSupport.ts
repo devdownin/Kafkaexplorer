@@ -133,6 +133,28 @@ export function createTextSprite(
   return sprite;
 }
 
+/** Computes target camera world position for ISOMETRIC (35.264° X, 45° Y), TOP_DOWN, or FREE preset. */
+export function computeCameraPresetPosition(
+  mode: CameraMode,
+  distance: number,
+  target: THREE.Vector3 = new THREE.Vector3(0, 0, 0),
+): THREE.Vector3 {
+  if (mode === 'TOP_DOWN') {
+    return new THREE.Vector3(target.x, target.y + distance * 1.25, target.z + 0.01);
+  }
+  if (mode === 'ISOMETRIC') {
+    // True isometric angle: elevation ~35.264 deg, azimuth 45 deg
+    const horizontal = distance * Math.cos(THREE.MathUtils.degToRad(35.264));
+    const y = distance * Math.sin(THREE.MathUtils.degToRad(35.264));
+    return new THREE.Vector3(
+      target.x + horizontal * Math.SQRT1_2,
+      target.y + y,
+      target.z + horizontal * Math.SQRT1_2,
+    );
+  }
+  return new THREE.Vector3(target.x + distance * 0.7, target.y + distance * 0.55, target.z + distance * 0.85);
+}
+
 /** Position a camera according to ISOMETRIC (35.264° X, 45° Y), TOP_DOWN, or FREE preset. */
 export function applyCameraPreset(
   camera: THREE.PerspectiveCamera,
@@ -140,21 +162,61 @@ export function applyCameraPreset(
   distance: number,
   target: THREE.Vector3 = new THREE.Vector3(0, 0, 0),
 ): void {
-  if (mode === 'TOP_DOWN') {
-    camera.position.set(target.x, target.y + distance * 1.25, target.z + 0.01);
-  } else if (mode === 'ISOMETRIC') {
-    // True isometric angle: elevation ~35.264 deg, azimuth 45 deg
-    const horizontal = distance * Math.cos(THREE.MathUtils.degToRad(35.264));
-    const y = distance * Math.sin(THREE.MathUtils.degToRad(35.264));
-    camera.position.set(
-      target.x + horizontal * Math.SQRT1_2,
-      target.y + y,
-      target.z + horizontal * Math.SQRT1_2,
-    );
-  } else {
-    camera.position.set(target.x + distance * 0.7, target.y + distance * 0.55, target.z + distance * 0.85);
-  }
+  camera.position.copy(computeCameraPresetPosition(mode, distance, target));
   camera.lookAt(target);
+}
+
+/** Smooth cubic ease-out camera & OrbitControls target interpolator (~320 ms). */
+export class CameraTransition {
+  private active = false;
+  private elapsed = 0;
+  private duration = 0.32;
+  private readonly startPos = new THREE.Vector3();
+  private readonly endPos = new THREE.Vector3();
+  private readonly startTarget = new THREE.Vector3();
+  private readonly endTarget = new THREE.Vector3();
+
+  get isActive(): boolean {
+    return this.active;
+  }
+
+  start(
+    fromPos: THREE.Vector3,
+    fromTarget: THREE.Vector3,
+    toPos: THREE.Vector3,
+    toTarget: THREE.Vector3,
+    durationSec = 0.32,
+  ): void {
+    this.startPos.copy(fromPos);
+    this.startTarget.copy(fromTarget);
+    this.endPos.copy(toPos);
+    this.endTarget.copy(toTarget);
+    this.elapsed = 0;
+    this.duration = Math.max(0.05, durationSec);
+    this.active = true;
+  }
+
+  cancel(): void {
+    this.active = false;
+  }
+
+  step(dt: number, camera: THREE.Camera, controlsTarget?: THREE.Vector3): boolean {
+    if (!this.active) return false;
+    this.elapsed += Math.max(0, dt);
+    const t = Math.min(1, this.elapsed / this.duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    camera.position.lerpVectors(this.startPos, this.endPos, eased);
+    if (controlsTarget) {
+      controlsTarget.lerpVectors(this.startTarget, this.endTarget, eased);
+      camera.lookAt(controlsTarget);
+    } else {
+      camera.lookAt(this.endTarget);
+    }
+    if (t >= 1) {
+      this.active = false;
+    }
+    return true;
+  }
 }
 
 /**

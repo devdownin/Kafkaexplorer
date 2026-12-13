@@ -10,6 +10,8 @@ import {
   buildSparklinePath,
   computeBackpressure,
   detectFlowHotspots,
+  flattenTelemetryRows,
+  flowRowsToCsv,
   normalizeThroughput,
   readFlowStudioQuery,
   refreshSelectedEntity,
@@ -178,5 +180,13 @@ describe('visualizerLogic', () => {
     expect(agg?.producerRateMsgPerSec).toBe(1500);
     expect(agg?.lagOffsets).toBe(4200);
     expect(agg?.isrCount).toBe(2);
+
+    const rows = flattenTelemetryRows(tick);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].key).toBe('payments:0');
+    expect(rows[0].lag).toBe(4200);
+    const csv = flowRowsToCsv(rows);
+    expect(csv).toContain('topic,partition,rate_msg_sec,lag_offsets,isr,replicas,state,dlq_rate_msg_sec');
+    expect(csv).toContain('payments,0,900,4200,2,3,STABLE,7');
   });
 });

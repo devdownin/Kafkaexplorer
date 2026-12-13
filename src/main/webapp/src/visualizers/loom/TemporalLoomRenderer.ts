@@ -15,6 +15,8 @@ import type {
 import { computeBackpressure, lerp, normalizeThroughput } from '../visualizerLogic';
 import {
   applyCameraPreset,
+  CameraTransition,
+  computeCameraPresetPosition,
   createBloomRig,
   createPointerHoverThrottle,
   createTextSprite,
@@ -76,9 +78,12 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   private threadMaterial: THREE.ShaderMaterial | null = null;
   private clothMaterial: THREE.ShaderMaterial | null = null;
   private clothBeam: THREE.Mesh | null = null;
+  private selectionBar: THREE.Mesh | null = null;
   private heddles: THREE.Group[] = [];
   private shuttles: THREE.Mesh[] = [];
   private pickables: THREE.Object3D[] = [];
+  private cameraTransition = new CameraTransition();
+  private hasInitializedCamera = false;
 
   private topology: FlowTopology | null = null;
   private threads: ThreadMeta[] = [];
@@ -137,6 +142,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     controls.minDistance = 8;
     controls.maxDistance = 85;
     controls.addEventListener('change', this.markDirty);
+    controls.addEventListener('start', this.onControlsStart);
     this.controls = controls;
 
     this.bloomRig = createBloomRig(renderer, this.scene, this.camera, w, h, {
@@ -153,6 +159,12 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     const grid = new THREE.GridHelper(60, 30, '#16243d', '#0b1322');
     grid.position.y = -2.2;
     this.scene.add(grid);
+    this.selectionBar = new THREE.Mesh(
+      new THREE.BoxGeometry(LOOM_LENGTH + 0.4, 0.06, 0.24),
+      new THREE.MeshBasicMaterial({ color: '#00f0ff', transparent: true, opacity: 0.65 }),
+    );
+    this.selectionBar.visible = false;
+    this.scene.add(this.selectionBar);
     this.scene.add(this.rootGroup);
 
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
@@ -225,15 +237,30 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
 
   setCameraMode(mode: CameraMode): void {
     this.options.cameraMode = mode;
-    applyCameraPreset(this.camera, mode, 28);
-    this.controls?.target.set(0, 0, 0);
-    this.controls?.update();
+    const origin = new THREE.Vector3(0, 0, 0);
+    if (!this.hasInitializedCamera) {
+      applyCameraPreset(this.camera, mode, 28, origin);
+      this.controls?.target.copy(origin);
+      this.controls?.update();
+      this.hasInitializedCamera = true;
+    } else {
+      const toPos = computeCameraPresetPosition(mode, 28, origin);
+      this.cameraTransition.start(
+        this.camera.position,
+        this.controls?.target ?? origin,
+        toPos,
+        origin,
+        0.32,
+      );
+    }
     this.needsRender = true;
   }
 
   setOptions(options: Partial<VisualizerOptions>): void {
     const prevMax = this.options.maxTopics;
     const prevCameraMode = this.options.cameraMode;
+    const selectionChanged = (options.selectedTopic !== undefined && options.selectedTopic !== this.options.selectedTopic)
+      || (options.selectedPartitionId !== undefined && options.selectedPartitionId !== this.options.selectedPartitionId);
     this.options = { ...this.options, ...options };
     this.needsRender = true;
     if (options.cameraMode !== undefined && options.cameraMode !== prevCameraMode) {
@@ -241,6 +268,8 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     }
     if (options.maxTopics !== undefined && options.maxTopics !== prevMax && this.topology) {
       this.rebuildScene(this.topology);
+    } else if (selectionChanged) {
+      this.syncSelectionHighlight();
     }
   }
 
@@ -436,6 +465,26 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
         this.pickables.push(hit);
       }
     }
+    this.syncSelectionHighlight();
+  }
+
+  private syncSelectionHighlight(): void {
+    if (!this.selectionBar) return;
+    const topic = this.options.selectedTopic;
+    if (!topic || this.threads.length === 0) {
+      this.selectionBar.visible = false;
+      this.needsRender = true;
+      return;
+    }
+    const partId = this.options.selectedPartitionId;
+    const th = this.threads.find(t => t.topic === topic && (partId == null || t.partitionId === partId));
+    if (!th) {
+      this.selectionBar.visible = false;
+    } else {
+      this.selectionBar.position.set(0, 0, th.z);
+      this.selectionBar.visible = true;
+    }
+    this.needsRender = true;
   }
 
   private animate = (): void => {
@@ -489,6 +538,10 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
       this.needsRender = true;
     }
 
+    if (this.cameraTransition.step(dt, this.camera, this.controls?.target)) {
+      this.needsRender = true;
+    }
+
     this.controls?.update();
     if (this.renderer && this.needsRender) {
       this.needsRender = false;
@@ -498,6 +551,10 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
         this.renderer.render(this.scene, this.camera);
       }
     }
+  };
+
+  private onControlsStart = (): void => {
+    this.cameraTransition.cancel();
   };
 
   private markDirty = (): void => {
@@ -575,6 +632,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.controls?.removeEventListener('change', this.markDirty);
+    this.controls?.removeEventListener('start', this.onControlsStart);
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
       this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave);

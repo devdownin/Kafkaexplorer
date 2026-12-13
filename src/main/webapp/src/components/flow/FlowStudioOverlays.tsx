@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Kafka Explorer Contributors
 
-import React from 'react';
-import { Badge } from '../ui';
+import React, { useMemo, useState } from 'react';
+import { Badge, Button } from '../ui';
+import { copyText } from '../../clipboard';
 import type { SelectedEntity, VisualizerKind } from '../../visualizers/types';
-import { buildSparklinePath, type FlowHotspot } from '../../visualizers/visualizerLogic';
+import {
+  buildSparklinePath,
+  flowRowsToCsv,
+  formatRate,
+  type FlowHotspot,
+  type FlowTableRow,
+} from '../../visualizers/visualizerLogic';
 
 const LEGEND_TITLE: Record<VisualizerKind, { label: string; aria: string }> = {
   aqueduct: { label: 'Backpressure', aria: 'Aqueduct color legend' },
@@ -191,6 +198,7 @@ export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.mem
         ['1 / 2 / 3', 'Aqueduc / Topographie / Métier'],
         ['Espace', 'Pause / Reprendre le flux'],
         ['R', 'Recentrer la caméra'],
+        ['T', 'Ouvrir / fermer la vue tableau'],
         ['F', 'Mode Plein écran (NOC)'],
         ['?', 'Afficher / masquer cette aide'],
         ['Échap', 'Fermer inspecteur / menus'],
@@ -233,3 +241,125 @@ export const MiniSparkline: React.FC<{
   );
 });
 MiniSparkline.displayName = 'MiniSparkline';
+
+type TableSortKey = 'topic' | 'rate' | 'lag' | 'dlqRate';
+
+/** Accessible synchronous data table mirroring the live SSE telemetry stream with CSV copy. */
+export const FlowDataTable: React.FC<{
+  rows: readonly FlowTableRow[];
+  selectedKey: string | null;
+  onSelect: (entity: SelectedEntity) => void;
+  onClose: () => void;
+}> = React.memo(({ rows, selectedKey, onSelect, onClose }) => {
+  const [sortKey, setSortKey] = useState<TableSortKey>('lag');
+  const [sortDesc, setSortDesc] = useState(true);
+  const [copied, setCopied] = useState(false);
+
+  const sorted = useMemo(() => {
+    const dir = sortDesc ? -1 : 1;
+    return [...rows].sort((a, b) => {
+      if (sortKey === 'topic') {
+        return (a.topic.localeCompare(b.topic) || a.partitionId - b.partitionId) * dir;
+      }
+      return ((a[sortKey] - b[sortKey]) * dir) || a.key.localeCompare(b.key);
+    });
+  }, [rows, sortKey, sortDesc]);
+
+  const toggleSort = (key: TableSortKey) => {
+    if (sortKey === key) setSortDesc(d => !d);
+    else { setSortKey(key); setSortDesc(key !== 'topic'); }
+  };
+
+  const handleCopyCsv = async () => {
+    await copyText(flowRowsToCsv(sorted));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <section
+      role="region"
+      aria-label="Live telemetry table"
+      className="absolute left-3 right-3 bottom-3 z-25 max-h-64 flex flex-col bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl overflow-hidden"
+    >
+      <div className="px-3 py-2 border-b border-outline-variant/60 flex items-center justify-between gap-2 text-xs">
+        <span className="font-bold uppercase tracking-wider text-[11px] text-on-surface-variant">
+          Vue tableau synchrone ({sorted.length} partitions)
+        </span>
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="outline" icon={copied ? 'check' : 'content_copy'} onClick={handleCopyCsv}>
+            {copied ? 'CSV copié' : 'Copier CSV'}
+          </Button>
+          <button type="button" onClick={onClose} aria-label="Close telemetry table" className="text-on-surface-variant hover:text-on-surface">
+            <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="overflow-auto custom-scrollbar flex-1">
+        {sorted.length === 0 ? (
+          <p className="p-3 text-xs text-outline">En attente de données télémétriques…</p>
+        ) : (
+          <table className="w-full text-left border-collapse text-xs font-mono">
+            <thead className="sticky top-0 bg-background-dark/95 text-[10px] uppercase text-outline">
+              <tr>
+                <th className="px-3 py-1.5">
+                  <button type="button" onClick={() => toggleSort('topic')} className="hover:text-on-surface">
+                    Topic {sortKey === 'topic' ? (sortDesc ? '↓' : '↑') : ''}
+                  </button>
+                </th>
+                <th className="px-2 py-1.5">Part</th>
+                <th className="px-2 py-1.5 text-right">
+                  <button type="button" onClick={() => toggleSort('rate')} className="hover:text-on-surface">
+                    Ingestion {sortKey === 'rate' ? (sortDesc ? '↓' : '↑') : ''}
+                  </button>
+                </th>
+                <th className="px-2 py-1.5 text-right">
+                  <button type="button" onClick={() => toggleSort('lag')} className="hover:text-on-surface">
+                    Lag {sortKey === 'lag' ? (sortDesc ? '↓' : '↑') : ''}
+                  </button>
+                </th>
+                <th className="px-2 py-1.5 text-center">ISR</th>
+                <th className="px-2 py-1.5">État</th>
+                <th className="px-3 py-1.5 text-right">
+                  <button type="button" onClick={() => toggleSort('dlqRate')} className="hover:text-on-surface">
+                    DLQ {sortKey === 'dlqRate' ? (sortDesc ? '↓' : '↑') : ''}
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-outline-variant/30">
+              {sorted.map(row => {
+                const isSelected = selectedKey === row.key;
+                return (
+                  <tr
+                    key={row.key}
+                    onClick={() => onSelect(row.entity)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row.entity); } }}
+                    tabIndex={0}
+                    className={`cursor-pointer transition-colors ${
+                      isSelected ? 'bg-primary/15 text-on-surface' : 'hover:bg-surface-container-high/60 text-on-surface-variant'
+                    }`}
+                  >
+                    <td className="px-3 py-1.5 text-on-surface truncate max-w-[220px]">{row.topic}</td>
+                    <td className="px-2 py-1.5">#{row.partitionId}</td>
+                    <td className="px-2 py-1.5 text-right text-primary">{formatRate(row.rate)}</td>
+                    <td className="px-2 py-1.5 text-right">{row.lag.toLocaleString()}</td>
+                    <td className={`px-2 py-1.5 text-center ${row.isrCount < row.replicaCount ? 'text-warning font-semibold' : 'text-success'}`}>
+                      {row.isrCount}/{row.replicaCount}
+                    </td>
+                    <td className="px-2 py-1.5">{row.state}</td>
+                    <td className={`px-3 py-1.5 text-right ${row.dlqRate > 0 ? 'text-error font-semibold' : 'text-outline'}`}>
+                      {row.dlqRate > 0 ? formatRate(row.dlqRate) : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  );
+});
+FlowDataTable.displayName = 'FlowDataTable';
