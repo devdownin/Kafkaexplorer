@@ -17,26 +17,25 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
   attribute float aSeed;
 
   uniform float uTime;
-  uniform float uBackpressure[MAX_LANES];
-  uniform float uLaneRate[MAX_LANES];
-  uniform float uLaneZ[MAX_LANES];
-  uniform float uDlqRate[MAX_LANES];
+  // Packed per-lane state (x=laneZ, y=rate, z=backpressure, w=dlqRate) — 64 vec4 slots instead of 256
+  uniform vec4 uLaneState[MAX_LANES];
 
   varying float vBackpressure;
   varying float vIsDlq;
 
   void main() {
     int lane = int(clamp(aLaneIndex, 0.0, float(MAX_LANES - 1)));
-    float bp = uBackpressure[lane];
-    float rate = uLaneRate[lane];
-    float laneZ = uLaneZ[lane];
-    float dlq = uDlqRate[lane];
+    vec4 st = uLaneState[lane];
+    float laneZ = st.x;
+    float rate = st.y;
+    float bp = st.z;
+    float dlq = st.w;
 
     // Activate only a fraction of particles proportional to normalized throughput;
     // clip inactive instances outside NDC in the vertex shader to avoid fragment discard & Early-Z loss.
     float threshold = clamp(rate, 0.03, 1.0);
-    float active = step(aSeed, threshold);
-    if (active < 0.5) {
+    float isActive = step(aSeed, threshold);
+    if (isActive < 0.5) {
       vBackpressure = 0.0;
       vIsDlq = 0.0;
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -52,7 +51,7 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
     float halfLen = ${(AQUEDUCT_LENGTH / 2).toFixed(2)};
     float x = mix(-halfLen, halfLen, progress);
     float zJitter = (fract(aSeed * 37.13) - 0.5) * 0.62;
-    float yBase = 0.24 + fract(aSeed * 19.7) * 0.22;
+    float yBase = 0.30 + fract(aSeed * 19.7) * 0.24;
 
     // Turbulence and vertical fluid accumulation against the sluice gate
     float turb = inJam * bp * sin(uTime * 6.5 + aSeed * 25.0) * 0.14;
@@ -66,8 +65,10 @@ export const AQUEDUCT_PARTICLE_VERTEX = /* glsl */ `
     vBackpressure = inJam * bp;
     vIsDlq = dlqBranch;
 
-    float sizeScale = 0.65 + rate * 0.85;
-    vec3 transformed = position * sizeScale + vec3(x, y, z);
+    // Elongate active particles along X into crisp bioluminescent light streaks that compress under backpressure
+    float scaleX = (1.1 + rate * 1.4) * (1.0 - inJam * bp * 0.45);
+    float scaleYZ = 0.52 + rate * 0.22;
+    vec3 transformed = vec3(position.x * scaleX, position.y * scaleYZ, position.z * scaleYZ) + vec3(x, y, z);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
   }
 `;
@@ -86,7 +87,7 @@ export const AQUEDUCT_PARTICLE_FRAGMENT = /* glsl */ `
       ? mix(cyan, amber, vBackpressure * 2.0)
       : mix(amber, orange, (vBackpressure - 0.5) * 2.0);
     vec3 finalColor = mix(flowColor, crimson, vIsDlq);
-    gl_FragColor = vec4(finalColor * 1.35, 0.92);
+    gl_FragColor = vec4(finalColor * 0.62, 0.42);
   }
 `;
 

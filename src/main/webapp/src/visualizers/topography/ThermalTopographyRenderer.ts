@@ -267,6 +267,16 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     this.contextLostCb = callback;
   }
 
+  captureDataUrl(): string | null {
+    if (!this.renderer) return null;
+    if (!this.options.performanceMode && this.bloomRig) {
+      this.bloomRig.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+
   private buildRidgeMesh(): void {
     // 1 vertical strip ribbon (128 columns x 1 height segment) instanced up to 512 rows
     const geo = new THREE.PlaneGeometry(RIDGE_SPAN_X, 1, RIDGE_SEGMENTS_X, 1);

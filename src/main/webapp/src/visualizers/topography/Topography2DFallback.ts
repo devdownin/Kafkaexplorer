@@ -111,6 +111,10 @@ export class Topography2DFallback implements IKafkaVisualizerRenderer {
   onHoverEntity(callback: (hover: HoveredEntity | null) => void): void { this.hoverCb = callback; }
   onDrillDownTopic(callback: (topic: string) => void): void { this.drillDownCb = callback; }
 
+  captureDataUrl(): string | null {
+    return this.canvas ? this.canvas.toDataURL('image/png') : null;
+  }
+
   private draw(): void {
     if (!this.canvas || !this.ctx) return;
     const w = this.canvas.clientWidth || 800;

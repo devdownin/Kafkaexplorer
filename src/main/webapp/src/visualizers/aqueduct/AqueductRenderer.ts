@@ -116,10 +116,11 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
   private needsRender = true;
   private governor = new AdaptiveFpsGovernor();
 
-  private readonly uBackpressure = new Float32Array(MAX_AQUEDUCT_LANES);
-  private readonly uLaneRate = new Float32Array(MAX_AQUEDUCT_LANES);
-  private readonly uLaneZ = new Float32Array(MAX_AQUEDUCT_LANES);
-  private readonly uDlqRate = new Float32Array(MAX_AQUEDUCT_LANES);
+  // Pre-allocated per-lane vec4 uniforms: x=laneZ, y=rate, z=backpressure, w=dlqRate
+  private readonly uLaneState: THREE.Vector4[] = Array.from(
+    { length: MAX_AQUEDUCT_LANES },
+    () => new THREE.Vector4(),
+  );
 
   mount(container: HTMLElement): void {
     const w = Math.max(1, container.clientWidth);
@@ -304,6 +305,16 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     this.contextLostCb = callback;
   }
 
+  captureDataUrl(): string | null {
+    if (!this.renderer) return null;
+    if (!this.options.performanceMode && this.bloomRig) {
+      this.bloomRig.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+
   private rebuildScene(topology: FlowTopology): void {
     disposeObject3D(this.rootGroup);
     this.rootGroup.clear();
@@ -351,6 +362,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       troughMat.uniforms.uHighlight.value = group.topic === this.options.selectedTopic ? 1.0 : 0.0;
       const trough = new THREE.Mesh(troughGeo, troughMat);
       trough.position.set(0, 0.36, group.zCenter);
+      trough.renderOrder = 2;
       this.rootGroup.add(trough);
       this.troughMeshes.set(group.topic, trough);
 
@@ -414,7 +426,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
     });
 
     for (const lane of this.layout.lanes) {
-      this.uLaneZ[lane.index] = lane.z;
+      this.uLaneState[lane.index].set(lane.z, 0.25, 0, 0);
 
       const floor = new THREE.Mesh(laneFloorGeo, laneFloorMat);
       floor.position.set(0, 0.04, lane.z);
@@ -440,10 +452,10 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       this.pickables.push(turbine);
     }
 
-    // GPU Instanced particle system (8-triangle octahedron = 9x less geometry than SphereGeometry)
+    // GPU Instanced particle system (8-triangle octahedron stretched into glowing bioluminescent streaks)
     if (this.layout.lanes.length > 0) {
       const count = this.options.performanceMode ? Math.floor(MAX_PARTICLES * 0.25) : MAX_PARTICLES;
-      const baseGeo = new THREE.OctahedronGeometry(0.085, 0);
+      const baseGeo = new THREE.OctahedronGeometry(0.11, 0);
       const progress = new Float32Array(count);
       const laneIdx = new Float32Array(count);
       const speed = new Float32Array(count);
@@ -466,10 +478,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         fragmentShader: AQUEDUCT_PARTICLE_FRAGMENT,
         uniforms: {
           uTime: { value: 0 },
-          uBackpressure: { value: this.uBackpressure },
-          uLaneRate: { value: this.uLaneRate },
-          uLaneZ: { value: this.uLaneZ },
-          uDlqRate: { value: this.uDlqRate },
+          uLaneState: { value: this.uLaneState },
         },
         transparent: true,
         blending: THREE.AdditiveBlending,
@@ -478,6 +487,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
 
       this.particleMesh = new THREE.InstancedMesh(baseGeo, this.particleMaterial, count);
       this.particleMesh.frustumCulled = false;
+      this.particleMesh.renderOrder = 5;
       const identity = new THREE.Matrix4();
       for (let i = 0; i < count; i++) this.particleMesh.setMatrixAt(i, identity);
       this.particleMesh.instanceMatrix.needsUpdate = true;
@@ -515,9 +525,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         rt.currentBackpressure = lerp(rt.currentBackpressure, rt.targetBackpressure, alpha);
         rt.currentConsumeRate = lerp(rt.currentConsumeRate, rt.targetConsumeRate, alpha);
 
-        this.uLaneRate[i] = rt.currentRate;
-        this.uBackpressure[i] = rt.currentBackpressure;
-        this.uDlqRate[i] = rt.dlqRate;
+        this.uLaneState[i].set(this.uLaneState[i].x, rt.currentRate, rt.currentBackpressure, rt.dlqRate);
 
         const turbine = this.turbines[i];
         if (turbine) {

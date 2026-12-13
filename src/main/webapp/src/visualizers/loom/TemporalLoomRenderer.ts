@@ -278,6 +278,16 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   onFpsSample(callback: (fps: number) => void): void { this.fpsCb = callback; }
   onContextLost(callback: () => void): void { this.contextLostCb = callback; }
 
+  captureDataUrl(): string | null {
+    if (!this.renderer) return null;
+    if (!this.options.performanceMode && this.bloomRig) {
+      this.bloomRig.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+
   private rebuildScene(topology: FlowTopology): void {
     disposeObject3D(this.rootGroup);
     this.rootGroup.clear();

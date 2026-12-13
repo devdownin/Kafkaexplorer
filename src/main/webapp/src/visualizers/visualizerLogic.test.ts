@@ -6,6 +6,7 @@ import {
   AdaptiveFpsGovernor,
   aggregateCompactTickByTopic,
   bioluminescentColorHex,
+  buildFlowSnapshotJson,
   buildFlowStudioQuery,
   buildSparklinePath,
   computeBackpressure,
@@ -188,5 +189,12 @@ describe('visualizerLogic', () => {
     const csv = flowRowsToCsv(rows);
     expect(csv).toContain('topic,partition,rate_msg_sec,lag_offsets,isr,replicas,state,dlq_rate_msg_sec');
     expect(csv).toContain('payments,0,900,4200,2,3,STABLE,7');
+
+    const snap = buildFlowSnapshotJson('aqueduct', null, tick, detectFlowHotspots(tick));
+    expect(snap.view).toBe('aqueduct');
+    expect(snap.cluster.throughputMsgPerSec).toBe(1500);
+    expect(snap.topics[0].partitions[0].maxLagOffsets).toBe(4200);
+    expect(snap.hotspots.some(h => h.category === 'dlq')).toBe(true);
+    expect(JSON.stringify(snap)).not.toContain('payload');
   });
 });

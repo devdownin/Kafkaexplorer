@@ -145,5 +145,6 @@ export interface IKafkaVisualizerRenderer {
   onDrillDownTopic?(callback: (topic: string) => void): void;
   onFpsSample?(callback: (fps: number) => void): void;
   onContextLost?(callback: () => void): void;
+  captureDataUrl?(): string | null;
   dispose(): void;
 }
