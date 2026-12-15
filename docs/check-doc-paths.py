@@ -85,6 +85,8 @@ NOT_A_PATH = {
     'compagnonsdudev/spectrallm', 'compagnonsdudev/kex-agent-ai',
     # A file of the Autoroutes checkout that `demo.sh --autoroutes` layers, not of this repository.
     'compose.kafka-partage.yaml',
+    # Files of the Kex Pocket Android checkout that `demo.sh --kex-pocket` checks and builds, not of this repository.
+    'app/build.gradle.kts', 'gradlew.bat',
     # Build platforms. `linux/arm64` alone was enough while only CLAUDE.md and
     # CONTRIBUTING.md were read — the note that used to sit here said the amd64 form was
     # always written with a comma and therefore already rejected. That stopped being true

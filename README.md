@@ -159,6 +159,7 @@ To try everything at once — Avro topics and Schema Registry, the MCP server, T
 ```bash
 OPENROUTER_API_KEY=sk-or-... ./demo.sh                 # build, start, wait, print the endpoints
 OPENROUTER_API_KEY=sk-or-... ./demo.sh --no-spectra    # the same without SpectraLLM and its ~4.8 GB of weights
+./demo-menu.sh --preset forecast --kex-pocket          # guided menu (+ Kex Pocket Android APK / ADB install)
 ./demo.sh down                                         # stop (reset also drops the volumes)
 ```
 
@@ -172,6 +173,8 @@ OPENROUTER_API_KEY=sk-or-... ./demo.sh --no-spectra    # the same without Spectr
 
 Every variable has a default; an exported one or a root `.env` overrides it. The secrets (PostgreSQL, TimesFM, MCP bearer) are generated once into `.forecast-stack/.env`. Without a key the stack still starts: Process Mining answers its counted half and the agent starts `DEGRADED`. The first run builds the Explorer and downloads the TimesFM checkpoint — `DEMO_PUBLISHED_IMAGE=true` pulls the release instead. Also `ps`, `logs [service]`, `probe` (both MCP servers) and `reset`.
 
+Use `demo-menu.sh` (`demo-menu.cmd` on Windows) for an interactive launcher; when a sibling [Kex Pocket](https://github.com/devdownin/kex-pocket) checkout is present (`KEX_POCKET_DIR`, default `../kex-pocket`), `--kex-pocket` (`-KexPocket`) builds its Android 15+ APK (`prod` wired to Kex-anHarness on 8081 via `adb reverse`, or `mock` without the agent) and installs/launches it via ADB when a device or emulator is connected.
+
 #### 🪟 On Windows 11
 
 `demo.cmd` runs the PowerShell twin, `demo.ps1`, with Docker Desktop (WSL 2 backend) as the only prerequisite — no Git Bash, no openssl, no curl. From PowerShell or a `cmd` prompt at the repository root:
@@ -180,6 +183,7 @@ Every variable has a default; an exported one or a root `.env` overrides it. The
 $env:OPENROUTER_API_KEY = 'sk-or-...'
 .\demo.cmd                       # build, start, wait, print the endpoints
 .\demo.cmd -NoSpectra            # without SpectraLLM
+.\demo-menu.cmd -Preset forecast -KexPocket  # guided menu (+ Kex Pocket Android APK / ADB)
 .\demo.cmd logs explorer         # also: ps, probe, down, reset
 ```
 

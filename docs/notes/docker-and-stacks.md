@@ -599,6 +599,24 @@ starts it on the demo's broker so the Explorer reads those topics. What is load-
 - **Ports**: its 8080 and 8081 are the Explorer's and the agent's here, so its frontend and backend move to
   8070 and 8071.
 
+### Kex Pocket Android client (`--kex-pocket`)
+
+[Kex Pocket](https://github.com/devdownin/kex-pocket) is the companion Android 15+ mobile client for Kex-anHarness.
+`demo.sh --kex-pocket` (`demo.ps1 -KexPocket`, or the interactive prompt in `demo-menu.sh` / `demo-menu.ps1`)
+builds and optionally installs it beside the demo:
+
+- **Sibling checkout, checked before `up`**: `KEX_POCKET_DIR` defaults to `../kex-pocket` and must contain
+  `gradlew` (`gradlew.bat` on Windows) and `app/build.gradle.kts`. Because Gradle resolves dependencies online,
+  `--kex-pocket` is refused with `--offline`.
+- **Flavor selection (`KEX_POCKET_FLAVOR`, default `auto`)**: picks `prod` when the Kex-anHarness agent runs
+  in the demo (passing `-PkexApiBaseUrl` and `-PkexA2aBaseUrl` pointing at `http://127.0.0.1:<KEX_AGENT_PORT>/`,
+  overridable via `KEX_POCKET_API_URL` and `KEX_POCKET_A2A_URL`) or `mock` when the agent is off (`--no-agent`).
+- **ADB install & port reverse**: locates `adb` via `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `sdk.dir` in
+  `local.properties`. When a device or emulator is connected, it sets `adb reverse tcp:<KEX_AGENT_PORT> tcp:<KEX_AGENT_PORT>`
+  (for `prod`), installs the debug APK with `adb install -r`, and launches `com.kex.pocket.MainActivity`. If no
+  device is attached, it leaves the Docker stack running and prints the APK path with the manual `adb` commands.
+- **Cleanup**: `down` and `reset` remove the `adb reverse` mapping when `adb` is present, without uninstalling the app.
+
 ## Windows 11: `demo.ps1` and `demo.cmd`
 
 `demo.ps1` is the PowerShell twin of `demo.sh`, so that the one-command suite needs nothing on
