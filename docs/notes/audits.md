@@ -652,3 +652,14 @@ operator (a single counter reset refuses the whole 512-point context). The check
 report, including what stayed green (334 Java cases, 1 972 Vitest cases) and the three claims left "to
 verify": an empty `inputs.tag` in the publication workflows on a tag push, the relative paths of
 `compose/llama-cpp.yml`, and one aborted test it did not trace.
+
+`FLOW-STUDIO-AUDIT.md` (2026-12) reviews `/flow-studio` — the three WebGL views, the HUD, the SSE
+client and `FlowTelemetryService` — for UI, UX, usability and performance. It implemented nothing.
+Its P0s: an SSE subscriber whose send fails is never unsubscribed (the `closed` flag set in the
+`catch` makes the completion cleanup a no-op), so the poller keeps reading the cluster every second
+after the tab is gone; the HUD's outline buttons sit at ≈ 1.4:1 contrast on the forced-dark canvas;
+and the global `Space` shortcut swallows keyboard activation of every button on the page. Its P1s:
+replay moves nothing in Aqueduct and Loom, the replay index drifts once the 120-tick ring is full,
+the views draw the first topics alphabetically while `selectTopTopics` is never called, and the
+server-side truncations (512 partitions, `groupSnapshot` truncated or failed) are silent and render as
+zero lag. Measured: JS main-thread cost stays under 2 % at 512 partitions, a tick weighs ≈ 250 kB.
