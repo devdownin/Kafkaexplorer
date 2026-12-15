@@ -160,6 +160,7 @@ Pour tout essayer d'un coup — topics Avro et Schema Registry, serveur MCP, pr�
 ```bash
 OPENROUTER_API_KEY=sk-or-... ./demo.sh                 # build, démarrage, attente, affichage des URLs
 OPENROUTER_API_KEY=sk-or-... ./demo.sh --no-spectra    # la même chose sans SpectraLLM ni ses ~4,8 Go de poids
+./demo-menu.sh --preset forecast --kex-pocket          # menu guidé (+ APK Android Kex Pocket / installation ADB)
 ./demo.sh down                                         # arrêt (reset supprime aussi les volumes)
 ```
 
@@ -173,6 +174,8 @@ OPENROUTER_API_KEY=sk-or-... ./demo.sh --no-spectra    # la même chose sans Spe
 
 Chaque variable a une valeur par défaut ; une variable exportée ou un `.env` à la racine la remplace. Les secrets (PostgreSQL, TimesFM, jeton MCP) sont générés une fois dans `.forecast-stack/.env`. Sans clé, la stack démarre quand même : Process Mining répond sa moitié calculée et l'agent démarre `DEGRADED`. Le premier lancement construit l'explorateur et télécharge le checkpoint TimesFM — `DEMO_PUBLISHED_IMAGE=true` tire la release à la place. Aussi `ps`, `logs [service]`, `probe` (les deux serveurs MCP) et `reset`.
 
+Utilisez `demo-menu.sh` (`demo-menu.cmd` sous Windows) pour un lanceur interactif ; lorsqu'un checkout voisin [Kex Pocket](https://github.com/devdownin/kex-pocket) est présent (`KEX_POCKET_DIR`, par défaut `../kex-pocket`), `--kex-pocket` (`-KexPocket`) compile son APK Android 15+ (`prod` relié à Kex-anHarness sur 8081 via `adb reverse`, ou `mock` sans l'agent) puis l'installe et la lance par ADB si un appareil ou émulateur est connecté.
+
 #### 🪟 Sous Windows 11
 
 `demo.cmd` lance le jumeau PowerShell, `demo.ps1`, avec Docker Desktop (backend WSL 2) pour seul prérequis — ni Git Bash, ni openssl, ni curl. Depuis PowerShell ou une invite `cmd`, à la racine du dépôt :
@@ -181,6 +184,7 @@ Chaque variable a une valeur par défaut ; une variable exportée ou un `.env` �
 $env:OPENROUTER_API_KEY = 'sk-or-...'
 .\demo.cmd                       # build, démarrage, attente, affichage des URLs
 .\demo.cmd -NoSpectra            # sans SpectraLLM
+.\demo-menu.cmd -Preset forecast -KexPocket  # menu guidé (+ APK Android Kex Pocket / ADB)
 .\demo.cmd logs explorer         # aussi : ps, probe, down, reset
 ```
 

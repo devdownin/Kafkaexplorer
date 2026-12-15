@@ -14,6 +14,7 @@
 #   .\demo-forecast.cmd -NoAgent                               # the same without the agent
 #   .\demo.cmd [-NoSpectra|-Forecast] down | reset | ps | logs [service] | probe
 #   .\demo-forecast.cmd -Autoroutes                            # + Autoroutes on the same Kafka (DEMO_AUTOROUTES=true)
+#   .\demo-forecast.cmd -KexPocket                             # + Kex Pocket Android client (DEMO_KEX_POCKET=true)
 #
 # -Forecast (DEMO_MODE=forecast) is the stack the forecast demo needs and nothing else: Kafka and the
 # demo topics, Schema Registry, the Explorer with MCP, PostgreSQL, TimesFM, the live traffic and its
@@ -38,6 +39,11 @@
 # collector reads Bison Fute's open feeds on the Internet: not with -Offline. down and reset stop it first,
 # since its containers hold the demo's network; ps lists both. Same as `./demo.sh --autoroutes`.
 #
+# -KexPocket (DEMO_KEX_POCKET=true) builds the Kex Pocket Android 15+ client (github.com/devdownin/kex-pocket)
+# from its sibling checkout, KEX_POCKET_DIR (..\kex-pocket by default), using Gradle (prod flavor wired to the
+# local Kex-anHarness agent via adb reverse when the agent runs, or mock flavor otherwise) and installs/launches
+# it over ADB when an Android device or emulator is connected. Not with -Offline. Same as `./demo.sh --kex-pocket`.
+#
 # Precedence: environment variable > .env at the root > .forecast-stack/.env > default below.
 #
 # Kept ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page, so
@@ -53,6 +59,7 @@ param(
     [switch] $LocalLlm,
     [switch] $Qwen35Llm,
     [switch] $Autoroutes,
+    [switch] $KexPocket,
     [Parameter(Position = 0)]
     [ValidateSet('up', 'down', 'reset', 'ps', 'logs', 'probe', 'doctor', 'verify', 'scenario')]
     [string] $Command = 'up',
@@ -184,6 +191,132 @@ function Stop-Autoroutes {
     if (Test-Autoroutes) { Invoke-Autoroutes down --remove-orphans @args } else { Write-Warning 'Autoroutes left alone.' }
 }
 
+function Test-KexPocket {
+    if (-not (Test-Path -LiteralPath (Join-Path $env:KEX_POCKET_DIR 'gradlew.bat')) -or
+        -not (Test-Path -LiteralPath (Join-Path $env:KEX_POCKET_DIR 'app\build.gradle.kts'))) {
+        Write-Warning "Kex Pocket is not at $($env:KEX_POCKET_DIR): git clone https://github.com/devdownin/kex-pocket there, or set KEX_POCKET_DIR."
+        return $false
+    }
+    return $true
+}
+
+function Get-KexPocketFlavor {
+    if ($env:KEX_POCKET_FLAVOR -ne 'auto') { return $env:KEX_POCKET_FLAVOR }
+    if ($agentOn -or -not $forecastOnly) { return 'prod' }
+    return 'mock'
+}
+
+function Find-KexPocketAdb {
+    $cmd = Get-Command adb -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($candidate in @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT)) {
+        if ($candidate) {
+            $exe = Join-Path $candidate 'platform-tools\adb.exe'
+            if (Test-Path -LiteralPath $exe) { return $exe }
+        }
+    }
+    $localProps = Join-Path $env:KEX_POCKET_DIR 'local.properties'
+    if (Test-Path -LiteralPath $localProps) {
+        foreach ($line in [IO.File]::ReadAllLines($localProps)) {
+            if ($line -match '^sdk\.dir=(.*)$') {
+                $sdk = $Matches[1].Trim().Replace('\:', ':').Replace('\\', '\')
+                $exe = Join-Path $sdk 'platform-tools\adb.exe'
+                if (Test-Path -LiteralPath $exe) { return $exe }
+            }
+        }
+    }
+    return ''
+}
+
+function Start-KexPocket {
+    $flavor = Get-KexPocketFlavor
+    $agentPort = if (Test-EnvSet 'KEX_AGENT_PORT') { $env:KEX_AGENT_PORT } else { '8081' }
+    Write-Host "Kex Pocket: building Android APK ($flavor flavor) from $($env:KEX_POCKET_DIR)..."
+    $gradlew = Join-Path (Resolve-Path -LiteralPath $env:KEX_POCKET_DIR).Path 'gradlew.bat'
+    if ($flavor -eq 'prod') {
+        $apiUrl = if (Test-EnvSet 'KEX_POCKET_API_URL') { $env:KEX_POCKET_API_URL } else { "http://127.0.0.1:$agentPort/" }
+        $a2aUrl = if (Test-EnvSet 'KEX_POCKET_A2A_URL') { $env:KEX_POCKET_A2A_URL } else { "http://127.0.0.1:$agentPort/" }
+        $gradleArgs = @(':app:assembleProdDebug', "-PkexApiBaseUrl=$apiUrl", "-PkexA2aBaseUrl=$a2aUrl")
+        $apk = Join-Path $env:KEX_POCKET_DIR 'app\build\outputs\apk\prod\debug\app-prod-debug.apk'
+        $appId = 'com.kex.pocket'
+    } else {
+        $gradleArgs = @(':app:assembleMockDebug')
+        $apk = Join-Path $env:KEX_POCKET_DIR 'app\build\outputs\apk\mock\debug\app-mock-debug.apk'
+        $appId = 'com.kex.pocket.mock'
+    }
+    Push-Location -LiteralPath $env:KEX_POCKET_DIR
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $gradlew @gradleArgs
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+        Pop-Location
+    }
+    if ($code -ne 0) { throw "Kex Pocket Gradle build failed (exit $code)." }
+
+    $adb = Find-KexPocketAdb
+    $device = ''
+    if ($adb) {
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $devLines = & $adb devices 2>$null
+            foreach ($line in @($devLines)) {
+                if ($line -match '^(\S+)\tdevice$') { $device = $Matches[1]; break }
+            }
+        } finally {
+            $ErrorActionPreference = $prev
+        }
+    }
+    if ($adb -and $device) {
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            if ($flavor -eq 'prod') { & $adb -s $device reverse "tcp:$agentPort" "tcp:$agentPort" *> $null }
+            & $adb -s $device install -r $apk
+            $installCode = $LASTEXITCODE
+            if ($installCode -eq 0) {
+                & $adb -s $device shell am start -n "$appId/com.kex.pocket.MainActivity" *> $null
+            }
+        } finally {
+            $ErrorActionPreference = $prev
+        }
+        if ($installCode -ne 0) { Write-Warning "adb install failed (exit $installCode); APK is at $apk" }
+        else {
+            Write-Host "Kex Pocket ............ Android ($flavor, $appId) launched on $device"
+            if ($flavor -eq 'prod') {
+                Write-Host "  Wired to Kex-anHarness via adb reverse tcp:$agentPort -> http://127.0.0.1:$agentPort/"
+            } else {
+                Write-Host "  Standalone mock flavor (APK: $apk)"
+            }
+        }
+    } else {
+        Write-Host "Kex Pocket ............ APK built ($flavor): $apk"
+        Write-Host '  No connected Android device/emulator detected via ADB.'
+        if ($flavor -eq 'prod') {
+            Write-Host "  Connect a device/emulator and run: adb reverse tcp:$agentPort tcp:$agentPort; adb install -r `"$apk`"; adb shell am start -n $appId/com.kex.pocket.MainActivity"
+        } else {
+            Write-Host "  Connect a device/emulator and run: adb install -r `"$apk`"; adb shell am start -n $appId/com.kex.pocket.MainActivity"
+        }
+    }
+}
+
+function Stop-KexPocket {
+    if (-not $kexPocketOn) { return }
+    $adb = Find-KexPocketAdb
+    if (-not $adb) { return }
+    $agentPort = if (Test-EnvSet 'KEX_AGENT_PORT') { $env:KEX_AGENT_PORT } else { '8081' }
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $adb reverse --remove "tcp:$agentPort" *> $null
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 function Wait-Http([string] $Name, [string] $Url, [int] $Seconds, [hashtable] $Headers = @{}) {
     Write-Host -NoNewline "Waiting for $Name "
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -220,6 +353,7 @@ if ($LocalLlm -and $Qwen35Llm) { throw 'Choose only one local model switch: -Loc
 if ($LocalLlm) { $env:DEMO_LLM = 'local' }
 if ($Qwen35Llm) { $env:DEMO_LLM = 'qwen35' }
 if ($Autoroutes) { $env:DEMO_AUTOROUTES = 'true' }
+if ($KexPocket) { $env:DEMO_KEX_POCKET = 'true' }
 
 Initialize-ForecastStack
 Import-EnvFile '.env'
@@ -330,6 +464,19 @@ if ($autoroutesOn -and $offline) {
 Set-Default AUTOROUTES_DIR '../autoroutes'
 Set-Default AUTOROUTES_PORT '8070'
 Set-Default AUTOROUTES_BACKEND_PORT '8071'
+
+# Kex Pocket Android 15+ client beside the demo (see the header).
+Set-Default DEMO_KEX_POCKET 'false'
+if ($env:DEMO_KEX_POCKET -notin @('true', 'false')) { throw 'DEMO_KEX_POCKET must be true or false.' }
+$kexPocketOn = $env:DEMO_KEX_POCKET -eq 'true'
+if ($kexPocketOn -and $offline) {
+    throw '-KexPocket is not for -Offline: Kex Pocket is built with Gradle from its checkout and downloads dependencies.'
+}
+Set-Default KEX_POCKET_DIR '../kex-pocket'
+Set-Default KEX_POCKET_FLAVOR 'auto'
+if ($env:KEX_POCKET_FLAVOR -notin @('auto', 'prod', 'mock')) {
+    throw "KEX_POCKET_FLAVOR must be auto, prod or mock, not '$($env:KEX_POCKET_FLAVOR)'."
+}
 
 $script:ComposeFiles = @('-f', 'docker-compose.yml', '-f', 'compose/schema-registry.yml',
     '-f', 'compose/mcp.yml', '-f', 'compose/forecasts.yml', '-f', 'compose/demo-forecast.yml')
@@ -590,12 +737,14 @@ if ($Services.Count -gt 0 -and $Command -notin @('logs', 'scenario')) {
 switch ($Command) {
     'up'    {
         if ($autoroutesOn -and -not (Test-Autoroutes)) { throw 'Autoroutes cannot start: see the warning above.' }
+        if ($kexPocketOn -and -not (Test-KexPocket)) { throw 'Kex Pocket cannot start: see the warning above.' }
         Start-Demo
         if ($autoroutesOn) { Start-Autoroutes }
+        if ($kexPocketOn) { Start-KexPocket }
     }
-    'down'  { Stop-Autoroutes; Invoke-Compose down --remove-orphans }
+    'down'  { Stop-KexPocket; Stop-Autoroutes; Invoke-Compose down --remove-orphans }
     # Volumes included: topics, forecast history, agent state, downloaded models; Autoroutes' too. Credentials stay.
-    'reset' { Stop-Autoroutes -v; Invoke-Compose down -v --remove-orphans }
+    'reset' { Stop-KexPocket; Stop-Autoroutes -v; Invoke-Compose down -v --remove-orphans }
     'ps'    {
         Invoke-Compose ps
         if ($autoroutesOn -and (Test-Autoroutes)) { Invoke-Autoroutes ps }

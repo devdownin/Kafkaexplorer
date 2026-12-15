@@ -11,6 +11,7 @@
 #   .\demo-menu.cmd -Preset full -Model openai/gpt-4o-mini   # one run on another OpenRouter model
 #   .\demo-menu.cmd -Preset full -LocalModel 3b              # the 3B SpectraLLM chat model, for a laptop
 #   .\demo-menu.cmd -Preset forecast -Autoroutes             # + Autoroutes on the same Kafka
+#   .\demo-menu.cmd -Preset forecast -KexPocket              # + Kex Pocket Android client
 #
 # Output: colour only on a terminal, never with NO_COLOR set or -NoColor, and never alone: every
 # colour is backed by words ("[default]", "valid", "rejected"), and every answer is a number or a
@@ -45,6 +46,10 @@
 # found where demo.ps1 looks (AUTOROUTES_DIR, else ..\autoroutes), never for the offline demo (it is built here
 # and reads the Internet); -Autoroutes adds it to a preset. "No" is the default: it is a build of its own.
 #
+# Kex Pocket (Android 15+ mobile client for Kex-anHarness, github.com/devdownin/kex-pocket): demo.ps1 -KexPocket.
+# Asked only when a Gradle checkout is found where demo.ps1 looks (KEX_POCKET_DIR, else ..\kex-pocket), never for
+# the offline demo; -KexPocket adds it to a preset. "No" is the default: it runs a Gradle build and ADB install.
+#
 # Kept ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page.
 [CmdletBinding()]
 param(
@@ -55,7 +60,8 @@ param(
     [switch] $Presets,
     [string] $Model = '',
     [ValidateSet('', '7b', '3b')] [string] $LocalModel = '',
-    [switch] $Autoroutes
+    [switch] $Autoroutes,
+    [switch] $KexPocket
 )
 
 $ErrorActionPreference = 'Stop'
@@ -122,14 +128,15 @@ function Ask([string] $Question, [int] $Default, [string[]] $Options) {
 }
 
 # -- What a demo is: Mode (full|nospectra|forecast), Source (build|prebuilt|offline), Agent (yes|no),
-# WithAutoroutes (yes|no)
+# WithAutoroutes (yes|no), WithKexPocket (yes|no)
 $script:Mode = ''
 $script:Source = 'prebuilt'
 $script:Agent = 'yes'
 $script:WithAutoroutes = 'no'
+$script:WithKexPocket = 'no'
 
 function Set-FromPreset([string] $Name) {
-    $script:Source = 'prebuilt'; $script:Agent = 'yes'; $script:WithAutoroutes = 'no'
+    $script:Source = 'prebuilt'; $script:Agent = 'yes'; $script:WithAutoroutes = 'no'; $script:WithKexPocket = 'no'
     switch ($Name) {
         'full' { $script:Mode = 'full' }
         'full-no-spectra' { $script:Mode = 'nospectra' }
@@ -147,13 +154,14 @@ function Set-FromPreset([string] $Name) {
     }
 }
 
-function Get-DemoLabel([string] $M, [string] $S, [string] $A, [string] $R = 'no') {
+function Get-DemoLabel([string] $M, [string] $S, [string] $A, [string] $R = 'no', [string] $K = 'no') {
     $where = switch ($S) { 'build' { 'built here' } 'prebuilt' { 'published images' } 'offline' { 'offline' } }
     $withAutoroutes = if ($R -eq 'yes') { ', with Autoroutes' } else { '' }
-    if ($M -eq 'full') { return "Full suite with SpectraLLM, $where$withAutoroutes" }
-    if ($M -eq 'nospectra') { return "Full suite without SpectraLLM, $where$withAutoroutes" }
+    $withKexPocket = if ($K -eq 'yes') { ', with Kex Pocket' } else { '' }
+    if ($M -eq 'full') { return "Full suite with SpectraLLM, $where$withAutoroutes$withKexPocket" }
+    if ($M -eq 'nospectra') { return "Full suite without SpectraLLM, $where$withAutoroutes$withKexPocket" }
     $agentText = if ($A -eq 'yes') { 'with the agent' } else { 'without the agent' }
-    "Forecast demo, $where, $agentText$withAutoroutes"
+    "Forecast demo, $where, $agentText$withAutoroutes$withKexPocket"
 }
 
 # Where demo.ps1 looks for the Autoroutes checkout, in its precedence (the environment, .env,
@@ -180,6 +188,39 @@ function Ask-Autoroutes {
     $script:WithAutoroutes = if ($r -eq 2) { 'yes' } else { 'no' }
 }
 
+# Where demo.ps1 looks for the Kex Pocket checkout, in its precedence (the environment, .env,
+# .forecast-stack\.env, ..\kex-pocket).
+function Get-KexPocketDir {
+    $d = Get-EnvValue 'KEX_POCKET_DIR'
+    if (-not $d) { $d = Read-Kv '.env' 'KEX_POCKET_DIR' }
+    if (-not $d) { $d = Read-Kv $StateEnv 'KEX_POCKET_DIR' }
+    if ($d) { $d } else { '../kex-pocket' }
+}
+
+function Test-KexPocketAvailable {
+    $d = Get-KexPocketDir
+    (Test-Path -LiteralPath (Join-Path $d 'gradlew.bat')) -and (Test-Path -LiteralPath (Join-Path $d 'app\build.gradle.kts'))
+}
+
+function Get-KexPocketFlavorLabel {
+    $f = Get-EnvValue 'KEX_POCKET_FLAVOR'
+    if (-not $f) { $f = Read-Kv '.env' 'KEX_POCKET_FLAVOR' }
+    if (-not $f) { $f = Read-Kv $StateEnv 'KEX_POCKET_FLAVOR' }
+    if ($f -eq 'prod' -or $f -eq 'mock') { return $f }
+    if ($script:Agent -eq 'yes' -or $script:Mode -ne 'forecast') { return 'prod' }
+    return 'mock'
+}
+
+function Ask-KexPocket {
+    $script:WithKexPocket = 'no'
+    if ($script:Source -eq 'offline' -or -not (Test-KexPocketAvailable)) { return }
+    $flavor = Get-KexPocketFlavorLabel
+    $r = Ask 'Also load Kex Pocket (Android 15+ mobile client)?' 1 @(
+        'No',
+        "Yes: build APK from $(Get-KexPocketDir) ($flavor flavor) and install via ADB if a device/emulator is connected")
+    $script:WithKexPocket = if ($r -eq 2) { 'yes' } else { 'no' }
+}
+
 # The switches demo.ps1 takes, from the choices above.
 function Get-Switches {
     $list = @()
@@ -189,6 +230,7 @@ function Get-Switches {
     if ($script:Source -eq 'offline') { $list += 'Offline' }
     if ($script:Mode -eq 'forecast' -and $script:Source -ne 'offline' -and $script:Agent -ne 'yes') { $list += 'NoAgent' }
     if ($script:WithAutoroutes -eq 'yes') { $list += 'Autoroutes' }
+    if ($script:WithKexPocket -eq 'yes') { $list += 'KexPocket' }
     # Only where a model is involved: a demo with no agent and no Explorer LLM half has nothing to point.
     if ((Test-ModelInvolved) -and $script:LlmId -eq 'local') { $list += 'LocalLlm' }
     if ((Test-ModelInvolved) -and $script:LlmId -eq 'qwen35') { $list += 'Qwen35Llm' }
@@ -224,6 +266,7 @@ function Ask-Demo {
         }
     }
     Ask-Autoroutes
+    Ask-KexPocket
 }
 
 # "Same as last time" first, when there is a last time.
@@ -231,18 +274,20 @@ function Choose-Demo {
     if (Test-Path -LiteralPath $LastFile) {
         $saved = @{}
         foreach ($line in [IO.File]::ReadAllLines((Join-Path $PWD $LastFile))) {
-            if ($line -match '^(mode|source|agent|autoroutes)=(.*)$') { $saved[$Matches[1]] = $Matches[2].Trim() }
+            if ($line -match '^(mode|source|agent|autoroutes|kex_pocket)=(.*)$') { $saved[$Matches[1]] = $Matches[2].Trim() }
         }
         if ($saved['mode'] -match '^(full|nospectra|forecast)$' -and
             $saved['source'] -match '^(build|prebuilt|offline)$' -and
             $saved['agent'] -match '^(yes|no)$') {
             $lastAutoroutes = if ($saved['autoroutes'] -eq 'yes') { 'yes' } else { 'no' }
+            $lastKexPocket = if ($saved['kex_pocket'] -eq 'yes') { 'yes' } else { 'no' }
             $c = Ask 'Which demo?' 1 @(
-                ("Same as last time: " + (Get-DemoLabel $saved['mode'] $saved['source'] $saved['agent'] $lastAutoroutes)),
+                ("Same as last time: " + (Get-DemoLabel $saved['mode'] $saved['source'] $saved['agent'] $lastAutoroutes $lastKexPocket)),
                 'Choose again')
             if ($c -eq 1) {
                 $script:Mode = $saved['mode']; $script:Source = $saved['source']; $script:Agent = $saved['agent']
                 $script:WithAutoroutes = $lastAutoroutes
+                $script:WithKexPocket = $lastKexPocket
                 return
             }
         }
@@ -277,7 +322,7 @@ function Save-Demo {
     $l = Get-SavedLocal
     if ($script:LocalOrigin -eq 'chosen') { $l = $script:LocalId }
     New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
-    $text = "mode=$($script:Mode)`nsource=$($script:Source)`nagent=$($script:Agent)`nautoroutes=$($script:WithAutoroutes)`n"
+    $text = "mode=$($script:Mode)`nsource=$($script:Source)`nagent=$($script:Agent)`nautoroutes=$($script:WithAutoroutes)`nkex_pocket=$($script:WithKexPocket)`n"
     if ($llm) { $text += "llm=$llm`n" }
     if ($m) { $text += "model=$m`n" }
     if ($l) { $text += "local=$l`n" }
@@ -453,7 +498,7 @@ function Get-Or([string] $Name, [string] $Default) {
 
 function Show-Recap {
     Write-Host ''
-    Say ("Demo: " + (Get-DemoLabel $script:Mode $script:Source $script:Agent $script:WithAutoroutes)) 'title'
+    Say ("Demo: " + (Get-DemoLabel $script:Mode $script:Source $script:Agent $script:WithAutoroutes $script:WithKexPocket)) 'title'
     Write-Host 'What will start:'
     $rows = @(
         @('Kafka + demo topics', ('localhost:' + (Get-Or 'KAFKA_PORT' '9092'))),
@@ -474,13 +519,24 @@ function Show-Recap {
         $rows += , @('Autoroutes (tolls, road traffic)', ('http://localhost:' + (Get-Or 'AUTOROUTES_PORT' '8070') + ', built from ' + (Get-AutoroutesDir)))
         $rows += , @('', 'on this Kafka: topics toll-events and tra.* (its collector reads the Internet)')
     }
+    if ($script:WithKexPocket -eq 'yes') {
+        $kpFlavor = Get-KexPocketFlavorLabel
+        $rows += , @('Kex Pocket (Android 15+)', ('built from ' + (Get-KexPocketDir) + ' (' + $kpFlavor + ' flavor, ADB install if connected)'))
+        if ($kpFlavor -eq 'prod') {
+            $rows += , @('', ('connects to Kex-anHarness on localhost:' + (Get-Or 'KEX_AGENT_PORT' '8081') + ' via adb reverse'))
+        } else {
+            $rows += , @('', 'standalone mock flavor (no agent in this demo)')
+        }
+    }
     foreach ($row in $rows) { Write-Host ("  {0,-36} {1}" -f $row[0], $row[1]) }
     if (Test-ModelInvolved) { Show-LlmRecap }
     if ($script:Mode -eq 'full') { Show-LocalRecap }
     switch ($script:Source) {
         'build' { Write-Host '  First start: Maven build of the Explorer and the TimesFM checkpoint download.' }
         'prebuilt' {
-            if ($script:WithAutoroutes -eq 'yes') { Write-Host '  Pulls the published images; only Autoroutes is built.' }
+            if ($script:WithAutoroutes -eq 'yes' -and $script:WithKexPocket -eq 'yes') { Write-Host '  Pulls the published images; Autoroutes and Kex Pocket are built locally.' }
+            elseif ($script:WithAutoroutes -eq 'yes') { Write-Host '  Pulls the published images; only Autoroutes is built.' }
+            elseif ($script:WithKexPocket -eq 'yes') { Write-Host '  Pulls the published images; only Kex Pocket APK is built.' }
             else { Write-Host '  Pulls the published images; nothing is built.' }
         }
         'offline' { Write-Host '  No download: the images must already be on this machine.' }
@@ -888,6 +944,15 @@ if ($Autoroutes) {
         exit 2
     }
     $script:WithAutoroutes = 'yes'
+}
+
+# -KexPocket adds it to whatever was chosen; offline cannot have it, as demo.ps1 would refuse.
+if ($KexPocket) {
+    if ($script:Source -eq 'offline') {
+        Write-Host '-KexPocket is not for the offline demo: Kex Pocket is built with Gradle from its checkout and downloads dependencies.'
+        exit 2
+    }
+    $script:WithKexPocket = 'yes'
 }
 
 $service = ''

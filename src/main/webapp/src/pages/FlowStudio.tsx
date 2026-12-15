@@ -721,6 +721,16 @@ const FlowStudio: React.FC = () => {
               onClick={toggleWallboard}
             />
 
+            <Link
+              to="/strata"
+              title="Open Kafka Strata 3D"
+              aria-label="Open Strata 3D"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-outline-variant bg-surface-container/90 text-xs font-medium text-on-surface hover:border-primary/60 hover:text-primary transition-colors"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">view_in_ar</span>
+              <span className="hidden lg:inline">Strata 3D</span>
+            </Link>
+
             <Button size="sm" variant={openMenu === 'help' ? 'primary' : 'outline'}
               icon="help"
               title="Keyboard shortcuts (?)"

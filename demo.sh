@@ -16,6 +16,7 @@
 #   ./demo.sh --prebuilt --local-llm                 # the Explorer AND the agent on the local model of the
 #                                                    # kex-llm image (Gemma 4 E4B), no OpenRouter key (DEMO_LLM=local)
 #   ./demo.sh --forecast --prebuilt --autoroutes     # + Autoroutes on the same Kafka (DEMO_AUTOROUTES=true)
+#   ./demo.sh --forecast --prebuilt --kex-pocket     # + Kex Pocket Android client (DEMO_KEX_POCKET=true)
 #   ./demo-forecast.sh [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]] # prebuilt shorthand
 #   ./demo.sh [--no-spectra|--forecast|--prebuilt] down | reset | ps | logs [service] | probe | doctor | verify | scenario [name]
 #
@@ -38,6 +39,11 @@
 # collector reads Bison Fute's open feeds on the Internet: not with --offline. down and reset stop it first,
 # since its containers hold the demo's network; ps lists both.
 #
+# --kex-pocket (DEMO_KEX_POCKET=true) builds the Kex Pocket Android 15+ client (github.com/devdownin/kex-pocket)
+# from its sibling checkout, KEX_POCKET_DIR (../kex-pocket by default), using Gradle (prod flavor wired to the
+# local Kex-anHarness agent via adb reverse when the agent runs, or mock flavor otherwise) and installs/launches
+# it over ADB when an Android device or emulator is connected. Not with --offline (Gradle resolves dependencies).
+#
 # Precedence: exported variable > .env at the root > .forecast-stack/.env > default below.
 # Requires Docker Compose v2, curl (credentials are generated on the first run).
 set -euo pipefail
@@ -46,7 +52,7 @@ repo_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$repo_dir"
 
 usage() {
-  echo 'Usage: ./demo.sh [--no-spectra|--forecast|--prebuilt|--offline|--agent|--no-agent|--local-llm|--qwen35-llm|--autoroutes] [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]]' >&2
+  echo 'Usage: ./demo.sh [--no-spectra|--forecast|--prebuilt|--offline|--agent|--no-agent|--local-llm|--qwen35-llm|--autoroutes|--kex-pocket] [up|down|reset|ps|logs [service]|probe|doctor|verify|scenario [name]]' >&2
   exit 2
 }
 
@@ -63,6 +69,7 @@ while [[ ${1:-} == --* ]]; do
     --local-llm) export DEMO_LLM=local ;;
     --qwen35-llm) export DEMO_LLM=qwen35 ;;
     --autoroutes) export DEMO_AUTOROUTES=true ;;
+    --kex-pocket) export DEMO_KEX_POCKET=true ;;
     *) usage ;;
   esac
   shift
@@ -198,6 +205,20 @@ export AUTOROUTES_DIR=${AUTOROUTES_DIR:-../autoroutes}
 export AUTOROUTES_PORT=${AUTOROUTES_PORT:-8070}
 export AUTOROUTES_BACKEND_PORT=${AUTOROUTES_BACKEND_PORT:-8071}
 
+# Kex Pocket Android 15+ client beside the demo (see the header).
+export DEMO_KEX_POCKET=${DEMO_KEX_POCKET:-false}
+[[ $DEMO_KEX_POCKET == true || $DEMO_KEX_POCKET == false ]] || { echo 'DEMO_KEX_POCKET must be true or false.' >&2; exit 2; }
+if [[ $DEMO_KEX_POCKET == true && $DEMO_OFFLINE == true ]]; then
+  echo '--kex-pocket is not for --offline: Kex Pocket is built with Gradle from its checkout and downloads dependencies.' >&2
+  exit 2
+fi
+export KEX_POCKET_DIR=${KEX_POCKET_DIR:-../kex-pocket}
+export KEX_POCKET_FLAVOR=${KEX_POCKET_FLAVOR:-auto}
+[[ $KEX_POCKET_FLAVOR == auto || $KEX_POCKET_FLAVOR == prod || $KEX_POCKET_FLAVOR == mock ]] || {
+  echo "KEX_POCKET_FLAVOR must be auto, prod or mock, not '$KEX_POCKET_FLAVOR'." >&2
+  exit 2
+}
+
 # Which model answers for the Explorer and agent: OpenRouter, Gemma 4 E4B or Qwen3.5-4B.
 export DEMO_LLM=${DEMO_LLM:-openrouter}
 [[ $DEMO_LLM == openrouter || $DEMO_LLM == local || $DEMO_LLM == qwen35 ]] || { echo "DEMO_LLM must be openrouter, local or qwen35, not '$DEMO_LLM'." >&2; exit 2; }
@@ -266,6 +287,102 @@ EOF
 autoroutes_down() {
   [[ $DEMO_AUTOROUTES == true ]] || return 0
   if autoroutes_check; then autoroutes_compose down --remove-orphans "$@"; else echo 'Autoroutes left alone.' >&2; fi
+}
+
+kex_pocket_check() {
+  [[ -f $KEX_POCKET_DIR/gradlew && -f $KEX_POCKET_DIR/app/build.gradle.kts ]] || {
+    echo "Kex Pocket is not at $KEX_POCKET_DIR: git clone https://github.com/devdownin/kex-pocket there, or set KEX_POCKET_DIR." >&2
+    return 1
+  }
+}
+
+kex_pocket_flavor() {
+  if [[ $KEX_POCKET_FLAVOR != auto ]]; then
+    printf '%s' "$KEX_POCKET_FLAVOR"
+  elif [[ $DEMO_AGENT == true || $DEMO_MODE == full ]]; then
+    printf 'prod'
+  else
+    printf 'mock'
+  fi
+}
+
+kex_pocket_adb() {
+  if command -v adb >/dev/null 2>&1; then
+    command -v adb
+    return 0
+  fi
+  local sdk=''
+  for candidate in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+    if [[ -n $candidate && -x $candidate/platform-tools/adb ]]; then
+      printf '%s' "$candidate/platform-tools/adb"
+      return 0
+    fi
+  done
+  if [[ -f $KEX_POCKET_DIR/local.properties ]]; then
+    sdk=$(sed -n 's/^sdk\.dir=//p' "$KEX_POCKET_DIR/local.properties" | head -n 1 | tr -d '\r')
+    sdk=${sdk//\\:/:}
+    sdk=${sdk//\\\\/\\}
+    if [[ -n $sdk && -x $sdk/platform-tools/adb ]]; then
+      printf '%s' "$sdk/platform-tools/adb"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+kex_pocket_up() {
+  local flavor agent_port api_url a2a_url apk app_id adb_bin device
+  flavor=$(kex_pocket_flavor)
+  agent_port=${KEX_AGENT_PORT:-8081}
+  echo "Kex Pocket: building Android APK ($flavor flavor) from $KEX_POCKET_DIR..."
+  if [[ $flavor == prod ]]; then
+    api_url=${KEX_POCKET_API_URL:-http://127.0.0.1:${agent_port}/}
+    a2a_url=${KEX_POCKET_A2A_URL:-http://127.0.0.1:${agent_port}/}
+    (cd "$KEX_POCKET_DIR" && ./gradlew :app:assembleProdDebug "-PkexApiBaseUrl=${api_url}" "-PkexA2aBaseUrl=${a2a_url}")
+    apk="$KEX_POCKET_DIR/app/build/outputs/apk/prod/debug/app-prod-debug.apk"
+    app_id='com.kex.pocket'
+  else
+    (cd "$KEX_POCKET_DIR" && ./gradlew :app:assembleMockDebug)
+    apk="$KEX_POCKET_DIR/app/build/outputs/apk/mock/debug/app-mock-debug.apk"
+    app_id='com.kex.pocket.mock'
+  fi
+
+  adb_bin=$(kex_pocket_adb || true)
+  device=''
+  if [[ -n $adb_bin ]]; then
+    device=$("$adb_bin" devices 2>/dev/null | awk 'NR>1 && $2=="device" { print $1; exit }')
+  fi
+  if [[ -n $adb_bin && -n $device ]]; then
+    if [[ $flavor == prod ]]; then
+      "$adb_bin" -s "$device" reverse "tcp:${agent_port}" "tcp:${agent_port}" >/dev/null 2>&1 || true
+    fi
+    "$adb_bin" -s "$device" install -r "$apk"
+    "$adb_bin" -s "$device" shell am start -n "${app_id}/com.kex.pocket.MainActivity" >/dev/null 2>&1 || true
+    echo "Kex Pocket ............ Android ($flavor, $app_id) launched on $device"
+    if [[ $flavor == prod ]]; then
+      echo "  Wired to Kex-anHarness via adb reverse tcp:${agent_port} -> http://127.0.0.1:${agent_port}/"
+    else
+      echo "  Standalone mock flavor (APK: $apk)"
+    fi
+  else
+    echo "Kex Pocket ............ APK built ($flavor): $apk"
+    echo "  No connected Android device/emulator detected via ADB."
+    if [[ $flavor == prod ]]; then
+      echo "  Connect a device/emulator and run: adb reverse tcp:${agent_port} tcp:${agent_port} && adb install -r \"$apk\" && adb shell am start -n ${app_id}/com.kex.pocket.MainActivity"
+    else
+      echo "  Connect a device/emulator and run: adb install -r \"$apk\" && adb shell am start -n ${app_id}/com.kex.pocket.MainActivity"
+    fi
+  fi
+}
+
+kex_pocket_down() {
+  [[ $DEMO_KEX_POCKET == true ]] || return 0
+  local adb_bin agent_port
+  adb_bin=$(kex_pocket_adb || true)
+  agent_port=${KEX_AGENT_PORT:-8081}
+  if [[ -n $adb_bin ]]; then
+    "$adb_bin" reverse --remove "tcp:${agent_port}" >/dev/null 2>&1 || true
+  fi
 }
 
 # Diagnostics never compile or pull images. Docker owns the resource view, not host free(1).
@@ -539,12 +656,14 @@ case ${1:-up} in
   up)
     [[ $# -le 1 ]] || usage
     [[ $DEMO_AUTOROUTES != true ]] || autoroutes_check
+    [[ $DEMO_KEX_POCKET != true ]] || kex_pocket_check
     up
     [[ $DEMO_AUTOROUTES != true ]] || autoroutes_up
+    [[ $DEMO_KEX_POCKET != true ]] || kex_pocket_up
     ;;
-  down) autoroutes_down; compose down --remove-orphans ;;
+  down) kex_pocket_down; autoroutes_down; compose down --remove-orphans ;;
   # Volumes included: topics, forecast history, agent state, downloaded models; Autoroutes' too. Credentials stay.
-  reset) autoroutes_down -v; compose down -v --remove-orphans ;;
+  reset) kex_pocket_down; autoroutes_down -v; compose down -v --remove-orphans ;;
   ps)
     compose ps
     if [[ $DEMO_AUTOROUTES == true ]] && autoroutes_check; then autoroutes_compose ps; fi
