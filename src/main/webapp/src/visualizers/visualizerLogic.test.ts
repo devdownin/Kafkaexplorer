@@ -275,4 +275,17 @@ describe('visualizerLogic', () => {
     expect(summarizeClusterTick(first).throughput).toBe('— msg/s');
     expect(summarizeClusterTick({ ...first, coverage: { ...first.coverage!, ratesMeasured: true } }).throughput).toBe('0 msg/s');
   });
+
+  it('gives the particle budget back once the frame rate holds again', () => {
+    const gov = new AdaptiveFpsGovernor();
+    gov.sample(30, 3);
+    const cut = gov.scale;
+    expect(cut).toBeLessThan(1);
+    gov.sample(60, 2.5);
+    expect(gov.scale).toBe(cut);
+    gov.sample(60, 2.5);
+    expect(gov.scale).toBeGreaterThan(cut);
+    for (let i = 0; i < 20; i++) gov.sample(60, 5);
+    expect(gov.scale).toBe(1);
+  });
 });

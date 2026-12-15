@@ -11,7 +11,8 @@ vi.mock('axios');
 const mockedAxios = vi.mocked(axios, true);
 
 // Mock WebGL2 unavailable in jsdom so FlowStudio cleanly exercises its 2D fallback path
-vi.mock('../visualizers/webglSupport', () => ({
+vi.mock('../visualizers/webglSupport', async importOriginal => ({
+  ...(await importOriginal<typeof import('../visualizers/webglSupport')>()),
   isWebGL2Available: () => false,
 }));
 
@@ -42,7 +43,7 @@ describe('FlowStudio page', () => {
     });
   });
 
-  it('switches between Aqueduc, Topographie Thermique, and Métier à Tisser and exposes view-specific controls', async () => {
+  it('switches between Aqueduct, Thermal Topography and Temporal Loom and exposes view-specific controls', async () => {
     const user = userEvent.setup();
     const { default: FlowStudio } = await import('./FlowStudio');
     const router = createMemoryRouter(
@@ -52,16 +53,16 @@ describe('FlowStudio page', () => {
 
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole('tab', { name: /Aqueduc Bioluminescent/i })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: /Bioluminescent Aqueduct/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('2D Fallback')).toBeInTheDocument();
 
-    // Switch to Topographie Thermique -> exposes Sort and Scale controls
-    await user.click(screen.getByRole('tab', { name: /Topographie Thermique/i }));
+    // Switch to Thermal Topography -> exposes Sort and Scale controls
+    await user.click(screen.getByRole('tab', { name: /Thermal Topography/i }));
     expect(screen.getByLabelText('Sort ridges by')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Scale: Log/i })).toBeInTheDocument();
 
-    // Switch to Métier à Tisser -> exposes Focus Rebalance control
-    await user.click(screen.getByRole('tab', { name: /Métier à Tisser/i }));
+    // Switch to Temporal Loom -> exposes Focus Rebalance control
+    await user.click(screen.getByRole('tab', { name: /Temporal Loom/i }));
     expect(screen.getByRole('button', { name: /Focus Rebalance/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Temporal loom legend')).toBeInTheDocument();
 
@@ -73,11 +74,11 @@ describe('FlowStudio page', () => {
     expect(screen.getByRole('dialog', { name: /Keyboard shortcuts/i })).toBeInTheDocument();
 
     await user.keyboard('1');
-    expect(screen.getByRole('tab', { name: /Aqueduc Bioluminescent/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Bioluminescent Aqueduct/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Aqueduct color legend')).toBeInTheDocument();
 
     // Collapsible legend & Space pause/resume toggle
-    await user.click(screen.getByRole('button', { name: /Replier la légende/i }));
+    await user.click(screen.getByRole('button', { name: /Collapse legend/i }));
     expect(screen.getByRole('button', { name: 'Aqueduct color legend' })).toHaveAttribute('aria-expanded', 'false');
 
     // Space on a focused control activates it: the shortcut only applies away from controls.
@@ -87,9 +88,16 @@ describe('FlowStudio page', () => {
     await user.keyboard(' ');
     expect(screen.getByRole('button', { name: /^Pause$/i })).toBeInTheDocument();
 
-    screen.getByRole('tab', { name: /Topographie Thermique/i }).focus();
+    // Arrow keys move between the view tabs, which keep a single tab stop.
+    screen.getByRole('tab', { name: /Bioluminescent Aqueduct/i }).focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: /Temporal Loom/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Temporal Loom/i })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: /Bioluminescent Aqueduct/i })).toHaveAttribute('tabindex', '-1');
+
+    screen.getByRole('tab', { name: /Thermal Topography/i }).focus();
     await user.keyboard(' ');
-    expect(screen.getByRole('tab', { name: /Topographie Thermique/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Thermal Topography/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /^Pause$/i })).toBeInTheDocument();
 
     // Synchronous accessible table view toggle (T)

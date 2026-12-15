@@ -84,6 +84,12 @@ export function disposeObject3D(root: THREE.Object3D): void {
 }
 
 /**
+ * World width of a scene label. The labels were 3.4 to 4.4 units wide, which at the default
+ * camera drew a topic name about sixty pixels across: present, and unreadable.
+ */
+export const LABEL_WIDTH = 7;
+
+/**
  * Creates a crisp, lightweight billboard label sprite backed by an offscreen 2D CanvasTexture.
  * Returns null in non-browser / jsdom environments where 2D canvas context is unavailable.
  */

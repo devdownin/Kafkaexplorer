@@ -5,6 +5,9 @@ import axios from 'axios';
 import type { CompactTopographyTick, FlowTelemetryTick, FlowTopology } from './types';
 import { compactFromTick } from './visualizerLogic';
 
+/** How often the topology is re-read: the server caches it for 30 s, so faster would read nothing new. */
+const TOPOLOGY_REFRESH_MS = 60_000;
+
 export type StreamStatus = 'connecting' | 'live' | 'reconnecting' | 'error';
 
 export interface TelemetryStreamCallbacks {
@@ -21,6 +24,7 @@ export interface TelemetryStreamCallbacks {
 export class FlowTelemetryClient {
   private source: EventSource | null = null;
   private reconnectTimer: number | null = null;
+  private topologyTimer: number | null = null;
   private abortController: AbortController | null = null;
   private closed = false;
   private attempt = 0;
@@ -63,6 +67,15 @@ export class FlowTelemetryClient {
       });
 
     this.connectSse();
+    // The topology was read once per page: a topic or a partition added later never appeared
+    // until a reload. Re-read on the server's own cache period; the page rebuilds the scene only
+    // when the shape actually changed.
+    this.topologyTimer = window.setInterval(() => {
+      if (this.closed) return;
+      axios.get<FlowTopology>(`/api/flow-telemetry/topology${this.buildParams()}`, { signal: this.abortController?.signal })
+        .then(res => { if (!this.closed) this.callbacks.onTopology(res.data); })
+        .catch(() => { /* the next refresh, or the stream's own status, will tell */ });
+    }, TOPOLOGY_REFRESH_MS);
   }
 
   private buildParams(): string {
@@ -118,6 +131,10 @@ export class FlowTelemetryClient {
     this.closed = true;
     this.abortController?.abort();
     this.abortController = null;
+    if (this.topologyTimer !== null) {
+      window.clearInterval(this.topologyTimer);
+      this.topologyTimer = null;
+    }
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

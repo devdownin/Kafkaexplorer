@@ -25,6 +25,7 @@ import {
   createBloomRig,
   createPointerHoverThrottle,
   createTextSprite,
+  LABEL_WIDTH,
   disposeObject3D,
   type BloomRig,
 } from '../webglSupport';
@@ -385,7 +386,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
       this.rootGroup.add(trough);
       this.troughMeshes.set(group.topic, trough);
 
-      const topicLabel = createTextSprite(group.topic, '#00f0ff', 4.4);
+      const topicLabel = createTextSprite(group.topic, '#00f0ff', LABEL_WIDTH);
       if (topicLabel) {
         topicLabel.position.set(-halfLen - 2.3, 1.15, group.zCenter);
         this.rootGroup.add(topicLabel);
@@ -407,7 +408,7 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         this.dlqMeshes.set(group.topic, spillway);
         this.pickables.push(spillway);
 
-        const dlqLabel = createTextSprite(`DLQ · ${group.dlqTopic}`, '#ff3366', 3.4);
+        const dlqLabel = createTextSprite(`DLQ · ${group.dlqTopic}`, '#ff3366', LABEL_WIDTH * 0.8);
         if (dlqLabel) {
           dlqLabel.position.set(2.5, 1.55, group.zCenter + group.totalWidth / 2 + 0.5);
           this.rootGroup.add(dlqLabel);

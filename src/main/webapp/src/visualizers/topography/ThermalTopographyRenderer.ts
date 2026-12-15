@@ -20,6 +20,7 @@ import {
   createBloomRig,
   createPointerHoverThrottle,
   createTextSprite,
+  LABEL_WIDTH,
   disposeObject3D,
   type BloomRig,
 } from '../webglSupport';
@@ -389,7 +390,7 @@ export class ThermalTopographyRenderer implements IKafkaVisualizerRenderer {
     const halfRows = (rows.length - 1) * 0.5;
     for (const [topic, info] of entries) {
       const text = info.aggregated ? `${topic} (all)` : topic;
-      const sprite = createTextSprite(text, info.aggregated ? '#ff9900' : '#00f0ff', 3.8);
+      const sprite = createTextSprite(text, info.aggregated ? '#ff9900' : '#00f0ff', LABEL_WIDTH);
       if (!sprite) continue;
       const z = (info.firstRow - halfRows) * this.zSpacing;
       sprite.position.set(-RIDGE_SPAN_X / 2 - 2.4, 0.85, z);
