@@ -11,6 +11,7 @@
 #   ./demo-menu.sh --preset full --model openai/gpt-4o-mini   # one run on another OpenRouter model
 #   ./demo-menu.sh --preset full --local-model 3b             # the 3B SpectraLLM chat model, for a laptop
 #   ./demo-menu.sh --preset forecast --autoroutes             # + Autoroutes on the same Kafka
+#   ./demo-menu.sh --preset forecast --kex-pocket             # + Kex Pocket Android client
 #
 # Output: colour only on a terminal, never with NO_COLOR set or --no-color, and never alone: every
 # colour is backed by words ("[default]", "valid", "rejected"), and every answer is a number or a
@@ -49,6 +50,10 @@
 # so the Explorer sees its topics: demo.sh --autoroutes. Asked only when a checkout that can share a Kafka is
 # found where demo.sh looks (AUTOROUTES_DIR, else ../autoroutes), never for the offline demo (it is built here
 # and reads the Internet); --autoroutes adds it to a preset. "No" is the default: it is a build of its own.
+#
+# Kex Pocket (Android 15+ mobile client for Kex-anHarness, github.com/devdownin/kex-pocket): demo.sh --kex-pocket.
+# Asked only when a Gradle checkout is found where demo.sh looks (KEX_POCKET_DIR, else ../kex-pocket), never for
+# the offline demo; --kex-pocket adds it to a preset. "No" is the default: it runs a Gradle build and ADB install.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -57,7 +62,7 @@ last_file=$state_dir/last-demo
 
 usage() {
   cat >&2 <<'USAGE'
-Usage: ./demo-menu.sh [--dry-run] [--yes] [--no-color] [--preset NAME] [--model ID] [--local-model 7b|3b] [--autoroutes] | --presets | --help
+Usage: ./demo-menu.sh [--dry-run] [--yes] [--no-color] [--preset NAME] [--model ID] [--local-model 7b|3b] [--autoroutes] [--kex-pocket] | --presets | --help
 USAGE
   exit "${1:-2}"
 }
@@ -83,6 +88,7 @@ cli_model=''
 cli_local=''
 cli_llm=''
 cli_autoroutes=false
+cli_kex_pocket=false
 # One definition of a model id, shared by the flag, the typed answer and the remembered one: it ends
 # up in a JSON body and a state file, so nothing outside this alphabet gets through.
 valid_model() { [[ ${#1} -le 100 && $1 =~ ^[A-Za-z0-9][A-Za-z0-9._:/+-]*$ ]]; }
@@ -104,6 +110,7 @@ while [[ $# -gt 0 ]]; do
       valid_model "$cli_model" || { echo "--model expects an OpenRouter model id such as openai/gpt-4o-mini, got '$cli_model'." >&2; exit 2; }
       ;;
     --autoroutes) cli_autoroutes=true ;;
+    --kex-pocket) cli_kex_pocket=true ;;
     --presets) presets; exit 0 ;;
     -h | --help) usage 0 ;;
     *) usage ;;
@@ -145,12 +152,13 @@ ask() {
 }
 
 # ── What a demo is: mode (full|nospectra|forecast), source (build|prebuilt|offline), agent (yes|no),
-# autoroutes (yes|no)
+# autoroutes (yes|no), kex_pocket (yes|no)
 
 mode=''
 source_kind=prebuilt
 agent=yes
 autoroutes=no
+kex_pocket=no
 llm=openrouter   # openrouter | local: what answers for the agent and the Explorer, once a model is involved
 llm_origin=''    # --llm | environment | .env | generated | chosen | last | default
 model=''         # the OpenRouter model, once model_involved and chosen
@@ -159,7 +167,7 @@ local_model=''   # 7b | 3b | the name something else already set: SpectraLLM's c
 local_origin=''  # --local-model | environment | .env | generated | chosen | default
 
 preset_apply() {
-  source_kind=prebuilt agent=yes autoroutes=no
+  source_kind=prebuilt agent=yes autoroutes=no kex_pocket=no
   case $1 in
     full) mode=full source_kind=prebuilt ;;
     full-no-spectra) mode=nospectra source_kind=prebuilt ;;
@@ -173,16 +181,17 @@ preset_apply() {
   esac
 }
 
-describe() { # mode source agent [autoroutes]
-  local s a r=''
+describe() { # mode source agent [autoroutes] [kex_pocket]
+  local s a r='' k=''
   case $2 in build) s='built here' ;; prebuilt) s='published images' ;; offline) s='offline' ;; esac
   [[ ${4:-no} != yes ]] || r=', with Autoroutes'
+  [[ ${5:-no} != yes ]] || k=', with Kex Pocket'
   case $1 in
-    full) echo "Full suite with SpectraLLM, $s$r"; return ;;
-    nospectra) echo "Full suite without SpectraLLM, $s$r"; return ;;
+    full) echo "Full suite with SpectraLLM, $s$r$k"; return ;;
+    nospectra) echo "Full suite without SpectraLLM, $s$r$k"; return ;;
   esac
   [[ $3 == yes ]] && a='with the agent' || a='without the agent'
-  echo "Forecast demo, $s, $a$r"
+  echo "Forecast demo, $s, $a$r$k"
 }
 
 # Where demo.sh looks for the Autoroutes checkout, in its precedence (the environment, .env,
@@ -196,6 +205,32 @@ autoroutes_dir() {
 # A checkout recent enough to share a Kafka: the overlay demo.sh layers is there.
 autoroutes_available() { [[ -f $(autoroutes_dir)/compose.kafka-partage.yaml ]]; }
 
+# Where demo.sh looks for the Kex Pocket checkout, in its precedence (environment, .env,
+# .forecast-stack/.env, ../kex-pocket).
+kex_pocket_dir() {
+  local d=${KEX_POCKET_DIR:-}
+  [[ -n $d ]] || d=$(read_kv .env KEX_POCKET_DIR)
+  [[ -n $d ]] || d=$(read_kv "$state_dir/.env" KEX_POCKET_DIR)
+  printf '%s' "${d:-../kex-pocket}"
+}
+kex_pocket_available() {
+  local d
+  d=$(kex_pocket_dir)
+  [[ -f $d/gradlew && -f $d/app/build.gradle.kts ]]
+}
+kex_pocket_flavor_label() {
+  local f=${KEX_POCKET_FLAVOR:-}
+  [[ -n $f ]] || f=$(read_kv .env KEX_POCKET_FLAVOR)
+  [[ -n $f ]] || f=$(read_kv "$state_dir/.env" KEX_POCKET_FLAVOR)
+  if [[ $f == prod || $f == mock ]]; then
+    printf '%s' "$f"
+  elif [[ $agent == yes || $mode != forecast ]]; then
+    printf 'prod'
+  else
+    printf 'mock'
+  fi
+}
+
 flags_for() { # fills the global array flags
   flags=()
   case $mode in
@@ -205,6 +240,7 @@ flags_for() { # fills the global array flags
   case $source_kind in prebuilt) flags+=(--prebuilt) ;; offline) flags+=(--offline) ;; esac
   [[ $mode != forecast || $source_kind == offline || $agent == yes ]] || flags+=(--no-agent)
   [[ $autoroutes != yes ]] || flags+=(--autoroutes)
+  [[ $kex_pocket != yes ]] || flags+=(--kex-pocket)
   # Only where a model is involved: a demo with no agent and no Explorer LLM half has nothing to point.
   if model_involved; then
     case $llm in
@@ -239,6 +275,7 @@ ask_demo() {
     fi
   fi
   ask_autoroutes
+  ask_kex_pocket
 }
 
 # Only where it can run: a checkout that shares a Kafka, and not offline. Otherwise nothing is asked.
@@ -251,9 +288,20 @@ ask_autoroutes() {
   [[ $REPLY_INDEX == 2 ]] && autoroutes=yes || autoroutes=no
 }
 
+ask_kex_pocket() {
+  kex_pocket=no
+  [[ $source_kind != offline ]] && kex_pocket_available || return 0
+  local flavor
+  flavor=$(kex_pocket_flavor_label)
+  ask 'Also load Kex Pocket (Android 15+ mobile client)?' 1 \
+    'No' \
+    "Yes: build APK from $(kex_pocket_dir) ($flavor flavor) and install via ADB if a device/emulator is connected"
+  [[ $REPLY_INDEX == 2 ]] && kex_pocket=yes || kex_pocket=no
+}
+
 # "Same as last time" first, when there is a last time.
 choose_demo() {
-  local l_mode='' l_source='' l_agent='' l_autoroutes=no line
+  local l_mode='' l_source='' l_agent='' l_autoroutes=no l_kex_pocket=no line
   if [[ -f $last_file ]]; then
     while IFS= read -r line; do
       case $line in
@@ -261,13 +309,14 @@ choose_demo() {
         source=*) l_source=${line#source=} ;;
         agent=*) l_agent=${line#agent=} ;;
         autoroutes=yes) l_autoroutes=yes ;;
+        kex_pocket=yes) l_kex_pocket=yes ;;
       esac
     done < "$last_file"
   fi
   if [[ $l_mode =~ ^(full|nospectra|forecast)$ && $l_source =~ ^(build|prebuilt|offline)$ && $l_agent =~ ^(yes|no)$ ]]; then
-    ask 'Which demo?' 1 "Same as last time: $(describe "$l_mode" "$l_source" "$l_agent" "$l_autoroutes")" 'Choose again'
+    ask 'Which demo?' 1 "Same as last time: $(describe "$l_mode" "$l_source" "$l_agent" "$l_autoroutes" "$l_kex_pocket")" 'Choose again'
     if [[ $REPLY_INDEX == 1 ]]; then
-      mode=$l_mode source_kind=$l_source agent=$l_agent autoroutes=$l_autoroutes
+      mode=$l_mode source_kind=$l_source agent=$l_agent autoroutes=$l_autoroutes kex_pocket=$l_kex_pocket
       return 0
     fi
   fi
@@ -305,7 +354,7 @@ remember_demo() {
   [[ $local_origin != chosen ]] || l=$local_model
   [[ $llm_origin != chosen ]] || saved=$llm
   mkdir -p "$state_dir"
-  printf 'mode=%s\nsource=%s\nagent=%s\nautoroutes=%s\n' "$mode" "$source_kind" "$agent" "$autoroutes" > "$last_file"
+  printf 'mode=%s\nsource=%s\nagent=%s\nautoroutes=%s\nkex_pocket=%s\n' "$mode" "$source_kind" "$agent" "$autoroutes" "$kex_pocket" > "$last_file"
   if [[ -n $saved ]]; then printf 'llm=%s\n' "$saved" >> "$last_file"; fi
   if [[ -n $m ]]; then printf 'model=%s\n' "$m" >> "$last_file"; fi
   if [[ -n $l ]]; then printf 'local=%s\n' "$l" >> "$last_file"; fi
@@ -487,7 +536,7 @@ ensure_key() {
 
 recap() {
   echo
-  title "Demo: $(describe "$mode" "$source_kind" "$agent")"
+  title "Demo: $(describe "$mode" "$source_kind" "$agent" "$autoroutes" "$kex_pocket")"
   echo 'What will start:'
   printf '  %-36s %s\n' 'Kafka + demo topics' "localhost:${KAFKA_PORT:-9092}"
   printf '  %-36s %s\n' 'Kafka SQL Explorer + MCP' "http://localhost:${EXPLORER_PORT:-8080}"
@@ -508,10 +557,22 @@ recap() {
     printf '  %-36s %s\n' 'Autoroutes (tolls, road traffic)' "http://localhost:${AUTOROUTES_PORT:-8070}, built from $(autoroutes_dir)"
     printf '  %-36s %s\n' '' 'on this Kafka: topics toll-events and tra.* (its collector reads the Internet)'
   fi
+  if [[ $kex_pocket == yes ]]; then
+    local kp_flavor
+    kp_flavor=$(kex_pocket_flavor_label)
+    printf '  %-36s %s\n' 'Kex Pocket (Android 15+)' "built from $(kex_pocket_dir) ($kp_flavor flavor, ADB install if connected)"
+    if [[ $kp_flavor == prod ]]; then
+      printf '  %-36s %s\n' '' "connects to Kex-anHarness on localhost:${KEX_AGENT_PORT:-8081} via adb reverse"
+    else
+      printf '  %-36s %s\n' '' 'standalone mock flavor (no agent in this demo)'
+    fi
+  fi
   case $source_kind in
     build) echo '  First start: Maven build of the Explorer and the TimesFM checkpoint download.' ;;
     prebuilt)
-      if [[ $autoroutes == yes ]]; then echo '  Pulls the published images; only Autoroutes is built.'
+      if [[ $autoroutes == yes && $kex_pocket == yes ]]; then echo '  Pulls the published images; Autoroutes and Kex Pocket are built locally.'
+      elif [[ $autoroutes == yes ]]; then echo '  Pulls the published images; only Autoroutes is built.'
+      elif [[ $kex_pocket == yes ]]; then echo '  Pulls the published images; only Kex Pocket APK is built.'
       else echo '  Pulls the published images; nothing is built.'; fi ;;
     offline) echo '  No download: the images must already be on this machine.' ;;
   esac
@@ -936,6 +997,15 @@ if [[ $cli_autoroutes == true ]]; then
     exit 2
   fi
   autoroutes=yes
+fi
+
+# --kex-pocket adds it to whatever was chosen; offline cannot have it, as demo.sh would refuse.
+if [[ $cli_kex_pocket == true ]]; then
+  if [[ $source_kind == offline ]]; then
+    echo '--kex-pocket is not for the offline demo: Kex Pocket is built with Gradle from its checkout and downloads dependencies.' >&2
+    exit 2
+  fi
+  kex_pocket=yes
 fi
 
 service=''
