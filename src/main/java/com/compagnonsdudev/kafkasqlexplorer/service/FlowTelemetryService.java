@@ -32,6 +32,12 @@ public class FlowTelemetryService {
     private static final double LOG_THROUGHPUT_CEILING = Math.log1p(50_000.0);
     private static final double CRITICAL_LAG_OFFSETS = 25_000.0;
     private static final int MAX_GROUPS_PER_POLL = 64;
+    /**
+     * How long a group listing and its members are reused. Positions are read every tick; which
+     * groups exist and who belongs to them changes far less often, and re-reading both every
+     * second cost a listGroups and a describe per tick for nothing.
+     */
+    static final long GROUP_MEMBERSHIP_REFRESH_MS = 10_000L;
 
     private final KafkaAdminService kafkaAdminService;
     private final ExplorerConfig explorerConfig;
@@ -44,6 +50,10 @@ public class FlowTelemetryService {
 
     private volatile FlowTopology cachedTopology;
     private volatile long cachedTopologyAtMs;
+    /** DLQ partitions, read with the topology rather than described again on every tick. */
+    private volatile Map<String, List<TopicPartition>> cachedDlqPartitions = Map.of();
+    private KafkaAdminService.GroupSnapshot cachedGroups;
+    private long cachedGroupsAtMs;
     private ScheduledExecutorService scheduler;
     private ScheduledFuture<?> pollTask;
 
@@ -87,7 +97,9 @@ public class FlowTelemetryService {
             });
         }
         long interval = explorerConfig.getFlowTelemetryPollIntervalMs();
-        pollTask = scheduler.scheduleAtFixedRate(this::pollOnceSafe, 0L, interval, TimeUnit.MILLISECONDS);
+        // Fixed delay, not fixed rate: a poll that overran is not followed by a burst of catch-up
+        // polls, which arrived at every client as several ticks in the same instant.
+        pollTask = scheduler.scheduleWithFixedDelay(this::pollOnceSafe, 0L, interval, TimeUnit.MILLISECONDS);
     }
 
     @PreDestroy
@@ -129,14 +141,17 @@ public class FlowTelemetryService {
         long now = System.currentTimeMillis();
         boolean needsLive = subscribers.stream().anyMatch(s -> !s.isMock());
         boolean needsMock = subscribers.stream().anyMatch(Subscriber::isMock);
+        Set<String> scope = liveScope();
 
         FlowTelemetryTick liveTick = null;
         CompactTopographyTick liveCompact = null;
         if (needsLive) {
             try {
-                liveTick = collectLiveTick(now);
+                liveTick = collectLiveTick(now, scope);
                 liveCompact = toCompactTick(liveTick, explorerConfig.getFlowTelemetryHistoryTicks());
-                recordHistory(liveCompact);
+                // The shared history describes the whole cluster: a tick narrowed to what the
+                // current viewers asked for would leave holes in it for the next viewer.
+                if (scope.isEmpty()) recordHistory(liveCompact);
             } catch (Exception e) {
                 log.debug("Flow telemetry live poll failed: {}", e.getMessage());
             }
@@ -158,6 +173,20 @@ public class FlowTelemetryService {
                 log.debug("Failed to deliver flow telemetry tick: {}", e.getMessage());
             }
         }
+    }
+
+    /**
+     * The topics the live subscribers need, or empty for all of them. Every tick used to read every
+     * partition of the cluster whatever the viewers had filtered, then discard most of it.
+     */
+    Set<String> liveScope() {
+        Set<String> union = new LinkedHashSet<>();
+        for (Subscriber sub : subscribers) {
+            if (sub.isMock()) continue;
+            if (sub.topicFilter().isEmpty()) return Set.of();
+            union.addAll(sub.topicFilter());
+        }
+        return union;
     }
 
     private FlowTopology refreshTopologyIfStale() {
@@ -183,16 +212,26 @@ public class FlowTelemetryService {
                 safeDescribePartitionHealth(userTopics);
 
         int maxPartitions = explorerConfig.getFlowTelemetryMaxPartitions();
-        int runningPartitions = 0;
-        List<FlowTopology.TopicTopology> topicTopos = new ArrayList<>();
+        List<String> kept = new ArrayList<>();
+        int counted = 0;
         for (String topic : userTopics) {
             if (isDlqName(topic)) continue;
             List<KafkaAdminService.PartitionHealth> health = healthByTopic.getOrDefault(topic, List.of());
             if (health.isEmpty()) continue;
-            if (runningPartitions + health.size() > maxPartitions && !topicTopos.isEmpty()) break;
+            if (counted + health.size() > maxPartitions && !kept.isEmpty()) break;
+            counted += health.size();
+            kept.add(topic);
+        }
+        Map<String, Map<String, String>> configs = safeTopicConfigs(kept);
 
+        int runningPartitions = 0;
+        List<FlowTopology.TopicTopology> topicTopos = new ArrayList<>();
+        Set<String> dlqTopics = new LinkedHashSet<>();
+        for (String topic : kept) {
+            List<KafkaAdminService.PartitionHealth> health = healthByTopic.get(topic);
             String dlq = findMatchingDlq(topic, allTopicSet);
-            Map<String, String> cfg = safeTopicConfigs(topic);
+            if (dlq != null) dlqTopics.add(dlq);
+            Map<String, String> cfg = configs.getOrDefault(topic, Map.of());
             String cleanupPolicy = cfg.getOrDefault("cleanup.policy", "delete");
             Long retentionMs = parseLongOrNull(cfg.get("retention.ms"));
 
@@ -212,29 +251,37 @@ public class FlowTelemetryService {
             // Broker count optional on degraded probe
         }
 
+        Map<String, List<TopicPartition>> dlqParts = new LinkedHashMap<>();
+        safeDescribePartitionHealth(new ArrayList<>(dlqTopics)).forEach((dlq, hs) ->
+                dlqParts.put(dlq, hs.stream().map(h -> new TopicPartition(dlq, h.partition())).toList()));
+
         FlowTopology built = new FlowTopology(now, brokers, runningPartitions, false, topicTopos);
+        cachedDlqPartitions = dlqParts;
         cachedTopology = built;
         cachedTopologyAtMs = now;
         return built;
     }
 
     FlowTelemetryTick collectLiveTick(long nowMs) {
-        FlowTopology topology = refreshTopologyIfStale();
+        return collectLiveTick(nowMs, Set.of());
+    }
+
+    /** One live tick over {@code scope}'s topics, or over every collected topic when it is empty. */
+    FlowTelemetryTick collectLiveTick(long nowMs, Set<String> scope) {
+        FlowTopology full = refreshTopologyIfStale();
+        FlowTopology topology = scope.isEmpty() ? full : new FlowTopology(full.timestamp(),
+                full.activeBrokers(), full.totalPartitions(), full.simulated(),
+                full.topics().stream().filter(t -> scope.contains(t.name())).toList());
         List<TopicPartition> allPartitions = new ArrayList<>();
-        Set<String> dlqTopics = new LinkedHashSet<>();
+        List<TopicPartition> dlqPartitions = new ArrayList<>();
+        Map<String, List<TopicPartition>> dlqCache = cachedDlqPartitions;
         for (FlowTopology.TopicTopology topic : topology.topics()) {
             for (FlowTopology.PartitionTopology p : topic.partitions()) {
                 allPartitions.add(new TopicPartition(topic.name(), p.id()));
             }
             if (topic.dlqTopic() != null) {
-                dlqTopics.add(topic.dlqTopic());
+                dlqPartitions.addAll(dlqCache.getOrDefault(topic.dlqTopic(), List.of()));
             }
-        }
-        List<TopicPartition> dlqPartitions = new ArrayList<>();
-        if (!dlqTopics.isEmpty()) {
-            Map<String, List<KafkaAdminService.PartitionHealth>> dlqHealth =
-                    safeDescribePartitionHealth(new ArrayList<>(dlqTopics));
-            dlqHealth.forEach((dlq, hs) -> hs.forEach(h -> dlqPartitions.add(new TopicPartition(dlq, h.partition()))));
         }
 
         List<TopicPartition> offsetQuery = new ArrayList<>(allPartitions.size() + dlqPartitions.size());
@@ -244,7 +291,7 @@ public class FlowTelemetryService {
 
         KafkaAdminService.GroupSnapshot groups = allPartitions.isEmpty()
                 ? null
-                : kafkaAdminService.groupSnapshot(MAX_GROUPS_PER_POLL, allPartitions);
+                : groupsAt(nowMs, allPartitions);
 
         Map<String, Double> dlqRates = new HashMap<>();
         for (TopicPartition tp : dlqPartitions) {
@@ -312,6 +359,35 @@ public class FlowTelemetryService {
                         topology.totalPartitions(),
                         anyRebalancing),
                 topicTicks);
+    }
+
+    /**
+     * Group positions for this tick. The listing and the members come from a full snapshot at most
+     * every {@link #GROUP_MEMBERSHIP_REFRESH_MS}; in between only the committed offsets of those
+     * groups are read, which is the half that moves every second. A failed or partial read falls
+     * back to a full snapshot rather than reusing what it could not refresh.
+     */
+    private synchronized KafkaAdminService.GroupSnapshot groupsAt(long nowMs, List<TopicPartition> partitions) {
+        KafkaAdminService.GroupSnapshot cached = cachedGroups;
+        boolean fresh = cached != null && cached.failure() == null
+                && nowMs - cachedGroupsAtMs < GROUP_MEMBERSHIP_REFRESH_MS;
+        if (fresh) {
+            try {
+                Map<String, Map<TopicPartition, OffsetAndMetadata>> committed =
+                        kafkaAdminService.committedOffsets(cached.groupIds(), partitions);
+                if (committed != null && committed.keySet().containsAll(cached.groupIds())) {
+                    return new KafkaAdminService.GroupSnapshot(cached.inCluster(), cached.eligible(),
+                            cached.truncated(), cached.groupIds(), cached.typeOf(), cached.descriptions(),
+                            cached.describeErrors(), committed, Map.of(), cached.warnings(), null);
+                }
+            } catch (Exception e) {
+                log.debug("Committed offsets unreadable, taking a full group snapshot: {}", e.getMessage());
+            }
+        }
+        KafkaAdminService.GroupSnapshot snapshot = kafkaAdminService.groupSnapshot(MAX_GROUPS_PER_POLL, partitions);
+        cachedGroups = snapshot;
+        cachedGroupsAtMs = nowMs;
+        return snapshot;
     }
 
     private <K> double computeRate(Map<K, OffsetSample> cache, K key, long currentOffset, long nowMs) {
@@ -427,9 +503,11 @@ public class FlowTelemetryService {
         }
     }
 
-    private Map<String, String> safeTopicConfigs(String topic) {
+    private Map<String, Map<String, String>> safeTopicConfigs(List<String> topics) {
+        if (topics.isEmpty()) return Map.of();
         try {
-            return kafkaAdminService.getTopicConfigs(topic);
+            Map<String, Map<String, String>> configs = kafkaAdminService.getTopicConfigs(topics);
+            return configs != null ? configs : Map.of();
         } catch (Exception e) {
             return Map.of();
         }
