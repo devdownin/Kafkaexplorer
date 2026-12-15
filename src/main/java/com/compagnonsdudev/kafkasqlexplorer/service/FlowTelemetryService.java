@@ -52,6 +52,8 @@ public class FlowTelemetryService {
     private volatile long cachedTopologyAtMs;
     /** DLQ partitions, read with the topology rather than described again on every tick. */
     private volatile Map<String, List<TopicPartition>> cachedDlqPartitions = Map.of();
+    /** Every eligible topic, before the partition cap: what a filter chooses from. */
+    private volatile Map<String, FlowTopology.TopicTopology> cachedEveryTopic = Map.of();
     private KafkaAdminService.GroupSnapshot cachedGroups;
     private long cachedGroupsAtMs;
     private ScheduledExecutorService scheduler;
@@ -113,12 +115,40 @@ public class FlowTelemetryService {
             return simulator.topology(System.currentTimeMillis(), topicFilter);
         }
         FlowTopology full = refreshTopologyIfStale();
-        if (topicFilter.isEmpty()) return full;
-        List<FlowTopology.TopicTopology> filtered = full.topics().stream()
-                .filter(t -> topicFilter.contains(t.name()))
+        return topicFilter.isEmpty() ? full : scoped(full, topicFilter);
+    }
+
+    /**
+     * The topics of {@code scope}, chosen among every eligible topic and not among the capped
+     * view: the filter used to be applied after the cap, so a topic past it could not be shown
+     * even when asked for by name. The cap still bounds what is returned.
+     */
+    private FlowTopology scoped(FlowTopology full, Set<String> scope) {
+        List<FlowTopology.TopicTopology> chosen = cachedEveryTopic.values().stream()
+                .filter(t -> scope.contains(t.name()))
                 .toList();
-        int totalParts = filtered.stream().mapToInt(t -> t.partitions().size()).sum();
-        return new FlowTopology(full.timestamp(), full.activeBrokers(), totalParts, false, filtered);
+        return capped(full.timestamp(), full.activeBrokers(), chosen);
+    }
+
+    /**
+     * {@code topics} up to {@code explorer.flow-telemetry-max-partitions}, the rest named in
+     * {@code omittedTopics} together with every eligible topic not offered at all.
+     */
+    private FlowTopology capped(long timestamp, int brokers, List<FlowTopology.TopicTopology> topics) {
+        int maxPartitions = explorerConfig.getFlowTelemetryMaxPartitions();
+        List<FlowTopology.TopicTopology> kept = new ArrayList<>();
+        int partitions = 0;
+        for (FlowTopology.TopicTopology t : topics) {
+            if (partitions + t.partitions().size() > maxPartitions && !kept.isEmpty()) break;
+            partitions += t.partitions().size();
+            kept.add(t);
+        }
+        Set<String> keptNames = new HashSet<>();
+        kept.forEach(t -> keptNames.add(t.name()));
+        List<String> omitted = cachedEveryTopic.keySet().stream()
+                .filter(n -> !keptNames.contains(n))
+                .toList();
+        return new FlowTopology(timestamp, brokers, partitions, false, kept, omitted);
     }
 
     public List<CompactTopographyTick> getHistory(boolean mock, Set<String> topicFilter) {
@@ -211,26 +241,24 @@ public class FlowTelemetryService {
         Map<String, List<KafkaAdminService.PartitionHealth>> healthByTopic =
                 safeDescribePartitionHealth(userTopics);
 
-        int maxPartitions = explorerConfig.getFlowTelemetryMaxPartitions();
-        List<String> kept = new ArrayList<>();
-        int counted = 0;
+        List<String> eligible = new ArrayList<>();
         for (String topic : userTopics) {
             if (isDlqName(topic)) continue;
-            List<KafkaAdminService.PartitionHealth> health = healthByTopic.getOrDefault(topic, List.of());
-            if (health.isEmpty()) continue;
-            if (counted + health.size() > maxPartitions && !kept.isEmpty()) break;
-            counted += health.size();
-            kept.add(topic);
+            if (healthByTopic.getOrDefault(topic, List.of()).isEmpty()) continue;
+            eligible.add(topic);
         }
-        Map<String, Map<String, String>> configs = safeTopicConfigs(kept);
+        Map<String, Map<String, String>> configs = safeTopicConfigs(eligible);
 
-        int runningPartitions = 0;
-        List<FlowTopology.TopicTopology> topicTopos = new ArrayList<>();
-        Set<String> dlqTopics = new LinkedHashSet<>();
-        for (String topic : kept) {
+        Map<String, FlowTopology.TopicTopology> everyTopic = new LinkedHashMap<>();
+        Map<String, List<TopicPartition>> dlqParts = new LinkedHashMap<>();
+        for (String topic : eligible) {
             List<KafkaAdminService.PartitionHealth> health = healthByTopic.get(topic);
             String dlq = findMatchingDlq(topic, allTopicSet);
-            if (dlq != null) dlqTopics.add(dlq);
+            if (dlq != null) {
+                // DLQ topics are user topics too, so their partitions came with the same describe.
+                dlqParts.put(dlq, healthByTopic.getOrDefault(dlq, List.of()).stream()
+                        .map(h -> new TopicPartition(dlq, h.partition())).toList());
+            }
             Map<String, String> cfg = configs.getOrDefault(topic, Map.of());
             String cleanupPolicy = cfg.getOrDefault("cleanup.policy", "delete");
             Long retentionMs = parseLongOrNull(cfg.get("retention.ms"));
@@ -240,8 +268,7 @@ public class FlowTelemetryService {
                 parts.add(new FlowTopology.PartitionTopology(
                         ph.partition(), ph.hasLeader() ? 1 : -1, ph.replicas(), ph.inSyncReplicas()));
             }
-            runningPartitions += parts.size();
-            topicTopos.add(new FlowTopology.TopicTopology(topic, dlq, cleanupPolicy, retentionMs, parts));
+            everyTopic.put(topic, new FlowTopology.TopicTopology(topic, dlq, cleanupPolicy, retentionMs, parts));
         }
 
         int brokers = 0;
@@ -251,12 +278,9 @@ public class FlowTelemetryService {
             // Broker count optional on degraded probe
         }
 
-        Map<String, List<TopicPartition>> dlqParts = new LinkedHashMap<>();
-        safeDescribePartitionHealth(new ArrayList<>(dlqTopics)).forEach((dlq, hs) ->
-                dlqParts.put(dlq, hs.stream().map(h -> new TopicPartition(dlq, h.partition())).toList()));
-
-        FlowTopology built = new FlowTopology(now, brokers, runningPartitions, false, topicTopos);
         cachedDlqPartitions = dlqParts;
+        cachedEveryTopic = everyTopic;
+        FlowTopology built = capped(now, brokers, new ArrayList<>(everyTopic.values()));
         cachedTopology = built;
         cachedTopologyAtMs = now;
         return built;
@@ -269,9 +293,7 @@ public class FlowTelemetryService {
     /** One live tick over {@code scope}'s topics, or over every collected topic when it is empty. */
     FlowTelemetryTick collectLiveTick(long nowMs, Set<String> scope) {
         FlowTopology full = refreshTopologyIfStale();
-        FlowTopology topology = scope.isEmpty() ? full : new FlowTopology(full.timestamp(),
-                full.activeBrokers(), full.totalPartitions(), full.simulated(),
-                full.topics().stream().filter(t -> scope.contains(t.name())).toList());
+        FlowTopology topology = scope.isEmpty() ? full : scoped(full, scope);
         List<TopicPartition> allPartitions = new ArrayList<>();
         List<TopicPartition> dlqPartitions = new ArrayList<>();
         Map<String, List<TopicPartition>> dlqCache = cachedDlqPartitions;
@@ -303,6 +325,9 @@ public class FlowTelemetryService {
 
         boolean anyRebalancing = false;
         double clusterThroughput = 0.0;
+        boolean ratesMeasured = true;
+        int withoutEnd = 0;
+        boolean groupsMeasured = groups == null || groups.failure() == null;
         List<FlowTelemetryTick.TopicTelemetry> topicTicks = new ArrayList<>(topology.topics().size());
 
         for (FlowTopology.TopicTopology topic : topology.topics()) {
@@ -312,18 +337,25 @@ public class FlowTelemetryService {
             for (FlowTopology.PartitionTopology p : topic.partitions()) {
                 TopicPartition tp = new TopicPartition(topic.name(), p.id());
                 Long end = endOffsets.get(tp);
+                if (end == null) {
+                    withoutEnd++;
+                } else if (!previousEndOffsets.containsKey(tp)) {
+                    // A rate needs two samples: this tick's 0 is not a measurement.
+                    ratesMeasured = false;
+                }
                 double prodRate = end != null ? computeRate(previousEndOffsets, tp, end, nowMs) : 0.0;
                 clusterThroughput += prodRate;
 
                 List<FlowTelemetryTick.ConsumerTelemetry> consumers = new ArrayList<>();
-                if (groups != null && groups.failure() == null) {
+                // No end offset, no lag: reporting a consumer here would report a lag of 0.
+                if (groups != null && groups.failure() == null && end != null) {
                     for (String groupId : groups.groupIds()) {
                         Map<TopicPartition, OffsetAndMetadata> committedMap = groups.committed().get(groupId);
                         if (committedMap == null || !committedMap.containsKey(tp)) continue;
                         OffsetAndMetadata om = committedMap.get(tp);
                         if (om == null) continue;
                         long committed = om.offset();
-                        long lag = end != null ? Math.max(0L, end - committed) : 0L;
+                        long lag = Math.max(0L, end - committed);
                         String gk = groupId + "\0" + tp.topic() + "\0" + tp.partition();
                         double consumeRate = computeRate(previousGroupOffsets, gk, committed, nowMs);
 
@@ -358,7 +390,14 @@ public class FlowTelemetryService {
                         topology.activeBrokers(),
                         topology.totalPartitions(),
                         anyRebalancing),
-                topicTicks);
+                topicTicks,
+                new FlowTelemetryTick.Coverage(
+                        ratesMeasured,
+                        groupsMeasured,
+                        groups != null ? groups.failure() : null,
+                        groups != null ? groups.groupIds().size() : 0,
+                        groups != null ? groups.eligible() : 0,
+                        withoutEnd));
     }
 
     /**
@@ -457,7 +496,7 @@ public class FlowTelemetryService {
         List<FlowTelemetryTick.TopicTelemetry> filtered = tick.topics().stream()
                 .filter(t -> filter.contains(t.name()))
                 .toList();
-        return new FlowTelemetryTick(tick.timestamp(), tick.simulated(), tick.cluster(), filtered);
+        return new FlowTelemetryTick(tick.timestamp(), tick.simulated(), tick.cluster(), filtered, tick.coverage());
     }
 
     private static CompactTopographyTick filterCompactTick(CompactTopographyTick tick, Set<String> filter) {
