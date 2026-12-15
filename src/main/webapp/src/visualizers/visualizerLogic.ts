@@ -321,13 +321,14 @@ export function formatRate(msgPerSec: number): string {
 
 export function summarizeClusterTick(tick: FlowTelemetryTick | null): {
   throughput: string;
-  partitions: number;
-  brokers: number;
+  partitions: number | null;
+  brokers: number | null;
   rebalancing: boolean;
 } {
-  if (!tick) return { throughput: '0 msg/s', partitions: 0, brokers: 0, rebalancing: false };
+  // No tick yet, or a first sample: a rate was not measured, and "0 msg/s" would say it was.
+  if (!tick) return { throughput: '— msg/s', partitions: null, brokers: null, rebalancing: false };
   return {
-    throughput: formatRate(tick.cluster.throughputMsgPerSec),
+    throughput: tick.coverage?.ratesMeasured === false ? '— msg/s' : formatRate(tick.cluster.throughputMsgPerSec),
     partitions: tick.cluster.totalPartitions,
     brokers: tick.cluster.activeBrokers,
     rebalancing: tick.cluster.rebalancingActive,
@@ -349,7 +350,22 @@ export interface FlowHotspot {
  * Extracts actionable real-time anomalies (active DLQ spillovers, under-replicated partitions,
  * consumer group rebalances, and elevated lag) from the latest telemetry tick, ordered by severity.
  */
-export function detectFlowHotspots(tick: FlowTelemetryTick | null, maxItems = 12): FlowHotspot[] {
+/** A consumer this far behind, in time, is a warning hotspot; past the second, a critical one. */
+export const LAG_WARNING_DELAY_MS = 30_000;
+export const LAG_CRITICAL_DELAY_MS = 120_000;
+
+export function formatDelay(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min`;
+  return `${(ms / 3_600_000).toFixed(1)} h`;
+}
+
+/**
+ * Every hotspot of the tick, most severe first. The list shows the first few; the counts come
+ * from all of them — capping before counting made the pill say "12 hotspots" for five hundred.
+ */
+export function detectFlowHotspots(tick: FlowTelemetryTick | null, maxItems = Infinity): FlowHotspot[] {
   if (!tick) return [];
   const hotspots: FlowHotspot[] = [];
 
@@ -421,15 +437,24 @@ export function detectFlowHotspots(tick: FlowTelemetryTick | null, maxItems = 12
         });
       }
 
-      if (maxLag >= 5_000) {
+      // By time when the delay is known: 5 000 offsets are 0.1 s on a topic at 50 000 msg/s and
+      // most of an hour on one at 2 msg/s. Offsets only decide when there is no rate to divide by.
+      const maxDelay = p.consumers.reduce<number | null>(
+        (m, c) => (c.lagDelayMs != null && (m === null || c.lagDelayMs > m) ? c.lagDelayMs : m), null);
+      const lagSeverity: 'critical' | 'warning' | null = maxDelay !== null
+        ? (maxDelay >= LAG_CRITICAL_DELAY_MS ? 'critical' : maxDelay >= LAG_WARNING_DELAY_MS ? 'warning' : null)
+        : (maxLag >= 20_000 ? 'critical' : maxLag >= 5_000 ? 'warning' : null);
+      if (lagSeverity) {
         hotspots.push({
           id: `lag:${t.name}:${p.id}`,
-          severity: maxLag >= 20_000 ? 'critical' : 'warning',
+          severity: lagSeverity,
           category: 'lag',
           topic: t.name,
           partitionId: p.id,
-          summary: `Lag ${maxLag.toLocaleString()} offsets`,
-          score: maxLag,
+          summary: maxDelay !== null
+            ? `Lag ${maxLag.toLocaleString()} offsets (~${formatDelay(maxDelay)})`
+            : `Lag ${maxLag.toLocaleString()} offsets`,
+          score: maxDelay ?? maxLag,
           entity: {
             kind: 'partition',
             topic: t.name,

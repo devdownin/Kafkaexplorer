@@ -74,8 +74,12 @@ class FlowTelemetryServiceTest {
         assertEquals(1, t1.topics().size());
         assertEquals("orders.events.dlq", t1.topics().get(0).dlqTopic());
         assertEquals(0.0, t1.topics().get(0).partitions().get(0).producerRateMsgPerSec());
+        // That 0 is not a measurement, and the tick says so.
+        assertFalse(t1.coverage().ratesMeasured());
 
         FlowTelemetryTick t2 = service.collectLiveTick(11_000L);
+        assertTrue(t2.coverage().ratesMeasured());
+        assertTrue(t2.coverage().groupsMeasured());
         FlowTelemetryTick.TopicTelemetry topic = t2.topics().get(0);
         FlowTelemetryTick.PartitionTelemetry part = topic.partitions().get(0);
         assertEquals(1000.0, part.producerRateMsgPerSec(), 0.1);
@@ -130,5 +134,41 @@ class FlowTelemetryServiceTest {
             @Override public Set<String> topicFilter() { return filter; }
             @Override public void onTick(FlowTelemetryTick tick, CompactTopographyTick compact) { }
         };
+    }
+
+    @Test
+    void aTopicPastThePartitionCapIsNamedAndCanStillBeChosen() throws Exception {
+        explorerConfig.setFlowTelemetryMaxPartitions(16);
+        List<KafkaAdminService.PartitionHealth> sixteen = java.util.stream.IntStream.range(0, 16)
+                .mapToObj(i -> new KafkaAdminService.PartitionHealth(i, true, 1, 1)).toList();
+        when(adminService.listTopics()).thenReturn(List.of("a.events", "z.events"));
+        when(adminService.describePartitionHealth(anyList()))
+                .thenReturn(Map.of("a.events", sixteen, "z.events", sixteen));
+
+        FlowTopology all = service.getTopology(false, Set.of());
+        assertEquals(List.of("a.events"), all.topics().stream().map(FlowTopology.TopicTopology::name).toList());
+        assertEquals(List.of("z.events"), all.omittedTopics());
+
+        FlowTopology chosen = service.getTopology(false, Set.of("z.events"));
+        assertEquals(List.of("z.events"), chosen.topics().stream().map(FlowTopology.TopicTopology::name).toList());
+        assertEquals(List.of("a.events"), chosen.omittedTopics());
+    }
+
+    @Test
+    void unreadableGroupsAreReportedRatherThanShownAsNoLag() throws Exception {
+        TopicPartition tp0 = new TopicPartition("orders.events", 0);
+        when(adminService.listTopics()).thenReturn(List.of("orders.events"));
+        when(adminService.describePartitionHealth(anyList()))
+                .thenReturn(Map.of("orders.events", List.of(new KafkaAdminService.PartitionHealth(0, true, 1, 1))));
+        when(adminService.listLatestOffsets(anyList())).thenReturn(Map.of(tp0, 10L));
+        when(adminService.groupSnapshot(anyInt(), anyList()))
+                .thenReturn(new KafkaAdminService.GroupSnapshot(0, 0, false, List.of(), Map.of(), Map.of(),
+                        Map.of(), Map.of(), Map.of(), List.of("Could not list the cluster's groups: timeout"),
+                        "Could not list the cluster's groups: timeout"));
+
+        FlowTelemetryTick tick = service.collectLiveTick(1_000L);
+        assertFalse(tick.coverage().groupsMeasured());
+        assertEquals("Could not list the cluster's groups: timeout", tick.coverage().groupsProblem());
+        assertTrue(tick.topics().get(0).partitions().get(0).consumers().isEmpty());
     }
 }

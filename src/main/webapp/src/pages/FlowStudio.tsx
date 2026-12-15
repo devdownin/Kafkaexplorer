@@ -51,6 +51,10 @@ const REPLAY_TICKS = 120;
 const MAX_SCENE_TOPICS = 6;
 /** How long a topic ranking holds before the scene may be rebuilt around a new one. */
 const RANK_HOLD_MS = 30_000;
+/** No tick for this long while live: the stream is stale. Three default poll intervals and some. */
+const STALE_AFTER_MS = 5_000;
+/** Hotspots the popover lists; the pill counts all of them. */
+const HOTSPOTS_LISTED = 12;
 
 const VIEW_META: Record<VisualizerKind, { label: string; icon: string; subtitle: string }> = {
   aqueduct: {
@@ -116,6 +120,8 @@ const FlowStudio: React.FC = () => {
   const [legendCollapsed, setLegendCollapsed] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const [replayIndex, setReplayIndex] = useState<number | null>(null);
+  const [lastTickAt, setLastTickAt] = useState<number | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
 
   const webgl2 = useMemo(() => isWebGL2Available(), []);
   const effectiveWebgl2 = webgl2 && !webglLost;
@@ -331,6 +337,7 @@ const FlowStudio: React.FC = () => {
           if (shownAfter !== shownBefore) rendererRef.current?.updateTopology(ranked);
         }
         setLatestTick(tick);
+        setLastTickAt(Date.now());
         setTickRing(liveRingRef.current);
         rendererRef.current?.pushTelemetryTick(tick, compact);
       },
@@ -348,12 +355,34 @@ const FlowStudio: React.FC = () => {
   const hotspots = useMemo(() => detectFlowHotspots(displayTick), [displayTick]);
   const tableRows = useMemo(() => (tableOpen ? flattenTelemetryRows(displayTick) : []), [tableOpen, displayTick]);
   const criticalCount = useMemo(() => hotspots.filter(h => h.severity === 'critical').length, [hotspots]);
-  const availableTopics = useMemo(() => (topology?.topics ?? []).map(t => t.name), [topology]);
+  // The topics past the partition cap or outside the filter are choosable too: listing only the
+  // topology's own topics meant a topic past the cap, or any topic once a filter was set, could
+  // not be added from this menu.
+  const availableTopics = useMemo(
+    () => [...(topology?.topics ?? []).map(t => t.name), ...(topology?.omittedTopics ?? [])],
+    [topology],
+  );
+  const coverage = displayTick?.coverage;
+  const groupsUnknown = coverage?.groupsMeasured === false;
+  const groupsPartial = !!coverage && coverage.groupsMeasured && coverage.groupsRead < coverage.groupsEligible;
+  const cappedTopics = selectedTopics.length === 0 ? (topology?.omittedTopics?.length ?? 0) : 0;
+
+  // A live stream that stopped delivering is not live: a failed poll sends nothing, and the scene
+  // used to sit on its last tick under a green dot. Checked once a second while the stream is live.
+  useEffect(() => {
+    if (status !== 'live' || paused) return undefined;
+    const id = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [status, paused]);
+  const staleSeconds = !paused && status === 'live' && lastTickAt !== null && clock - lastTickAt > STALE_AFTER_MS
+    ? Math.round((clock - lastTickAt) / 1000)
+    : null;
   const liveSelected = useMemo(() => refreshSelectedEntity(selected, displayTick), [selected, displayTick]);
   const isSilentCluster = !mockMode
     && status === 'live'
     && !streamError
     && displayTick !== null
+    && displayTick.coverage?.ratesMeasured !== false
     && (displayTick.topics.length === 0 || displayTick.cluster.throughputMsgPerSec <= 0);
 
   const selectedSeries = useMemo(() => {
@@ -496,7 +525,7 @@ const FlowStudio: React.FC = () => {
             }`} />
             <span className="font-mono text-primary font-semibold tabular-nums">{summary.throughput}</span>
             <span className="text-outline">·</span>
-            <span className="text-on-surface-variant tabular-nums">{summary.partitions} partitions</span>
+            <span className="text-on-surface-variant tabular-nums">{summary.partitions ?? '—'} partitions</span>
             {view !== 'topography' && availableTopics.length > MAX_SCENE_TOPICS && (
               <>
                 <span className="text-outline">·</span>
@@ -519,6 +548,26 @@ const FlowStudio: React.FC = () => {
               <Badge tone="neutral">2D Fallback</Badge>
             )}
             {mockMode && <Badge tone="primary">Demo</Badge>}
+            {staleSeconds !== null && (
+              <span title="No tick received recently: the scene shows the last one">
+                <Badge tone="warning">{`Stale · ${staleSeconds}s`}</Badge>
+              </span>
+            )}
+            {groupsUnknown && (
+              <span title={coverage?.groupsProblem ?? 'Consumer groups could not be read'}>
+                <Badge tone="warning">Lag unknown</Badge>
+              </span>
+            )}
+            {groupsPartial && coverage && (
+              <span title="Only the first groups were read; a lagging group past them does not appear">
+                <Badge tone="warning">{`Groups ${coverage.groupsRead}/${coverage.groupsEligible}`}</Badge>
+              </span>
+            )}
+            {cappedTopics > 0 && (
+              <span title="Past explorer.flow-telemetry-max-partitions: choose them with Topics">
+                <Badge tone="neutral">{`+${cappedTopics} topics not collected`}</Badge>
+              </span>
+            )}
           </div>
 
           {/* Clickable Hotspots pill */}
@@ -529,16 +578,19 @@ const FlowStudio: React.FC = () => {
             className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium backdrop-blur-md transition-colors ${
               criticalCount > 0
                 ? 'bg-error/15 border-error/60 text-error hover:bg-error/25'
-                : hotspots.length > 0
+                : hotspots.length > 0 || groupsUnknown
                   ? 'bg-warning/15 border-warning/60 text-warning hover:bg-warning/25'
                   : 'bg-surface-container/85 border-outline-variant/60 text-on-surface-variant hover:text-on-surface'
             }`}
           >
             <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
-              {hotspots.length > 0 ? 'warning' : 'verified'}
+              {hotspots.length > 0 || groupsUnknown ? 'warning' : 'verified'}
             </span>
             <span>
-              {hotspots.length > 0 ? `${hotspots.length} hotspot${hotspots.length > 1 ? 's' : ''}` : 'Sain'}
+              {hotspots.length > 0
+                ? `${hotspots.length} hotspot${hotspots.length > 1 ? 's' : ''}`
+                // No lag read is not no lag: "healthy" would be a claim about what was not measured.
+                : groupsUnknown ? 'Lag unknown' : displayTick ? 'Sain' : '—'}
             </span>
           </button>
 
@@ -618,7 +670,8 @@ const FlowStudio: React.FC = () => {
         {/* Hotspots popover */}
         {openMenu === 'hotspots' && (
           <HotspotsPopover
-            hotspots={hotspots}
+            hotspots={hotspots.slice(0, HOTSPOTS_LISTED)}
+            total={hotspots.length}
             onSelect={entity => setSelected(entity)}
             onIsolate={topic => setSelectedTopics([topic])}
             onClose={() => setOpenMenu('none')}
@@ -890,13 +943,13 @@ const FlowStudio: React.FC = () => {
                 label="Ingestion (30 ticks)"
                 values={selectedSeries.rates}
                 stroke="#00f0ff"
-                currentText={formatRate(liveSelected.producerRateMsgPerSec ?? 0)}
+                currentText={liveSelected.producerRateMsgPerSec !== undefined ? formatRate(liveSelected.producerRateMsgPerSec) : '—'}
               />
               <MiniSparkline
                 label="Consumer lag (30 ticks)"
                 values={selectedSeries.lags}
                 stroke="#ff9900"
-                currentText={`${(liveSelected.lagOffsets ?? 0).toLocaleString()} offsets`}
+                currentText={liveSelected.lagOffsets !== undefined ? `${liveSelected.lagOffsets.toLocaleString()} offsets` : '—'}
               />
             </div>
 

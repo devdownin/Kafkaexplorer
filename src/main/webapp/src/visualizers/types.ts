@@ -33,6 +33,8 @@ export interface FlowTopology {
   totalPartitions: number;
   simulated: boolean;
   topics: TopicTopology[];
+  /** Topics this topology does not carry: past the partition cap, or outside the filter. */
+  omittedTopics?: string[];
 }
 
 export interface ConsumerTelemetry {
@@ -72,6 +74,19 @@ export interface FlowTelemetryTick {
     rebalancingActive: boolean;
   };
   topics: TopicTelemetry[];
+  /** What this tick could not measure (`FlowTelemetryTick.Coverage`); absent means complete. */
+  coverage?: TickCoverage;
+}
+
+export interface TickCoverage {
+  /** False on a first sample: the rates are 0 because a rate needs two samples. */
+  ratesMeasured: boolean;
+  /** False when consumer groups could not be read: no lag is then a missing reading. */
+  groupsMeasured: boolean;
+  groupsProblem: string | null;
+  groupsRead: number;
+  groupsEligible: number;
+  partitionsWithoutEndOffset: number;
 }
 
 export interface CompactTopographyTick {

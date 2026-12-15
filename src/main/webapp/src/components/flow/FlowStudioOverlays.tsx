@@ -122,10 +122,12 @@ ChromaticLegend.displayName = 'ChromaticLegend';
 /** Clickable real-time anomaly list (DLQ, URP, Rebalancing, High Lag). */
 export const HotspotsPopover: React.FC<{
   hotspots: readonly FlowHotspot[];
+  /** All hotspots of the tick, when the list shows only the first ones. */
+  total?: number;
   onSelect: (entity: SelectedEntity) => void;
   onIsolate: (topic: string) => void;
   onClose: () => void;
-}> = React.memo(({ hotspots, onSelect, onIsolate, onClose }) => (
+}> = React.memo(({ hotspots, total, onSelect, onIsolate, onClose }) => (
   <div
     role="dialog"
     aria-label="Active flow hotspots"
@@ -133,7 +135,7 @@ export const HotspotsPopover: React.FC<{
   >
     <div className="flex items-center justify-between">
       <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-        Hotspots temps réel ({hotspots.length})
+        Hotspots temps réel ({total ?? hotspots.length})
       </span>
       <button type="button" onClick={onClose} aria-label="Close hotspots" className="text-on-surface-variant hover:text-on-surface">
         <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
@@ -173,6 +175,11 @@ export const HotspotsPopover: React.FC<{
           </li>
         ))}
       </ul>
+    )}
+    {total !== undefined && total > hotspots.length && (
+      <p className="text-[11px] text-on-surface-variant">
+        {total - hotspots.length} more not listed: open the Table (T) to see every partition.
+      </p>
     )}
   </div>
 ));

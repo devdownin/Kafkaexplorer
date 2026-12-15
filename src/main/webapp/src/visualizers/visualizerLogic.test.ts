@@ -21,6 +21,7 @@ import {
   refreshSelectedEntity,
   selectTopTopics,
   sortTopographyRows,
+  summarizeClusterTick,
   thermalColorRgb,
 } from './visualizerLogic';
 import type { CompactTopographyTick, FlowTelemetryTick, FlowTopology, TopicTelemetry } from './types';
@@ -125,7 +126,7 @@ describe('visualizerLogic', () => {
         partitions: [
           {
             id: 0, leaderBrokerId: 1, isrCount: 2, replicaCount: 3, producerRateMsgPerSec: 800, compactionActive: false,
-            consumers: [{ groupId: 'g1', lagOffsets: 25_000, lagDelayMs: 5000, consumeRateMsgPerSec: 400, state: 'REBALANCING', status: 'REBALANCING' }],
+            consumers: [{ groupId: 'g1', lagOffsets: 25_000, lagDelayMs: 150_000, consumeRateMsgPerSec: 400, state: 'REBALANCING', status: 'REBALANCING' }],
           },
           {
             id: 1, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 400, compactionActive: false,
@@ -140,6 +141,13 @@ describe('visualizerLogic', () => {
     expect(hotspots[0].severity).toBe('critical');
     expect(hotspots[3].severity).toBe('warning');
     expect(detectFlowHotspots(null)).toEqual([]);
+
+    // The same 25 000 offsets five seconds behind a fast topic are not a lag hotspot.
+    const fast = JSON.parse(JSON.stringify(tick)) as FlowTelemetryTick;
+    for (const t of fast.topics) for (const p of t.partitions) for (const c of p.consumers) {
+      if (c.lagOffsets === 25_000) c.lagDelayMs = 5_000;
+    }
+    expect(detectFlowHotspots(fast).some(h => h.category === 'lag')).toBe(false);
   });
 
   it('builds a normalized SVG sparkline path without NaN', () => {
@@ -255,5 +263,16 @@ describe('visualizerLogic', () => {
       topics: [topic('a', 1), topic('b', 900), topic('c', 50)],
     } as FlowTelemetryTick;
     expect(rankTopologyByActivity(topology, tick).topics.map(t => t.name)).toEqual(['b', 'c', 'a', 'd']);
+  });
+
+  it('says a rate was not measured instead of showing 0 msg/s', () => {
+    expect(summarizeClusterTick(null)).toMatchObject({ throughput: '— msg/s', partitions: null });
+    const first = {
+      timestamp: 1, simulated: false, topics: [],
+      cluster: { throughputMsgPerSec: 0, activeBrokers: 1, totalPartitions: 4, rebalancingActive: false },
+      coverage: { ratesMeasured: false, groupsMeasured: true, groupsProblem: null, groupsRead: 0, groupsEligible: 0, partitionsWithoutEndOffset: 0 },
+    } as FlowTelemetryTick;
+    expect(summarizeClusterTick(first).throughput).toBe('— msg/s');
+    expect(summarizeClusterTick({ ...first, coverage: { ...first.coverage!, ratesMeasured: true } }).throughput).toBe('0 msg/s');
   });
 });
