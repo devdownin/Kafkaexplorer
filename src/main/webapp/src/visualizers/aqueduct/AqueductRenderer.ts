@@ -249,6 +249,25 @@ export class AqueductRenderer implements IKafkaVisualizerRenderer {
         };
       }
     }
+    // Paused means replaying: the animation loop interpolates nothing then, so a replayed tick
+    // has to land on the scene at once or the scrubber moves the HUD and leaves the 3D behind.
+    if (this.options.paused) this.applyTargetsNow();
+  }
+
+  private applyTargetsNow(): void {
+    for (let i = 0; i < this.laneRuntimes.length; i++) {
+      const rt = this.laneRuntimes[i];
+      rt.currentRate = rt.targetRate;
+      rt.currentBackpressure = rt.targetBackpressure;
+      rt.currentConsumeRate = rt.targetConsumeRate;
+      const lane = this.uLaneState[i];
+      if (lane) lane.set(lane.x, rt.currentRate, rt.currentBackpressure, rt.dlqRate);
+      const isr = this.isrMeshes[i];
+      if (isr && this.isrHealthyMat && this.isrDegradedMat) {
+        isr.material = rt.underReplicated ? this.isrDegradedMat : this.isrHealthyMat;
+      }
+    }
+    this.needsRender = true;
   }
 
   setCameraMode(mode: CameraMode): void {
