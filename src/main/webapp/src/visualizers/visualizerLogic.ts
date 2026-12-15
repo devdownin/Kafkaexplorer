@@ -78,6 +78,7 @@ export function compactFromTick(tick: FlowTelemetryTick, windowSizeTicks = 120):
   const lagHeatIndex: number[] = [];
   const lagRawOffsets: number[] = [];
   const isUnderReplicated: number[] = [];
+  const dlqActive: number[] = [];
   for (const topic of tick.topics) {
     for (const p of topic.partitions) {
       partitionIndex.push(`${topic.name}:${p.id}`);
@@ -87,14 +88,15 @@ export function compactFromTick(tick: FlowTelemetryTick, windowSizeTicks = 120):
       const maxLag = p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0);
       lagRawOffsets.push(maxLag);
       lagHeatIndex.push(round2(Math.min(1, maxLag / DEFAULT_CRITICAL_LAG)));
-      isUnderReplicated.push(p.isrCount < p.replicaCount || topic.dlqRateMsgPerSec > 0 ? 1 : 0);
+      isUnderReplicated.push(p.isrCount < p.replicaCount ? 1 : 0);
+      dlqActive.push(topic.dlqRateMsgPerSec > 0 ? 1 : 0);
     }
   }
   return {
     timestamp: tick.timestamp,
     windowSizeTicks,
     partitionIndex,
-    metrics: { throughputNormalized, throughputRawMsgSec, lagHeatIndex, lagRawOffsets, isUnderReplicated },
+    metrics: { throughputNormalized, throughputRawMsgSec, lagHeatIndex, lagRawOffsets, isUnderReplicated, dlqActive },
   };
 }
 
@@ -191,8 +193,9 @@ export function aggregateCompactTickByTopic(
   const heat: number[] = [];
   const rawLag: number[] = [];
   const urp: number[] = [];
+  const dlq: number[] = [];
 
-  const buckets = new Map<string, { rate: number; lag: number; urp: number }>();
+  const buckets = new Map<string, { rate: number; lag: number; urp: number; dlq: number }>();
 
   for (let i = 0; i < tick.partitionIndex.length; i++) {
     const key = tick.partitionIndex[i];
@@ -201,6 +204,7 @@ export function aggregateCompactTickByTopic(
     const rate = tick.metrics.throughputRawMsgSec[i] ?? 0;
     const lag = tick.metrics.lagRawOffsets[i] ?? 0;
     const flag = tick.metrics.isUnderReplicated[i] ?? 0;
+    const dlqFlag = tick.metrics.dlqActive?.[i] ?? 0;
 
     if (expandedTopic && topic === expandedTopic) {
       index.push(key);
@@ -209,6 +213,7 @@ export function aggregateCompactTickByTopic(
       rawLag.push(lag);
       heat.push(tick.metrics.lagHeatIndex[i] ?? computeBackpressure(lag));
       urp.push(flag);
+      dlq.push(dlqFlag);
       continue;
     }
 
@@ -217,8 +222,9 @@ export function aggregateCompactTickByTopic(
       existing.rate += rate;
       existing.lag = Math.max(existing.lag, lag);
       existing.urp = existing.urp || flag ? 1 : 0;
+      existing.dlq = existing.dlq || dlqFlag ? 1 : 0;
     } else {
-      buckets.set(topic, { rate, lag, urp: flag ? 1 : 0 });
+      buckets.set(topic, { rate, lag, urp: flag ? 1 : 0, dlq: dlqFlag ? 1 : 0 });
     }
   }
 
@@ -229,6 +235,7 @@ export function aggregateCompactTickByTopic(
     rawLag.push(agg.lag);
     heat.push(computeBackpressure(agg.lag));
     urp.push(agg.urp);
+    dlq.push(agg.dlq);
   }
 
   return {
@@ -241,6 +248,7 @@ export function aggregateCompactTickByTopic(
       lagHeatIndex: heat,
       lagRawOffsets: rawLag,
       isUnderReplicated: urp,
+      dlqActive: dlq,
     },
   };
 }
@@ -287,10 +295,17 @@ export function bioluminescentColorHex(backpressure: number): string {
  */
 export class AdaptiveFpsGovernor {
   private lowStreakSeconds = 0;
+  private highStreakSeconds = 0;
   private budgetScale = 1.0;
 
+  /**
+   * It used to only ever cut: one slow stretch (a tab switch, a resize, a busy machine) left the
+   * scene at a fifth of its particles for the rest of the session. It now gives back a quarter of
+   * the budget after five steady seconds above 55 FPS, so a passing dip costs a passing cut.
+   */
   sample(fps: number, deltaSeconds: number): number {
     if (fps < 45) {
+      this.highStreakSeconds = 0;
       this.lowStreakSeconds += deltaSeconds;
       if (this.lowStreakSeconds >= 3) {
         this.budgetScale = Math.max(0.2, this.budgetScale * 0.65);
@@ -298,6 +313,15 @@ export class AdaptiveFpsGovernor {
       }
     } else {
       this.lowStreakSeconds = 0;
+      if (fps >= 55 && this.budgetScale < 1) {
+        this.highStreakSeconds += deltaSeconds;
+        if (this.highStreakSeconds >= 5) {
+          this.budgetScale = Math.min(1, this.budgetScale * 1.25);
+          this.highStreakSeconds = 0;
+        }
+      } else {
+        this.highStreakSeconds = 0;
+      }
     }
     return this.budgetScale;
   }

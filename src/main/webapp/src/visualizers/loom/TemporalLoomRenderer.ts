@@ -20,6 +20,7 @@ import {
   createBloomRig,
   createPointerHoverThrottle,
   createTextSprite,
+  LABEL_WIDTH,
   disposeObject3D,
   type BloomRig,
 } from '../webglSupport';
@@ -67,6 +68,11 @@ interface ThreadMeta {
  * - Animated Consumer Group Heddle frames & high-speed Ingestion Shuttles
  * - Rotating Compacted Cloth Beam cylinder with procedural cross-hatch weave shader
  */
+/** Far enough that the topic labels at the threads' ends stay in frame (28 cut them off). */
+const LOOM_CAMERA_DISTANCE = 36;
+// The loom's nearest threads sit close to the camera, so the shared width reads oversized there.
+const LOOM_LABEL_WIDTH = LABEL_WIDTH * 0.6;
+
 export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
@@ -254,12 +260,12 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     this.options.cameraMode = mode;
     const origin = new THREE.Vector3(0, 0, 0);
     if (!this.hasInitializedCamera) {
-      applyCameraPreset(this.camera, mode, 28, origin);
+      applyCameraPreset(this.camera, mode, LOOM_CAMERA_DISTANCE, origin);
       this.controls?.target.copy(origin);
       this.controls?.update();
       this.hasInitializedCamera = true;
     } else {
-      const toPos = computeCameraPresetPosition(mode, 28, origin);
+      const toPos = computeCameraPresetPosition(mode, LOOM_CAMERA_DISTANCE, origin);
       this.cameraTransition.start(
         this.camera.position,
         this.controls?.target ?? origin,
@@ -366,9 +372,11 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     const halfLen = LOOM_LENGTH / 2;
 
     for (const tc of topicCenters) {
-      const label = createTextSprite(tc.name, tc.color, 4.0);
+      const label = createTextSprite(tc.name, tc.color, LOOM_LABEL_WIDTH);
       if (label) {
-        label.position.set(halfLen + 2.6, 0.85, tc.zCenter - offset);
+        // Over the threads' near end rather than past it: past it, the default camera cut every
+        // label at the right edge of the canvas.
+        label.position.set(halfLen - LOOM_LABEL_WIDTH / 2 - 0.5, 1.6, tc.zCenter - offset);
         this.rootGroup.add(label);
       }
     }
@@ -390,7 +398,7 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
     this.rootGroup.add(this.clothBeam);
     this.pickables.push(this.clothBeam);
 
-    const beamLabel = createTextSprite('COMPACTION BEAM', '#a855f7', 3.6);
+    const beamLabel = createTextSprite('COMPACTION BEAM', '#a855f7', LABEL_WIDTH * 0.85);
     if (beamLabel) {
       beamLabel.position.set(-halfLen - 1.15, 1.85, 0);
       this.rootGroup.add(beamLabel);

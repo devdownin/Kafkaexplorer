@@ -150,7 +150,7 @@ export class DataTextureRingBuffer {
         ? (tick.metrics.throughputNormalized[src] ?? normalizeThroughput(rawRate, 'log'))
         : normalizeThroughput(rawRate, 'linear');
       const heat = tick.metrics.lagHeatIndex[src] ?? 0;
-      const urp = (tick.metrics.isUnderReplicated[src] ?? 0) > 0;
+      const urp = (tick.metrics.isUnderReplicated[src] ?? 0) > 0 || (tick.metrics.dlqActive?.[src] ?? 0) > 0;
 
       const pixelIdx = (row * this.width + col) * 4;
       this.data[pixelIdx] = Math.round(Math.min(1, Math.max(0, h)) * 255);

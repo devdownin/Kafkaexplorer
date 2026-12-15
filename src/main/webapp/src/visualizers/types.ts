@@ -98,7 +98,14 @@ export interface CompactTopographyTick {
     throughputRawMsgSec: number[];
     lagHeatIndex: number[];
     lagRawOffsets: number[];
+    /** 1 where the partition's ISR is short of its replicas. */
     isUnderReplicated: number[];
+    /**
+     * 1 where the topic's DLQ is receiving. It used to be folded into `isUnderReplicated`, one
+     * flag for two unrelated facts; the topography still raises the same alert for either.
+     * Absent from history recorded before the split.
+     */
+    dlqActive?: number[];
   };
 }
 

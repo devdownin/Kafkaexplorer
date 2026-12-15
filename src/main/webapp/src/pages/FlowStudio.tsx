@@ -53,24 +53,29 @@ const MAX_SCENE_TOPICS = 6;
 const RANK_HOLD_MS = 30_000;
 /** No tick for this long while live: the stream is stale. Three default poll intervals and some. */
 const STALE_AFTER_MS = 5_000;
+/** Below this frame rate the HUD shows it; above, it is noise. */
+const LOW_FPS = 30;
 /** Hotspots the popover lists; the pill counts all of them. */
 const HOTSPOTS_LISTED = 12;
 
-const VIEW_META: Record<VisualizerKind, { label: string; icon: string; subtitle: string }> = {
+const VIEW_META: Record<VisualizerKind, { label: string; short: string; icon: string; subtitle: string }> = {
   aqueduct: {
-    label: 'Aqueduc Bioluminescent',
+    label: 'Bioluminescent Aqueduct',
+    short: 'Aqueduct',
     icon: 'water',
-    subtitle: 'Flux microscopique, backpressure & déversoirs DLQ',
+    subtitle: 'Per-partition flow, backpressure and DLQ spillways',
   },
   topography: {
-    label: 'Topographie Thermique',
+    label: 'Thermal Topography',
+    short: 'Topography',
     icon: 'terrain',
-    subtitle: 'Supervision macroscopique multi-partitions (Joy Plot)',
+    subtitle: 'Every partition over time (joy plot)',
   },
   loom: {
-    label: 'Métier à Tisser',
+    label: 'Temporal Loom',
+    short: 'Loom',
     icon: 'waves',
-    subtitle: 'Ordonnancement, vibrations de lag, rebalancing & compaction',
+    subtitle: 'Ordering, lag vibration, rebalancing and compaction',
   },
 };
 
@@ -79,6 +84,14 @@ function createRenderer(view: VisualizerKind, webgl2: boolean): IKafkaVisualizer
   if (view === 'topography') return new ThermalTopographyRenderer();
   if (view === 'loom') return new TemporalLoomRenderer();
   return new AqueductRenderer();
+}
+
+/** What the scene is built from: topics, their partition counts and their DLQs, in no order. */
+function topologyShape(topology: FlowTopology): string {
+  return topology.topics
+    .map(t => `${t.name}:${t.partitions.length}:${t.dlqTopic ?? ''}`)
+    .sort()
+    .join('|');
 }
 
 const FlowStudio: React.FC = () => {
@@ -122,6 +135,7 @@ const FlowStudio: React.FC = () => {
   const [replayIndex, setReplayIndex] = useState<number | null>(null);
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [clock, setClock] = useState(() => Date.now());
+  const [topicSearch, setTopicSearch] = useState('');
 
   const webgl2 = useMemo(() => isWebGL2Available(), []);
   const effectiveWebgl2 = webgl2 && !webglLost;
@@ -182,6 +196,22 @@ const FlowStudio: React.FC = () => {
       return next;
     });
   }, []);
+
+  // A menu takes the focus when it opens and gives it back to what opened it when it closes:
+  // otherwise a keyboard user lands at the top of the page, and a screen reader is never told
+  // the dialog appeared.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (openMenu === 'none') {
+      const back = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (back && document.contains(back)) back.focus();
+      return;
+    }
+    if (!returnFocusRef.current) returnFocusRef.current = document.activeElement as HTMLElement | null;
+    const popover = rootRef.current?.querySelector('[data-flow-popover]');
+    popover?.querySelector<HTMLElement>('input:not([disabled]), select, button, [tabindex]:not([tabindex="-1"])')?.focus();
+  }, [openMenu]);
 
   // Sync wallboard state if the user exits native fullscreen via browser Esc
   useEffect(() => {
@@ -313,9 +343,13 @@ const FlowStudio: React.FC = () => {
         setStreamError(err ?? null);
       },
       onTopology: topo => {
+        setTopology(topo);
+        // A periodic re-read that changed nothing must not rebuild the scene (and reset its
+        // particles and its camera); only a new topic, partition or DLQ does.
+        const previous = topologyRef.current;
+        if (previous && topologyShape(previous) === topologyShape(topo)) return;
         topologyRef.current = topo;
         rankedAtRef.current = 0;
-        setTopology(topo);
         rendererRef.current?.updateTopology(topo);
       },
       onHistory: history => {
@@ -486,13 +520,25 @@ const FlowStudio: React.FC = () => {
           ref={canvasHostRef}
           onPointerDown={() => setOpenMenu('none')}
           className="w-full h-full"
-          aria-label={`Flow Studio — ${VIEW_META[view].label}`}
+          // A canvas says nothing to a screen reader: this names what it shows and where the
+          // same figures can be read. An aria-label on a role-less div is ignored altogether.
+          role="img"
+          aria-label={`${VIEW_META[view].label}: ${summary.throughput}, ${hotspots.length} hotspot${hotspots.length === 1 ? '' : 's'}. Press T for the table of every partition.`}
         />
 
         {/* Top floating HUD bar */}
         <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
           {/* View switcher */}
           <div role="tablist" aria-label="Visualization mode"
+            onKeyDown={e => {
+              if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+              e.preventDefault();
+              const kinds = Object.keys(VIEW_META) as VisualizerKind[];
+              const next = kinds[(kinds.indexOf(view) + (e.key === 'ArrowRight' ? 1 : kinds.length - 1)) % kinds.length];
+              setView(next);
+              setSelected(null);
+              (e.currentTarget.querySelector(`[data-view="${next}"]`) as HTMLElement | null)?.focus();
+            }}
             className="pointer-events-auto inline-flex items-center bg-surface-container/90 backdrop-blur-md border border-outline-variant/70 rounded-full p-0.5 shadow-xl">
             {(Object.keys(VIEW_META) as VisualizerKind[]).map(kind => {
               const active = view === kind;
@@ -501,7 +547,11 @@ const FlowStudio: React.FC = () => {
                   key={kind}
                   type="button"
                   role="tab"
+                  data-view={kind}
+                  aria-label={VIEW_META[kind].label}
                   aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  title={VIEW_META[kind].subtitle}
                   onClick={() => { setView(kind); setSelected(null); }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
                     active
@@ -512,7 +562,8 @@ const FlowStudio: React.FC = () => {
                   <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                     {VIEW_META[kind].icon}
                   </span>
-                  <span>{VIEW_META[kind].label}</span>
+                  <span className="hidden md:inline">{VIEW_META[kind].label}</span>
+                  <span className="md:hidden">{VIEW_META[kind].short}</span>
                 </button>
               );
             })}
@@ -539,8 +590,13 @@ const FlowStudio: React.FC = () => {
                 </span>
               </>
             )}
-            <span className="text-outline">·</span>
-            <span className="text-on-surface-variant font-mono tabular-nums">{fps} FPS</span>
+            {/* A debugging figure: shown only when it is a problem worth knowing about. */}
+            {fps < LOW_FPS && (
+              <>
+                <span className="text-outline">·</span>
+                <span className="text-warning font-mono tabular-nums" title="Low frame rate: Display › Perf Mode turns the bloom off">{fps} FPS</span>
+              </>
+            )}
             {summary.rebalancing && <Badge tone="warning">Rebalancing</Badge>}
             {webglLost ? (
               <Badge tone="warning">WebGL lost · 2D Fallback</Badge>
@@ -590,7 +646,7 @@ const FlowStudio: React.FC = () => {
               {hotspots.length > 0
                 ? `${hotspots.length} hotspot${hotspots.length > 1 ? 's' : ''}`
                 // No lag read is not no lag: "healthy" would be a claim about what was not measured.
-                : groupsUnknown ? 'Lag unknown' : displayTick ? 'Sain' : '—'}
+                : groupsUnknown ? 'Lag unknown' : displayTick ? 'Healthy' : '—'}
             </span>
           </button>
 
@@ -600,8 +656,9 @@ const FlowStudio: React.FC = () => {
               onClick={() => {
                 if (paused) handleReturnLive();
                 else { pausedRef.current = true; setPaused(true); }
-              }}>
-              {paused ? 'Resume' : 'Pause'}
+              }}
+              aria-label={paused ? 'Resume' : 'Pause'}>
+              <span className="hidden sm:inline">{paused ? 'Resume' : 'Pause'}</span>
             </Button>
 
             {view === 'topography' && (
@@ -630,19 +687,25 @@ const FlowStudio: React.FC = () => {
             )}
 
             <Button size="sm" variant={openMenu === 'topics' ? 'primary' : 'outline'} icon="filter_list"
+              aria-expanded={openMenu === 'topics'}
+              aria-label={`Topics${selectedTopics.length > 0 ? ` (${selectedTopics.length})` : ''}`}
               onClick={() => setOpenMenu(m => (m === 'topics' ? 'none' : 'topics'))}>
-              Topics {selectedTopics.length > 0 ? `(${selectedTopics.length})` : ''}
+              <span className="hidden sm:inline">Topics {selectedTopics.length > 0 ? `(${selectedTopics.length})` : ''}</span>
             </Button>
 
             <Button size="sm" variant={openMenu === 'display' ? 'primary' : 'outline'} icon="tune"
+              aria-expanded={openMenu === 'display'}
+              aria-label="Display"
               onClick={() => setOpenMenu(m => (m === 'display' ? 'none' : 'display'))}>
-              Display
+              <span className="hidden sm:inline">Display</span>
             </Button>
 
             <Button size="sm" variant={tableOpen ? 'primary' : 'outline'} icon="table_rows"
               title="Toggle live telemetry table (T)"
+              aria-label="Table"
+              aria-pressed={tableOpen}
               onClick={() => setTableOpen(o => !o)}>
-              Table
+              <span className="hidden sm:inline">Table</span>
             </Button>
 
             <Button size="sm" variant={openMenu === 'snapshot' ? 'primary' : 'outline'} icon="photo_camera"
@@ -680,7 +743,8 @@ const FlowStudio: React.FC = () => {
 
         {/* Topic filter popover */}
         {openMenu === 'topics' && (
-          <div className="absolute top-16 right-3 z-30 w-72 max-h-72 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2">
+          <div role="dialog" aria-label="Filter topics" data-flow-popover
+            className="absolute top-16 right-3 z-30 w-72 max-w-[calc(100vw-1.5rem)] max-h-80 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
                 Filter topics (max {MAX_SCENE_TOPICS})
@@ -692,15 +756,31 @@ const FlowStudio: React.FC = () => {
                 </button>
               )}
             </div>
+            {availableTopics.length > 8 && (
+              <input
+                type="search"
+                aria-label="Search topics"
+                placeholder="Search topics…"
+                value={topicSearch}
+                onChange={e => setTopicSearch(e.target.value)}
+                className="kse-input h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
+              />
+            )}
+            {selectedTopics.length >= MAX_SCENE_TOPICS && (
+              <p role="status" className="text-[11px] text-warning">
+                {MAX_SCENE_TOPICS} topics chosen, the most a scene draws: untick one to choose another.
+              </p>
+            )}
             {availableTopics.length === 0 ? (
               <p className="text-xs text-outline">No topics reported yet. Try Simulator mode.</p>
             ) : (
               <div className="space-y-1">
-                {availableTopics.map(name => {
+                {availableTopics.filter(name => name.toLowerCase().includes(topicSearch.trim().toLowerCase())).map(name => {
                   const checked = selectedTopics.includes(name);
                   return (
                     <label key={name} className="flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-on-surface cursor-pointer">
-                      <input type="checkbox" checked={checked} onChange={() => toggleTopic(name)} />
+                      <input type="checkbox" checked={checked} onChange={() => toggleTopic(name)}
+                        disabled={!checked && selectedTopics.length >= MAX_SCENE_TOPICS} />
                       <span className="truncate">{name}</span>
                     </label>
                   );
@@ -714,12 +794,13 @@ const FlowStudio: React.FC = () => {
         {openMenu === 'display' && (
           <div
             role="dialog"
+            data-flow-popover
             aria-label="Display settings"
             className="absolute top-16 right-3 z-30 w-72 bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-3 text-xs"
           >
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Affichage &amp; Source
+                Display &amp; source
               </span>
               <button type="button" onClick={() => setOpenMenu('none')} aria-label="Close display settings"
                 className="text-on-surface-variant hover:text-on-surface">
@@ -786,6 +867,7 @@ const FlowStudio: React.FC = () => {
         {openMenu === 'snapshot' && (
           <div
             role="dialog"
+            data-flow-popover
             aria-label="Export snapshot"
             className="absolute top-16 right-3 z-30 w-64 bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2 text-xs"
           >
@@ -799,7 +881,7 @@ const FlowStudio: React.FC = () => {
               </button>
             </div>
             <p className="text-[11px] text-on-surface-variant">
-              Capture la vue courante ou un JSON d&apos;évidence (sans clés ni payloads Kafka).
+              Captures the current view, or a JSON of the figures shown (no Kafka keys or payloads).
             </p>
             <div className="flex flex-col gap-1.5 pt-1">
               <Button size="sm" variant="outline" icon="image" onClick={handleExportPng}>
@@ -817,7 +899,7 @@ const FlowStudio: React.FC = () => {
 
         {/* Error notice */}
         {streamError && !mockMode && (
-          <div role="alert" className="absolute bottom-4 left-4 z-20 max-w-md bg-error/15 border border-error/40 text-error px-3 py-2 rounded-lg text-xs flex items-center gap-2">
+          <div role="alert" className="absolute bottom-24 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-max max-w-[calc(100vw-2rem)] sm:max-w-md bg-error/15 border border-error/40 text-error px-3 py-2 rounded-lg text-xs flex items-center gap-2">
             <span aria-hidden="true" className="material-symbols-outlined text-base">error</span>
             <span>{streamError}</span>
             <button type="button" onClick={() => setMockMode(true)} className="ml-auto underline font-semibold">
@@ -830,17 +912,17 @@ const FlowStudio: React.FC = () => {
         {isSilentCluster && (
           <div
             role="status"
-            className="absolute bottom-4 right-4 z-20 max-w-sm bg-surface-container/90 backdrop-blur-md border border-outline-variant/60 text-on-surface-variant px-3.5 py-2 rounded-xl text-xs flex flex-wrap items-center gap-2 shadow-lg"
+            className="absolute bottom-24 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-max max-w-[calc(100vw-2rem)] sm:max-w-sm bg-surface-container/90 backdrop-blur-md border border-outline-variant/60 text-on-surface-variant px-3.5 py-2 rounded-xl text-xs flex flex-wrap items-center gap-2 shadow-lg"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-base text-primary">info</span>
-            <span>Cluster connecté — 0 msg/s observé.</span>
+            <span>Connected: 0 msg/s observed.</span>
             {selectedTopics.length > 0 && (
               <button type="button" onClick={() => setSelectedTopics([])} className="text-primary underline font-medium">
-                Reset filtre
+                Reset filter
               </button>
             )}
             <button type="button" onClick={() => setMockMode(true)} className="text-primary underline font-medium">
-              Simulateur
+              Try Simulator
             </button>
           </div>
         )}
@@ -989,11 +1071,11 @@ const FlowStudio: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <Button size="sm" variant="outline" icon="filter_center_focus" className="flex-1"
                   onClick={() => setSelectedTopics([liveSelected.topic])}>
-                  Isoler ce topic
+                  Isolate topic
                 </Button>
                 <Button size="sm" variant="outline" icon={copiedLink ? 'check' : 'link'}
                   onClick={handleCopyShareLink}>
-                  {copiedLink ? 'Copié' : 'Lien'}
+                  {copiedLink ? 'Copied' : 'Link'}
                 </Button>
               </div>
               {view !== 'aqueduct' && (

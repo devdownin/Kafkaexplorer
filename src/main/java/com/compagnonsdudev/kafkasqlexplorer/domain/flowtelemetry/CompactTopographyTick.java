@@ -19,6 +19,8 @@ public record CompactTopographyTick(
             double[] throughputRawMsgSec,
             double[] lagHeatIndex,
             long[] lagRawOffsets,
-            int[] isUnderReplicated
+            int[] isUnderReplicated,
+            // Separate from isUnderReplicated, into which an active DLQ used to be folded.
+            int[] dlqActive
     ) {}
 }

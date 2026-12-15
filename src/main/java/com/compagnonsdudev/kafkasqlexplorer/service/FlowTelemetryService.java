@@ -455,6 +455,7 @@ public class FlowTelemetryService {
         List<Double> heat = new ArrayList<>();
         List<Long> rawLag = new ArrayList<>();
         List<Integer> urp = new ArrayList<>();
+        List<Integer> dlq = new ArrayList<>();
 
         for (FlowTelemetryTick.TopicTelemetry topic : tick.topics()) {
             for (FlowTelemetryTick.PartitionTelemetry p : topic.partitions()) {
@@ -468,7 +469,8 @@ public class FlowTelemetryService {
                         .max().orElse(0L);
                 rawLag.add(maxLag);
                 heat.add(round2(Math.min(1.0, maxLag / CRITICAL_LAG_OFFSETS)));
-                urp.add((p.isrCount() < p.replicaCount() || topic.dlqRateMsgPerSec() > 0.0) ? 1 : 0);
+                urp.add(p.isrCount() < p.replicaCount() ? 1 : 0);
+                dlq.add(topic.dlqRateMsgPerSec() > 0.0 ? 1 : 0);
             }
         }
 
@@ -478,17 +480,19 @@ public class FlowTelemetryService {
         double[] heatArr = new double[n];
         long[] lagArr = new long[n];
         int[] urpArr = new int[n];
+        int[] dlqArr = new int[n];
         for (int i = 0; i < n; i++) {
             normArr[i] = norm.get(i);
             rawArr[i] = rawRate.get(i);
             heatArr[i] = heat.get(i);
             lagArr[i] = rawLag.get(i);
             urpArr[i] = urp.get(i);
+            dlqArr[i] = dlq.get(i);
         }
 
         return new CompactTopographyTick(
                 tick.timestamp(), windowTicks, index,
-                new CompactTopographyTick.CompactMetrics(normArr, rawArr, heatArr, lagArr, urpArr));
+                new CompactTopographyTick.CompactMetrics(normArr, rawArr, heatArr, lagArr, urpArr, dlqArr));
     }
 
     private static FlowTelemetryTick filterTick(FlowTelemetryTick tick, Set<String> filter) {
@@ -517,6 +521,8 @@ public class FlowTelemetryService {
         double[] heat = new double[n];
         long[] lag = new long[n];
         int[] urp = new int[n];
+        int[] dlq = new int[n];
+        int[] srcDlq = tick.metrics().dlqActive();
         for (int i = 0; i < n; i++) {
             int src = keep.get(i);
             norm[i] = tick.metrics().throughputNormalized()[src];
@@ -524,10 +530,11 @@ public class FlowTelemetryService {
             heat[i] = tick.metrics().lagHeatIndex()[src];
             lag[i] = tick.metrics().lagRawOffsets()[src];
             urp[i] = tick.metrics().isUnderReplicated()[src];
+            dlq[i] = srcDlq != null && src < srcDlq.length ? srcDlq[src] : 0;
         }
         return new CompactTopographyTick(
                 tick.timestamp(), tick.windowSizeTicks(), idx,
-                new CompactTopographyTick.CompactMetrics(norm, raw, heat, lag, urp));
+                new CompactTopographyTick.CompactMetrics(norm, raw, heat, lag, urp, dlq));
     }
 
     private Map<String, List<KafkaAdminService.PartitionHealth>> safeDescribePartitionHealth(List<String> topics) {

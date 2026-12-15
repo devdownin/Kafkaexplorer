@@ -5,7 +5,9 @@ import React, { useMemo, useState } from 'react';
 import { Badge, Button } from '../ui';
 import { copyText } from '../../clipboard';
 import type { FlowTelemetryTick, SelectedEntity, VisualizerKind } from '../../visualizers/types';
+import { SortButton } from '../ui/SortButton';
 import {
+  DEFAULT_CRITICAL_LAG,
   buildSparklinePath,
   flowRowsToCsv,
   formatRate,
@@ -13,10 +15,13 @@ import {
   type FlowTableRow,
 } from '../../visualizers/visualizerLogic';
 
+/** The lag at which every colour scale saturates (`computeBackpressure`, the heat index). */
+const CRITICAL_LAG_LABEL = `${DEFAULT_CRITICAL_LAG / 1000}k`;
+
 const LEGEND_TITLE: Record<VisualizerKind, { label: string; aria: string }> = {
   aqueduct: { label: 'Backpressure', aria: 'Aqueduct color legend' },
-  topography: { label: 'Lag thermique', aria: 'Thermal topography color legend' },
-  loom: { label: 'Métier à Tisser', aria: 'Temporal loom legend' },
+  topography: { label: 'Lag heat', aria: 'Thermal topography color legend' },
+  loom: { label: 'Loom', aria: 'Temporal loom legend' },
 };
 
 /** Context-aware, collapsible chromatic legend rendered in the bottom-left HUD corner. */
@@ -36,7 +41,7 @@ export const ChromaticLegend: React.FC<{
         className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-1.5 bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-full px-3 py-1.5 text-[11px] font-medium text-on-surface-variant hover:text-on-surface shadow-lg"
       >
         <span aria-hidden="true" className="material-symbols-outlined text-[14px]">palette</span>
-        <span>Légende</span>
+        <span>Legend</span>
       </button>
     );
   }
@@ -50,35 +55,39 @@ export const ChromaticLegend: React.FC<{
         <span className="font-semibold text-on-surface">{meta.label}</span>
         {view === 'aqueduct' && (
           <>
-            <span className="text-[10px]">Fluide</span>
+            <span className="text-[10px]">lag 0</span>
             <div
               className="h-2 w-28 rounded-full"
               style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #ff9900 50%, #ff3300 100%)' }}
             />
-            <span className="text-[10px]">Saturation</span>
+            <span className="text-[10px]">{CRITICAL_LAG_LABEL} offsets</span>
           </>
         )}
         {view === 'topography' && (
           <>
-            <span className="text-[10px]">0</span>
+            <span className="text-[10px]">lag 0</span>
             <div
               className="h-2 w-28 rounded-full"
               style={{ background: 'linear-gradient(90deg, #0066ff 0%, #00f0ff 33%, #9900ff 66%, #ff0066 100%)' }}
             />
-            <span className="text-[10px]">Critique</span>
+            <span className="text-[10px]">{CRITICAL_LAG_LABEL} offsets</span>
           </>
         )}
         {view === 'loom' && (
-          <div
-            className="h-2 w-24 rounded-full"
-            style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #a855f7 50%, #ff9900 100%)' }}
-          />
+          <>
+            <span className="text-[10px]">topic colour</span>
+            <div
+              className="h-2 w-24 rounded-full"
+              style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #ff9900 100%)' }}
+            />
+            <span className="text-[10px]">lag {CRITICAL_LAG_LABEL}</span>
+          </>
         )}
         {onToggle && (
           <button
             type="button"
             onClick={onToggle}
-            aria-label="Replier la légende"
+            aria-label="Collapse legend"
             aria-expanded={true}
             className="ml-auto text-on-surface-variant hover:text-on-surface"
           >
@@ -93,25 +102,25 @@ export const ChromaticLegend: React.FC<{
             <span className="w-2 h-2 rounded-full bg-[#ff0044]" /> DLQ spillway
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#00aaff]" /> ISR sain
+            <span className="w-2 h-2 rounded-full bg-[#00aaff]" /> ISR complete
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#ff9900]" /> ISR dégradé
+            <span className="w-2 h-2 rounded-full bg-[#ff9900]" /> Under-replicated
           </span>
         </div>
       )}
       {view === 'topography' && (
         <div className="text-[10px]">
-          Hauteur = msg/s · Clic sur crête agrégée = déplier · Double-clic → Aqueduc
+          Height = msg/s · Click an aggregated ridge to expand · Double-click → Aqueduct
         </div>
       )}
       {view === 'loom' && (
         <div className="flex flex-wrap items-center gap-3 text-[10px]">
           <span>Vibration = lag</span>
           <span>·</span>
-          <span>Onde transverse = Rebalancing</span>
+          <span>White wave = rebalancing</span>
           <span>·</span>
-          <span>Cylindre gauche = Compaction</span>
+          <span>Cylinder = compaction</span>
         </div>
       )}
     </div>
@@ -130,12 +139,13 @@ export const HotspotsPopover: React.FC<{
 }> = React.memo(({ hotspots, total, onSelect, onIsolate, onClose }) => (
   <div
     role="dialog"
+    data-flow-popover
     aria-label="Active flow hotspots"
     className="absolute top-16 left-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-80 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2"
   >
     <div className="flex items-center justify-between">
       <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-        Hotspots temps réel ({total ?? hotspots.length})
+        Live hotspots ({total ?? hotspots.length})
       </span>
       <button type="button" onClick={onClose} aria-label="Close hotspots" className="text-on-surface-variant hover:text-on-surface">
         <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
@@ -143,7 +153,7 @@ export const HotspotsPopover: React.FC<{
     </div>
 
     {hotspots.length === 0 ? (
-      <p className="text-xs text-success py-2">Aucune anomalie détectée sur le flux actif.</p>
+      <p className="text-xs text-success py-2">No anomaly detected on the active flow.</p>
     ) : (
       <ul className="space-y-1.5">
         {hotspots.map(h => (
@@ -166,11 +176,11 @@ export const HotspotsPopover: React.FC<{
             </button>
             <button
               type="button"
-              title={`Isoler ${h.topic}`}
+              title={`Isolate ${h.topic}`}
               onClick={() => { onIsolate(h.topic); onSelect(h.entity); onClose(); }}
               className="shrink-0 text-[10px] px-2 py-1 rounded border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary"
             >
-              Isoler
+              Isolate
             </button>
           </li>
         ))}
@@ -189,12 +199,13 @@ HotspotsPopover.displayName = 'HotspotsPopover';
 export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.memo(({ onClose }) => (
   <div
     role="dialog"
+    data-flow-popover
     aria-label="Keyboard shortcuts"
     className="absolute top-16 right-3 z-30 w-72 max-w-[calc(100vw-1.5rem)] bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2.5 text-xs"
   >
     <div className="flex items-center justify-between">
       <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-        Raccourcis &amp; contrôles
+        Shortcuts &amp; controls
       </span>
       <button type="button" onClick={onClose} aria-label="Close shortcuts help" className="text-on-surface-variant hover:text-on-surface">
         <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
@@ -202,13 +213,13 @@ export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.mem
     </div>
     <dl className="space-y-1.5 text-[11px]">
       {[
-        ['1 / 2 / 3', 'Aqueduc / Topographie / Métier'],
-        ['Espace', 'Pause / Reprendre le flux'],
-        ['R', 'Recentrer la caméra'],
-        ['T', 'Ouvrir / fermer la vue tableau'],
-        ['F', 'Mode Plein écran (NOC)'],
-        ['?', 'Afficher / masquer cette aide'],
-        ['Échap', 'Fermer inspecteur / menus'],
+        ['1 / 2 / 3', 'Aqueduct / Topography / Loom'],
+        ['Space', 'Pause / resume the stream'],
+        ['R', 'Recenter the camera'],
+        ['T', 'Open / close the table'],
+        ['F', 'Fullscreen wallboard'],
+        ['?', 'Show / hide this help'],
+        ['Esc', 'Close the inspector and menus'],
       ].map(([key, desc]) => (
         <div key={key} className="flex items-center justify-between gap-2">
           <dt><kbd className="px-1.5 py-0.5 rounded bg-background-dark border border-outline-variant font-mono text-[10px] text-on-surface">{key}</kbd></dt>
@@ -217,7 +228,7 @@ export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.mem
       ))}
     </dl>
     <p className="pt-2 border-t border-outline-variant/40 text-[10px] text-on-surface-variant">
-      Souris : glisser = orbite · molette = zoom · clic = inspecter · double-clic (Topographie) = ouvrir dans Aqueduc.
+      Mouse: drag = orbit · wheel = zoom · click = inspect · double-click (Topography) = open in Aqueduct.
     </p>
   </div>
 ));
@@ -242,7 +253,7 @@ export const MiniSparkline: React.FC<{
           <path d={path} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
-        <p className="text-[10px] text-outline font-mono py-2">Collecte des ticks en cours…</p>
+        <p className="text-[10px] text-outline font-mono py-2">Collecting ticks…</p>
       )}
     </div>
   );
@@ -260,6 +271,7 @@ export const FlowDataTable: React.FC<{
 }> = React.memo(({ rows, selectedKey, onSelect, onClose }) => {
   const [sortKey, setSortKey] = useState<TableSortKey>('lag');
   const [sortDesc, setSortDesc] = useState(true);
+  const sortDir: 'asc' | 'desc' = sortDesc ? 'desc' : 'asc';
   const [copied, setCopied] = useState(false);
 
   const sorted = useMemo(() => {
@@ -291,11 +303,11 @@ export const FlowDataTable: React.FC<{
     >
       <div className="px-3 py-2 border-b border-outline-variant/60 flex items-center justify-between gap-2 text-xs">
         <span className="font-bold uppercase tracking-wider text-[11px] text-on-surface-variant">
-          Vue tableau synchrone ({sorted.length} partitions)
+          Live table ({sorted.length} partitions)
         </span>
         <div className="flex items-center gap-1.5">
           <Button size="sm" variant="outline" icon={copied ? 'check' : 'content_copy'} onClick={handleCopyCsv}>
-            {copied ? 'CSV copié' : 'Copier CSV'}
+            {copied ? 'CSV copied' : 'Copy CSV'}
           </Button>
           <button type="button" onClick={onClose} aria-label="Close telemetry table" className="text-on-surface-variant hover:text-on-surface">
             <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
@@ -305,33 +317,25 @@ export const FlowDataTable: React.FC<{
 
       <div className="overflow-auto custom-scrollbar flex-1">
         {sorted.length === 0 ? (
-          <p className="p-3 text-xs text-outline">En attente de données télémétriques…</p>
+          <p className="p-3 text-xs text-outline">Waiting for telemetry…</p>
         ) : (
           <table className="w-full text-left border-collapse text-xs font-mono">
             <thead className="sticky top-0 bg-background-dark/95 text-[10px] uppercase text-outline">
               <tr>
-                <th className="px-3 py-1.5">
-                  <button type="button" onClick={() => toggleSort('topic')} className="hover:text-on-surface">
-                    Topic {sortKey === 'topic' ? (sortDesc ? '↓' : '↑') : ''}
-                  </button>
+                <th className="px-3 py-1.5" aria-sort={sortKey === 'topic' ? (sortDesc ? 'descending' : 'ascending') : undefined}>
+                  <SortButton k="topic" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>Topic</SortButton>
                 </th>
                 <th className="px-2 py-1.5">Part</th>
-                <th className="px-2 py-1.5 text-right">
-                  <button type="button" onClick={() => toggleSort('rate')} className="hover:text-on-surface">
-                    Ingestion {sortKey === 'rate' ? (sortDesc ? '↓' : '↑') : ''}
-                  </button>
+                <th className="px-2 py-1.5 text-right" aria-sort={sortKey === 'rate' ? (sortDesc ? 'descending' : 'ascending') : undefined}>
+                  <SortButton k="rate" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>Ingestion</SortButton>
                 </th>
-                <th className="px-2 py-1.5 text-right">
-                  <button type="button" onClick={() => toggleSort('lag')} className="hover:text-on-surface">
-                    Lag {sortKey === 'lag' ? (sortDesc ? '↓' : '↑') : ''}
-                  </button>
+                <th className="px-2 py-1.5 text-right" aria-sort={sortKey === 'lag' ? (sortDesc ? 'descending' : 'ascending') : undefined}>
+                  <SortButton k="lag" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>Lag</SortButton>
                 </th>
                 <th className="px-2 py-1.5 text-center">ISR</th>
-                <th className="px-2 py-1.5">État</th>
-                <th className="px-3 py-1.5 text-right">
-                  <button type="button" onClick={() => toggleSort('dlqRate')} className="hover:text-on-surface">
-                    DLQ {sortKey === 'dlqRate' ? (sortDesc ? '↓' : '↑') : ''}
-                  </button>
+                <th className="px-2 py-1.5">State</th>
+                <th className="px-3 py-1.5 text-right" aria-sort={sortKey === 'dlqRate' ? (sortDesc ? 'descending' : 'ascending') : undefined}>
+                  <SortButton k="dlqRate" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>DLQ</SortButton>
                 </th>
               </tr>
             </thead>
