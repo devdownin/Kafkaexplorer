@@ -16,6 +16,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Read-only REST + Server-Sent Events endpoints powering the 3D Flow Studio visualizers
@@ -54,7 +55,25 @@ public class FlowTelemetryController {
             @RequestParam(name = "includeCompact", defaultValue = "true") boolean includeCompact) {
         Set<String> filter = parseTopicFilter(topicsParam);
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        // Two facts, two flags. `closed` stops further sends; `unsubscribed` guards the one
+        // call that takes this client out of the poller. They used to be one flag: a send that
+        // failed (the ordinary end of a closed tab) set it, so the cleanup that completion then
+        // ran found it already set and never unsubscribed. The subscriber stayed listed, the list
+        // never emptied, and the poller kept reading the cluster every second for nobody.
         AtomicBoolean closed = new AtomicBoolean(false);
+        AtomicBoolean unsubscribed = new AtomicBoolean(false);
+        AtomicReference<AutoCloseable> subscriptionRef = new AtomicReference<>();
+        Runnable cleanup = () -> {
+            closed.set(true);
+            AutoCloseable subscription = subscriptionRef.get();
+            if (subscription != null && unsubscribed.compareAndSet(false, true)) {
+                try {
+                    subscription.close();
+                } catch (Exception ignored) {
+                    // Best-effort unsubscribe
+                }
+            }
+        };
 
         FlowTelemetryService.Subscriber subscriber = new FlowTelemetryService.Subscriber() {
             @Override
@@ -78,23 +97,22 @@ public class FlowTelemetryController {
                             .name("tick")
                             .data(payload, MediaType.APPLICATION_JSON));
                 } catch (IOException | IllegalStateException e) {
-                    if (closed.compareAndSet(false, true)) {
-                        emitter.complete();
+                    boolean first = !closed.get();
+                    cleanup.run();
+                    if (first) {
+                        try {
+                            emitter.complete();
+                        } catch (IllegalStateException ignored) {
+                            // Already completed
+                        }
                     }
                 }
             }
         };
 
-        AutoCloseable subscription = telemetryService.subscribe(subscriber);
-        Runnable cleanup = () -> {
-            if (closed.compareAndSet(false, true)) {
-                try {
-                    subscription.close();
-                } catch (Exception ignored) {
-                    // Best-effort unsubscribe
-                }
-            }
-        };
+        subscriptionRef.set(telemetryService.subscribe(subscriber));
+        // The poller may have failed a send between subscribe() and the line above.
+        if (closed.get()) cleanup.run();
         emitter.onCompletion(cleanup);
         emitter.onTimeout(() -> {
             cleanup.run();

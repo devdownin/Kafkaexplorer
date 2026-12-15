@@ -80,8 +80,17 @@ describe('FlowStudio page', () => {
     await user.click(screen.getByRole('button', { name: /Replier la légende/i }));
     expect(screen.getByRole('button', { name: 'Aqueduct color legend' })).toHaveAttribute('aria-expanded', 'false');
 
+    // Space on a focused control activates it: the shortcut only applies away from controls.
+    (document.activeElement as HTMLElement | null)?.blur();
     await user.keyboard(' ');
     expect(screen.getByRole('button', { name: /Resume/i })).toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(screen.getByRole('button', { name: /^Pause$/i })).toBeInTheDocument();
+
+    screen.getByRole('tab', { name: /Topographie Thermique/i }).focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('tab', { name: /Topographie Thermique/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /^Pause$/i })).toBeInTheDocument();
 
     // Synchronous accessible table view toggle (T)
     await user.click(screen.getByRole('button', { name: /^Table$/i }));
