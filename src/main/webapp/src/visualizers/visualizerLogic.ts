@@ -65,6 +65,19 @@ export function lerp(current: number, target: number, alpha: number): number {
   return current + (target - current) * Math.min(1, Math.max(0, alpha));
 }
 
+/**
+ * The compact history as it stood at `timestampMs`: every entry up to and including that instant
+ * (at least the first, so a replay before the history began still draws something).
+ */
+export function historyUpTo(
+  history: readonly CompactTopographyTick[],
+  timestampMs: number,
+): CompactTopographyTick[] {
+  let end = 0;
+  while (end < history.length && history[end].timestamp <= timestampMs) end += 1;
+  return history.slice(0, Math.max(1, end));
+}
+
 /** Select the Top-N most active topics (by combined throughput + lag pressure) when no explicit filter is set. */
 export function selectTopTopics(
   topics: readonly TopicTelemetry[],
@@ -89,6 +102,26 @@ export function topicActivityScore(topic: TopicTelemetry): number {
     for (const c of p.consumers) lag += c.lagOffsets;
   }
   return rate + lag * 0.05;
+}
+
+/**
+ * The topology with its topics ordered most active first, by the same score as `selectTopTopics`.
+ * Aqueduct and Loom draw the first N topics they are given; handed the topology as the server
+ * sorts it, that was the first N alphabetically, whatever was actually moving. A topic the tick
+ * does not report keeps its place after every topic it does.
+ */
+export function rankTopologyByActivity(topology: FlowTopology, tick: FlowTelemetryTick): FlowTopology {
+  const score = new Map(tick.topics.map(t => [t.name, topicActivityScore(t)]));
+  const topics = topology.topics
+    .map((t, i) => ({ t, i, s: score.get(t.name) }))
+    .sort((a, b) => {
+      if (a.s === undefined || b.s === undefined) {
+        return a.s === undefined && b.s === undefined ? a.i - b.i : a.s === undefined ? 1 : -1;
+      }
+      return b.s - a.s || a.i - b.i;
+    })
+    .map(x => x.t);
+  return { ...topology, topics };
 }
 
 /** Order partition indices for Thermal Topography Z-axis sorting. */
