@@ -164,6 +164,15 @@ const FlowStudio: React.FC = () => {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A control that already handled the key (a table row selecting itself) keeps it.
+      if (e.defaultPrevented) return;
+      // Space and Enter activate the focused control. Claiming Space here used to pause the
+      // view instead, so no button, tab or row on this page could be activated from a keyboard.
+      if ((e.key === ' ' || e.key === 'Enter') && target?.closest?.(
+        'button, a[href], [role="tab"], [role="button"], [role="checkbox"], [tabindex]:not([tabindex="-1"]), summary',
+      )) {
+        return;
+      }
 
       if (e.key === '1') { setView('aqueduct'); setSelected(null); }
       else if (e.key === '2') { setView('topography'); setSelected(null); }
@@ -393,7 +402,9 @@ const FlowStudio: React.FC = () => {
     <div
       ref={rootRef}
       style={wallboard ? undefined : { position: 'absolute', inset: 0, display: 'flex', overflow: 'hidden' }}
-      className={wallboard ? 'fixed inset-0 z-50 flex overflow-hidden bg-[#050810]' : 'bg-[#050810]'}
+      // The canvas is dark whatever the app theme, so the HUD above it takes the dark tokens:
+      // in the light theme its outline buttons drew rgb(28,41,58) on #050810, about 1.4:1.
+      className={`kse-force-dark ${wallboard ? 'fixed inset-0 z-50 flex overflow-hidden bg-[#050810]' : 'bg-[#050810]'}`}
     >
       {/* Main 3D / 2D Canvas */}
       <main className="flex-1 relative overflow-hidden">
