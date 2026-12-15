@@ -3,6 +3,7 @@
 
 import axios from 'axios';
 import type { CompactTopographyTick, FlowTelemetryTick, FlowTopology } from './types';
+import { compactFromTick } from './visualizerLogic';
 
 export type StreamStatus = 'connecting' | 'live' | 'reconnecting' | 'error';
 
@@ -75,7 +76,9 @@ export class FlowTelemetryClient {
   private connectSse(): void {
     if (this.closed || typeof EventSource === 'undefined') return;
     this.source?.close();
-    const url = `/api/flow-telemetry/stream${this.buildParams()}`;
+    // The compact form is derived here (`compactFromTick`), so the stream sends each tick once.
+    const params = this.buildParams();
+    const url = `/api/flow-telemetry/stream${params}${params ? '&' : '?'}includeCompact=false`;
     const es = new EventSource(url);
     this.source = es;
 
@@ -90,10 +93,10 @@ export class FlowTelemetryClient {
       try {
         const payload = JSON.parse(String(event.data)) as {
           tick: FlowTelemetryTick;
-          compact: CompactTopographyTick;
+          compact?: CompactTopographyTick;
         };
-        if (payload.tick && payload.compact) {
-          this.callbacks.onTick(payload.tick, payload.compact);
+        if (payload.tick) {
+          this.callbacks.onTick(payload.tick, payload.compact ?? compactFromTick(payload.tick));
         }
       } catch {
         // Ignore malformed SSE frames

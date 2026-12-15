@@ -18,6 +18,9 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class FlowTelemetryServiceTest {
@@ -48,7 +51,8 @@ class FlowTelemetryServiceTest {
                     "orders.events", List.of(new KafkaAdminService.PartitionHealth(0, true, 3, 2)),
                     "orders.events.dlq", List.of(new KafkaAdminService.PartitionHealth(0, true, 3, 3)));
         });
-        when(adminService.getTopicConfigs("orders.events")).thenReturn(Map.of("cleanup.policy", "compact", "retention.ms", "86400000"));
+        when(adminService.getTopicConfigs(List.of("orders.events")))
+                .thenReturn(Map.of("orders.events", Map.of("cleanup.policy", "compact", "retention.ms", "86400000")));
         when(adminService.getBrokerCount()).thenReturn(3);
 
         when(adminService.listLatestOffsets(anyList()))
@@ -62,6 +66,9 @@ class FlowTelemetryServiceTest {
                 1, 1, false, List.of("billing"), Map.of(), Map.of(), Map.of(),
                 Map.of("billing", Map.of(tp0, new OffsetAndMetadata(1500L))), Map.of(), List.of(), null);
         when(adminService.groupSnapshot(anyInt(), anyList())).thenReturn(snap1, snap2);
+        // Within the membership window only the positions are re-read.
+        when(adminService.committedOffsets(eq(List.of("billing")), anyList()))
+                .thenReturn(Map.of("billing", Map.of(tp0, new OffsetAndMetadata(1500L))));
 
         FlowTelemetryTick t1 = service.collectLiveTick(10_000L);
         assertEquals(1, t1.topics().size());
@@ -79,6 +86,14 @@ class FlowTelemetryServiceTest {
         assertEquals(500L, part.consumers().get(0).lagOffsets());
         assertEquals(600.0, part.consumers().get(0).consumeRateMsgPerSec(), 0.1);
 
+        verify(adminService, times(1)).groupSnapshot(anyInt(), anyList());
+        verify(adminService, times(1)).getTopicConfigs(anyList());
+        verify(adminService, never()).getTopicConfigs(anyString());
+
+        // Past the window, the listing and members are read again.
+        service.collectLiveTick(11_000L + FlowTelemetryService.GROUP_MEMBERSHIP_REFRESH_MS);
+        verify(adminService, times(2)).groupSnapshot(anyInt(), anyList());
+
         CompactTopographyTick compact = FlowTelemetryService.toCompactTick(t2, 120);
         assertEquals(List.of("orders.events:0"), compact.partitionIndex());
         assertEquals(1000.0, compact.metrics().throughputRawMsgSec()[0], 0.1);
@@ -95,5 +110,25 @@ class FlowTelemetryServiceTest {
         List<CompactTopographyTick> history = service.getHistory(true, Set.of("payment.transactions"));
         assertEquals(explorerConfig.getFlowTelemetryHistoryTicks(), history.size());
         assertTrue(history.get(0).partitionIndex().stream().allMatch(k -> k.startsWith("payment.transactions:")));
+    }
+
+    @Test
+    void readsOnlyTheTopicsItsLiveViewersAskedFor() {
+        Set<String> narrow = Set.of("orders.events");
+        AutoCloseable a = service.subscribe(subscriber(false, narrow));
+        AutoCloseable b = service.subscribe(subscriber(true, Set.of()));
+        assertEquals(narrow, service.liveScope());
+        // One viewer with no filter means the whole cluster.
+        AutoCloseable c = service.subscribe(subscriber(false, Set.of()));
+        assertEquals(Set.of(), service.liveScope());
+        assertDoesNotThrow(() -> { a.close(); b.close(); c.close(); });
+    }
+
+    private static FlowTelemetryService.Subscriber subscriber(boolean mock, Set<String> filter) {
+        return new FlowTelemetryService.Subscriber() {
+            @Override public boolean isMock() { return mock; }
+            @Override public Set<String> topicFilter() { return filter; }
+            @Override public void onTick(FlowTelemetryTick tick, CompactTopographyTick compact) { }
+        };
     }
 }

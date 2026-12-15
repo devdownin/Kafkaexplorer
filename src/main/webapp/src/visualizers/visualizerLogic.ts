@@ -66,6 +66,39 @@ export function lerp(current: number, target: number, alpha: number): number {
 }
 
 /**
+ * The topography's compact row for one tick, as `FlowTelemetryService.toCompactTick` builds it.
+ * Computed here rather than sent: the stream carried both forms of every tick, the compact one
+ * repeating about a sixth of the payload, to a client that holds everything needed to derive it.
+ */
+export function compactFromTick(tick: FlowTelemetryTick, windowSizeTicks = 120): CompactTopographyTick {
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const partitionIndex: string[] = [];
+  const throughputNormalized: number[] = [];
+  const throughputRawMsgSec: number[] = [];
+  const lagHeatIndex: number[] = [];
+  const lagRawOffsets: number[] = [];
+  const isUnderReplicated: number[] = [];
+  for (const topic of tick.topics) {
+    for (const p of topic.partitions) {
+      partitionIndex.push(`${topic.name}:${p.id}`);
+      const rate = round2(Math.max(0, p.producerRateMsgPerSec));
+      throughputRawMsgSec.push(rate);
+      throughputNormalized.push(round2(Math.min(1, Math.log1p(rate) / LOG_RATE_CEILING)));
+      const maxLag = p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0);
+      lagRawOffsets.push(maxLag);
+      lagHeatIndex.push(round2(Math.min(1, maxLag / DEFAULT_CRITICAL_LAG)));
+      isUnderReplicated.push(p.isrCount < p.replicaCount || topic.dlqRateMsgPerSec > 0 ? 1 : 0);
+    }
+  }
+  return {
+    timestamp: tick.timestamp,
+    windowSizeTicks,
+    partitionIndex,
+    metrics: { throughputNormalized, throughputRawMsgSec, lagHeatIndex, lagRawOffsets, isUnderReplicated },
+  };
+}
+
+/**
  * The compact history as it stood at `timestampMs`: every entry up to and including that instant
  * (at least the first, so a replay before the history began still draws something).
  */

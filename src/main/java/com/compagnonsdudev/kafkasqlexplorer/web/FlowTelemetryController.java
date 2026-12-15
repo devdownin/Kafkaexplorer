@@ -6,6 +6,7 @@ import com.compagnonsdudev.kafkasqlexplorer.domain.flowtelemetry.CompactTopograp
 import com.compagnonsdudev.kafkasqlexplorer.domain.flowtelemetry.FlowTelemetryTick;
 import com.compagnonsdudev.kafkasqlexplorer.domain.flowtelemetry.FlowTopology;
 import com.compagnonsdudev.kafkasqlexplorer.service.FlowTelemetryService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +16,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -29,9 +32,20 @@ public class FlowTelemetryController {
     private static final long SSE_TIMEOUT_MS = 30L * 60L * 1000L; // 30 minutes; EventSource auto-reconnects
 
     private final FlowTelemetryService telemetryService;
+    /**
+     * Where each client's sends run. They used to run on the poller's single thread, one client
+     * after another, so a slow reader delayed every other client's tick and the next poll.
+     */
+    private final Executor sendExecutor;
 
+    @Autowired
     public FlowTelemetryController(FlowTelemetryService telemetryService) {
+        this(telemetryService, Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    FlowTelemetryController(FlowTelemetryService telemetryService, Executor sendExecutor) {
         this.telemetryService = telemetryService;
+        this.sendExecutor = sendExecutor;
     }
 
     @GetMapping("/topology")
@@ -75,6 +89,37 @@ public class FlowTelemetryController {
             }
         };
 
+        // Latest tick only: a client still writing the previous one skips to the newest instead of
+        // queueing every tick behind it, which is what a live view wants and what bounds memory.
+        AtomicReference<Map<String, Object>> pending = new AtomicReference<>();
+        AtomicBoolean draining = new AtomicBoolean(false);
+        Runnable[] drain = new Runnable[1];
+        drain[0] = () -> {
+            Map<String, Object> payload;
+            while (!closed.get() && (payload = pending.getAndSet(null)) != null) {
+                try {
+                    emitter.send(SseEmitter.event()
+                            .name("tick")
+                            .data(payload, MediaType.APPLICATION_JSON));
+                } catch (IOException | IllegalStateException e) {
+                    boolean first = !closed.get();
+                    cleanup.run();
+                    if (first) {
+                        try {
+                            emitter.complete();
+                        } catch (IllegalStateException ignored) {
+                            // Already completed
+                        }
+                    }
+                }
+            }
+            draining.set(false);
+            // A tick that landed after the loop's last look and before the flag dropped.
+            if (!closed.get() && pending.get() != null && draining.compareAndSet(false, true)) {
+                sendExecutor.execute(drain[0]);
+            }
+        };
+
         FlowTelemetryService.Subscriber subscriber = new FlowTelemetryService.Subscriber() {
             @Override
             public boolean isMock() {
@@ -89,23 +134,11 @@ public class FlowTelemetryController {
             @Override
             public void onTick(FlowTelemetryTick tick, CompactTopographyTick compact) {
                 if (closed.get()) return;
-                try {
-                    Map<String, Object> payload = includeCompact
-                            ? Map.of("tick", tick, "compact", compact)
-                            : Map.of("tick", tick);
-                    emitter.send(SseEmitter.event()
-                            .name("tick")
-                            .data(payload, MediaType.APPLICATION_JSON));
-                } catch (IOException | IllegalStateException e) {
-                    boolean first = !closed.get();
-                    cleanup.run();
-                    if (first) {
-                        try {
-                            emitter.complete();
-                        } catch (IllegalStateException ignored) {
-                            // Already completed
-                        }
-                    }
+                pending.set(includeCompact
+                        ? Map.of("tick", tick, "compact", compact)
+                        : Map.of("tick", tick));
+                if (draining.compareAndSet(false, true)) {
+                    sendExecutor.execute(drain[0]);
                 }
             }
         };

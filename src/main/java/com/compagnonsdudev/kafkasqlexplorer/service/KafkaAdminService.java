@@ -1347,6 +1347,62 @@ public class KafkaAdminService {
         }
     }
 
+    /**
+     * Several topics' configurations in one describe-configs call. A topic whose configuration
+     * could not be read is absent rather than mapped to an empty one, so a caller can tell the two
+     * apart. Flow Studio's topology used to ask {@link #getTopicConfigs(String)} once per topic, in
+     * series, on its poller thread: seventy-nine round trips for the demo cluster.
+     */
+    public Map<String, Map<String, String>> getTopicConfigs(List<String> names) {
+        Map<String, Map<String, String>> result = new LinkedHashMap<>();
+        if (names.isEmpty()) return result;
+        List<ConfigResource> resources = names.stream()
+                .map(n -> new ConfigResource(ConfigResource.Type.TOPIC, n)).toList();
+        try {
+            adminClient.describeConfigs(resources).values().forEach((resource, future) -> {
+                try {
+                    Config config = future.get(10, TimeUnit.SECONDS);
+                    Map<String, String> values = new LinkedHashMap<>();
+                    for (ConfigEntry entry : config.entries()) {
+                        if (entry.value() != null) values.put(entry.name(), entry.value());
+                    }
+                    result.put(resource.name(), values);
+                } catch (Exception e) {
+                    if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                    log.debug("Configuration unreadable for {}: {}", LogSafe.name(resource.name()), rootMessage(e));
+                }
+            });
+        } catch (Exception e) {
+            log.warn("Could not read topic configurations: {}", rootMessage(e));
+        }
+        return result;
+    }
+
+    /**
+     * The committed offsets of groups already known, and nothing else: no listing, no describe.
+     * What a caller polling every second needs between two full {@link #groupSnapshot} reads,
+     * membership changing far less often than positions do. A group that could not be read is
+     * absent from the result; throws only when the call itself could not be made.
+     */
+    public Map<String, Map<TopicPartition, OffsetAndMetadata>> committedOffsets(
+            List<String> groupIds, List<TopicPartition> restrictTo) {
+        Map<String, Map<TopicPartition, OffsetAndMetadata>> committed = new LinkedHashMap<>();
+        if (groupIds.isEmpty()) return committed;
+        Map<String, ListConsumerGroupOffsetsSpec> specs = new LinkedHashMap<>();
+        for (String groupId : groupIds) {
+            ListConsumerGroupOffsetsSpec spec = new ListConsumerGroupOffsetsSpec();
+            if (restrictTo != null) spec = spec.topicPartitions(restrictTo);
+            specs.put(groupId, spec);
+        }
+        ListConsumerGroupOffsetsResult offsetsResult = adminClient.listConsumerGroupOffsets(specs);
+        Map<String, KafkaFuture<Map<TopicPartition, OffsetAndMetadata>>> futures = new LinkedHashMap<>();
+        for (String groupId : groupIds) {
+            futures.put(groupId, offsetsResult.partitionsToOffsetAndMetadata(groupId));
+        }
+        awaitPerGroup(futures, 15_000, committed, new LinkedHashMap<>());
+        return committed;
+    }
+
     /** Partition replication and in-sync replicas, as measured by the broker at read time. */
     public Map<Integer, PartitionReplication> getTopicReplication(String name)
             throws ExecutionException, InterruptedException, TimeoutException {

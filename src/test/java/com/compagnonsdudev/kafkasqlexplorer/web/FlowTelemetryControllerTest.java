@@ -62,7 +62,7 @@ class FlowTelemetryControllerTest {
             return (AutoCloseable) closes::incrementAndGet;
         });
 
-        SseEmitter emitter = new FlowTelemetryController(service).stream(false, null, true);
+        SseEmitter emitter = new FlowTelemetryController(service, Runnable::run).stream(false, null, true);
         emitter.complete();
         FlowTelemetryTick tick = new FlowTelemetryTick(1L, false,
                 new FlowTelemetryTick.ClusterSnapshot(0.0, 1, 0, false), List.of());
@@ -71,5 +71,25 @@ class FlowTelemetryControllerTest {
 
         assertThat(closes.get()).isEqualTo(1);
         assertThat(captured.get().topicFilter()).isEqualTo(Set.of());
+    }
+
+    @Test
+    void aSlowClientSkipsToTheNewestTickInsteadOfQueueingThem() {
+        FlowTelemetryService service = mock(FlowTelemetryService.class);
+        AtomicReference<FlowTelemetryService.Subscriber> captured = new AtomicReference<>();
+        when(service.subscribe(any())).thenAnswer(inv -> {
+            captured.set(inv.getArgument(0));
+            return (AutoCloseable) () -> { };
+        });
+        List<Runnable> queued = new java.util.ArrayList<>();
+        new FlowTelemetryController(service, queued::add).stream(false, null, false);
+
+        FlowTelemetryTick tick = new FlowTelemetryTick(1L, false,
+                new FlowTelemetryTick.ClusterSnapshot(0.0, 1, 0, false), List.of());
+        // Three ticks while the first send has not started: one drain is scheduled, not three.
+        captured.get().onTick(tick, null);
+        captured.get().onTick(tick, null);
+        captured.get().onTick(tick, null);
+        assertThat(queued).hasSize(1);
     }
 }

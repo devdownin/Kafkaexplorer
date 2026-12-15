@@ -9,6 +9,7 @@ import {
   buildFlowSnapshotJson,
   buildFlowStudioQuery,
   buildSparklinePath,
+  compactFromTick,
   computeBackpressure,
   detectFlowHotspots,
   flattenTelemetryRows,
@@ -198,6 +199,30 @@ describe('visualizerLogic', () => {
     expect(snap.topics[0].partitions[0].maxLagOffsets).toBe(4200);
     expect(snap.hotspots.some(h => h.category === 'dlq')).toBe(true);
     expect(JSON.stringify(snap)).not.toContain('payload');
+  });
+
+  it('derives the compact topography row the server used to send beside every tick', () => {
+    const tick = {
+      timestamp: 5, simulated: false,
+      cluster: { throughputMsgPerSec: 0, activeBrokers: 1, totalPartitions: 1, rebalancingActive: false },
+      topics: [{
+        name: 'orders', dlqTopic: null, dlqRateMsgPerSec: 0, cleanupPolicy: 'delete',
+        partitions: [{
+          id: 3, leaderBrokerId: 1, isrCount: 2, replicaCount: 3, producerRateMsgPerSec: 1000, compactionActive: false,
+          consumers: [
+            { groupId: 'a', lagOffsets: 500, lagDelayMs: null, consumeRateMsgPerSec: 0, state: 'STABLE', status: 'HEALTHY' },
+            { groupId: 'b', lagOffsets: 30_000, lagDelayMs: null, consumeRateMsgPerSec: 0, state: 'STABLE', status: 'HEALTHY' },
+          ],
+        }],
+      }],
+    } as FlowTelemetryTick;
+    const c = compactFromTick(tick);
+    expect(c.partitionIndex).toEqual(['orders:3']);
+    expect(c.metrics.throughputRawMsgSec).toEqual([1000]);
+    expect(c.metrics.throughputNormalized[0]).toBeCloseTo(0.64, 2);
+    expect(c.metrics.lagRawOffsets).toEqual([30_000]);
+    expect(c.metrics.lagHeatIndex).toEqual([1]);
+    expect(c.metrics.isUnderReplicated).toEqual([1]);
   });
 
   it('cuts the history at a replayed instant by time, whatever arrived after it', () => {
