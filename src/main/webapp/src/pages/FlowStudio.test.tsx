@@ -109,5 +109,8 @@ describe('FlowStudio page', () => {
     expect(screen.getByRole('dialog', { name: /Export snapshot/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export PNG/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export JSON/i })).toBeInTheDocument();
+
+    // Return link to Strata 3D
+    expect(screen.getByRole('link', { name: /Open Strata 3D/i })).toHaveAttribute('href', '/strata');
   });
 });
