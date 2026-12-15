@@ -32,6 +32,8 @@ import {
   detectFlowHotspots,
   flattenTelemetryRows,
   formatRate,
+  historyUpTo,
+  rankTopologyByActivity,
   readFlowStudioQuery,
   refreshSelectedEntity,
   summarizeClusterTick,
@@ -42,6 +44,13 @@ import { AqueductRenderer } from '../visualizers/aqueduct/AqueductRenderer';
 import { ThermalTopographyRenderer } from '../visualizers/topography/ThermalTopographyRenderer';
 import { Topography2DFallback } from '../visualizers/topography/Topography2DFallback';
 import { TemporalLoomRenderer } from '../visualizers/loom/TemporalLoomRenderer';
+
+/** How many ticks the replay scrubber keeps (two minutes at the default 1 s poll). */
+const REPLAY_TICKS = 120;
+/** Topics Aqueduct and Loom draw at once; the topic filter accepts the same number. */
+const MAX_SCENE_TOPICS = 6;
+/** How long a topic ranking holds before the scene may be rebuilt around a new one. */
+const RANK_HOLD_MS = 30_000;
 
 const VIEW_META: Record<VisualizerKind, { label: string; icon: string; subtitle: string }> = {
   aqueduct: {
@@ -115,6 +124,17 @@ const FlowStudio: React.FC = () => {
   const rendererRef = useRef<IKafkaVisualizerRenderer | null>(null);
   const historyRef = useRef<CompactTopographyTick[]>([]);
   const topologyRef = useRef<FlowTopology | null>(null);
+  // Every tick received, paused or not. `tickRing` is what the scrubber shows and stays frozen
+  // while paused: an absolute index into a ring that kept sliding moved the replayed instant
+  // forward one tick per second under a cursor that had not moved.
+  const liveRingRef = useRef<FlowTelemetryTick[]>([]);
+  const pausedRef = useRef(paused);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
+  // The topology as the scene receives it: ranked by activity when no topic is chosen. The
+  // ranking holds for RANK_HOLD_MS so a scene is not rebuilt every time two topics trade places.
+  const rankedAtRef = useRef(0);
+  const selectedTopicsRef = useRef(selectedTopics);
+  useEffect(() => { selectedTopicsRef.current = selectedTopics; }, [selectedTopics]);
 
   // Sync URL query params so views and filters are shareable
   useEffect(() => {
@@ -127,6 +147,18 @@ const FlowStudio: React.FC = () => {
   const drillDownToAqueduct = useCallback((topic: string) => {
     setSelectedTopics([topic]);
     setView('aqueduct');
+  }, []);
+
+  /** Leaves replay: the scene, the HUD and the scrubber jump to what arrived while paused. */
+  const catchUpToLive = useCallback(() => {
+    const live = liveRingRef.current;
+    setTickRing(live);
+    const last = live[live.length - 1];
+    if (last) {
+      setLatestTick(last);
+      rendererRef.current?.pushTelemetryTick(last);
+    }
+    if (historyRef.current.length > 0) rendererRef.current?.pushHistory?.(historyRef.current);
   }, []);
 
   const recenterCamera = useCallback(() => {
@@ -170,13 +202,15 @@ const FlowStudio: React.FC = () => {
       else if (e.key === '3') { setView('loom'); setSelected(null); }
       else if (e.key === ' ') {
         e.preventDefault();
-        setPaused(p => {
-          if (p) {
-            setReplayIndex(null);
-            if (historyRef.current.length > 0) rendererRef.current?.pushHistory?.(historyRef.current);
-          }
-          return !p;
-        });
+        if (pausedRef.current) {
+          setReplayIndex(null);
+          setPaused(false);
+          pausedRef.current = false;
+          catchUpToLive();
+        } else {
+          pausedRef.current = true;
+          setPaused(true);
+        }
       }
       else if (e.key === 'r' || e.key === 'R') { recenterCamera(); }
       else if (e.key === 't' || e.key === 'T') { setTableOpen(o => !o); }
@@ -190,7 +224,7 @@ const FlowStudio: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [recenterCamera, toggleWallboard]);
+  }, [recenterCamera, toggleWallboard, catchUpToLive]);
 
   // Mount & hot-swap the active IKafkaVisualizerRenderer
   useEffect(() => {
@@ -209,7 +243,7 @@ const FlowStudio: React.FC = () => {
       expandedTopic,
       scaleMode,
       focusRebalance,
-      maxTopics: view === 'loom' ? 6 : 5,
+      maxTopics: MAX_SCENE_TOPICS,
     });
     renderer.onSelectEntity(entity => {
       setSelected(entity);
@@ -265,6 +299,7 @@ const FlowStudio: React.FC = () => {
       },
       onTopology: topo => {
         topologyRef.current = topo;
+        rankedAtRef.current = 0;
         setTopology(topo);
         rendererRef.current?.updateTopology(topo);
       },
@@ -273,9 +308,21 @@ const FlowStudio: React.FC = () => {
         rendererRef.current?.pushHistory?.(history);
       },
       onTick: (tick, compact) => {
+        liveRingRef.current = [...liveRingRef.current.slice(-(REPLAY_TICKS - 1)), tick];
+        historyRef.current = [...historyRef.current.slice(-(REPLAY_TICKS - 1)), compact];
+        // While paused the scene shows the replayed instant: a live tick would overwrite it.
+        if (pausedRef.current) return;
+        const topo = topologyRef.current;
+        if (topo && selectedTopicsRef.current.length === 0 && tick.timestamp - rankedAtRef.current >= RANK_HOLD_MS) {
+          rankedAtRef.current = tick.timestamp;
+          const ranked = rankTopologyByActivity(topo, tick);
+          const shownBefore = topo.topics.slice(0, MAX_SCENE_TOPICS).map(t => t.name).join('\n');
+          const shownAfter = ranked.topics.slice(0, MAX_SCENE_TOPICS).map(t => t.name).join('\n');
+          topologyRef.current = ranked;
+          if (shownAfter !== shownBefore) rendererRef.current?.updateTopology(ranked);
+        }
         setLatestTick(tick);
-        setTickRing(prev => [...prev.slice(-119), tick]);
-        historyRef.current = [...historyRef.current.slice(-119), compact];
+        setTickRing(liveRingRef.current);
         rendererRef.current?.pushTelemetryTick(tick, compact);
       },
     });
@@ -330,27 +377,25 @@ const FlowStudio: React.FC = () => {
 
   const handleScrub = useCallback((index: number) => {
     const clamped = Math.max(0, Math.min(tickRing.length - 1, index));
+    pausedRef.current = true;
     setPaused(true);
     setReplayIndex(clamped);
     const targetTick = tickRing[clamped];
     if (targetTick) {
       rendererRef.current?.pushTelemetryTick(targetTick);
     }
-    const histLen = historyRef.current.length;
-    if (histLen > 0) {
-      const offsetFromEnd = tickRing.length - 1 - clamped;
-      const histEnd = Math.max(1, histLen - offsetFromEnd);
-      rendererRef.current?.pushHistory?.(historyRef.current.slice(0, histEnd));
+    if (targetTick && historyRef.current.length > 0) {
+      // Matched by time, not by distance from the end: the history keeps growing while paused.
+      rendererRef.current?.pushHistory?.(historyUpTo(historyRef.current, targetTick.timestamp));
     }
   }, [tickRing]);
 
   const handleReturnLive = useCallback(() => {
     setReplayIndex(null);
     setPaused(false);
-    if (historyRef.current.length > 0) {
-      rendererRef.current?.pushHistory?.(historyRef.current);
-    }
-  }, []);
+    pausedRef.current = false;
+    catchUpToLive();
+  }, [catchUpToLive]);
 
   const triggerDownload = (filename: string, href: string) => {
     const a = document.createElement('a');
@@ -380,7 +425,7 @@ const FlowStudio: React.FC = () => {
   };
 
   const toggleTopic = (name: string) => {
-    setSelectedTopics(prev => (prev.includes(name) ? prev.filter(t => t !== name) : [...prev, name].slice(0, 6)));
+    setSelectedTopics(prev => (prev.includes(name) ? prev.filter(t => t !== name) : [...prev, name].slice(0, MAX_SCENE_TOPICS)));
   };
 
   const handleCopyShareLink = async () => {
@@ -441,6 +486,19 @@ const FlowStudio: React.FC = () => {
             <span className="font-mono text-primary font-semibold tabular-nums">{summary.throughput}</span>
             <span className="text-outline">·</span>
             <span className="text-on-surface-variant tabular-nums">{summary.partitions} partitions</span>
+            {view !== 'topography' && availableTopics.length > MAX_SCENE_TOPICS && (
+              <>
+                <span className="text-outline">·</span>
+                <span
+                  className="text-on-surface-variant tabular-nums"
+                  title={selectedTopics.length > 0
+                    ? 'Topics chosen in the filter'
+                    : 'The most active topics are drawn; choose others with Topics'}
+                >
+                  {Math.min(MAX_SCENE_TOPICS, selectedTopics.length || MAX_SCENE_TOPICS)}/{availableTopics.length} topics
+                </span>
+              </>
+            )}
             <span className="text-outline">·</span>
             <span className="text-on-surface-variant font-mono tabular-nums">{fps} FPS</span>
             {summary.rebalancing && <Badge tone="warning">Rebalancing</Badge>}
@@ -478,7 +536,7 @@ const FlowStudio: React.FC = () => {
             <Button size="sm" variant="outline" icon={paused ? 'play_arrow' : 'pause'}
               onClick={() => {
                 if (paused) handleReturnLive();
-                else setPaused(true);
+                else { pausedRef.current = true; setPaused(true); }
               }}>
               {paused ? 'Resume' : 'Pause'}
             </Button>
@@ -561,12 +619,12 @@ const FlowStudio: React.FC = () => {
           <div className="absolute top-16 right-3 z-30 w-72 max-h-72 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Filter topics (max 6)
+                Filter topics (max {MAX_SCENE_TOPICS})
               </span>
               {selectedTopics.length > 0 && (
                 <button type="button" onClick={() => setSelectedTopics([])}
                   className="text-[11px] text-primary hover:underline">
-                  Reset (Top-N)
+                  Reset (most active)
                 </button>
               )}
             </div>

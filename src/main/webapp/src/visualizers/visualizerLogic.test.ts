@@ -13,6 +13,8 @@ import {
   detectFlowHotspots,
   flattenTelemetryRows,
   flowRowsToCsv,
+  historyUpTo,
+  rankTopologyByActivity,
   normalizeThroughput,
   readFlowStudioQuery,
   refreshSelectedEntity,
@@ -20,7 +22,7 @@ import {
   sortTopographyRows,
   thermalColorRgb,
 } from './visualizerLogic';
-import type { CompactTopographyTick, FlowTelemetryTick, TopicTelemetry } from './types';
+import type { CompactTopographyTick, FlowTelemetryTick, FlowTopology, TopicTelemetry } from './types';
 
 describe('visualizerLogic', () => {
   it('round-trips view, topics, and mock flag through URL query', () => {
@@ -196,5 +198,37 @@ describe('visualizerLogic', () => {
     expect(snap.topics[0].partitions[0].maxLagOffsets).toBe(4200);
     expect(snap.hotspots.some(h => h.category === 'dlq')).toBe(true);
     expect(JSON.stringify(snap)).not.toContain('payload');
+  });
+
+  it('cuts the history at a replayed instant by time, whatever arrived after it', () => {
+    const at = (timestamp: number) => ({ timestamp } as CompactTopographyTick);
+    const history = [at(1000), at(2000), at(3000), at(4000)];
+    expect(historyUpTo(history, 2500).map(h => h.timestamp)).toEqual([1000, 2000]);
+    expect(historyUpTo(history, 4000)).toHaveLength(4);
+    // Before the history began: still one column rather than an empty scene.
+    expect(historyUpTo(history, 10)).toHaveLength(1);
+  });
+
+  it('ranks the topology most active first instead of alphabetically', () => {
+    const part = (rate: number, lag = 0) => ({
+      id: 0, leaderBrokerId: 1, isrCount: 1, replicaCount: 1, producerRateMsgPerSec: rate, compactionActive: false,
+      consumers: [{ groupId: 'g', lagOffsets: lag, lagDelayMs: null, consumeRateMsgPerSec: rate, state: 'STABLE', status: 'HEALTHY' }],
+    });
+    const topic = (name: string, rate: number) => ({
+      name, dlqTopic: null, dlqRateMsgPerSec: 0, cleanupPolicy: 'delete', partitions: [part(rate)],
+    });
+    const topology = {
+      timestamp: 0, activeBrokers: 1, totalPartitions: 4, simulated: false,
+      topics: ['a', 'b', 'c', 'd'].map(name => ({
+        name, dlqTopic: null, cleanupPolicy: 'delete', retentionMs: null,
+        partitions: [{ id: 0, leaderBrokerId: 1, replicaCount: 1, isrCount: 1 }],
+      })),
+    } as FlowTopology;
+    const tick = {
+      timestamp: 1, simulated: false,
+      cluster: { throughputMsgPerSec: 0, activeBrokers: 1, totalPartitions: 4, rebalancingActive: false },
+      topics: [topic('a', 1), topic('b', 900), topic('c', 50)],
+    } as FlowTelemetryTick;
+    expect(rankTopologyByActivity(topology, tick).topics.map(t => t.name)).toEqual(['b', 'c', 'a', 'd']);
   });
 });

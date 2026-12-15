@@ -233,6 +233,21 @@ export class TemporalLoomRenderer implements IKafkaVisualizerRenderer {
         consumerState: lead?.state ?? 'STABLE',
       };
     }
+    // Paused means replaying: nothing interpolates then, so the replayed tick lands at once.
+    if (this.options.paused) this.applyTargetsNow();
+  }
+
+  private applyTargetsNow(): void {
+    for (const th of this.threads) {
+      th.currentLag = th.targetLag;
+      th.currentRebalance = th.targetRebalance;
+      th.currentRate = th.targetRate;
+      th.currentConsumeRate = th.targetConsumeRate;
+      this.uLag[th.index] = th.currentLag;
+      this.uRebalance[th.index] = th.currentRebalance;
+      this.uDimmed[th.index] = this.options.focusRebalance && th.currentRebalance < 0.2 ? 1.0 : 0.0;
+    }
+    this.needsRender = true;
   }
 
   setCameraMode(mode: CameraMode): void {
