@@ -11,6 +11,11 @@ import { GlassModal } from './ui/Spatial';
 const RECENT_TOPICS_KEY = 'commandPalette.recentTopics';
 const MAX_RECENT_TOPICS = 6;
 
+const PAGE_KEYWORDS: Partial<Record<string, string>> = {
+  '/flow-studio': '3d aqueduct topography loom joy plot backpressure dlq replay snapshot visualizer',
+  '/strata': '3d topology cluster topics strata visualizer',
+};
+
 interface CommandPaletteProps {
   onClose: () => void;
   topics: string[];
@@ -74,14 +79,44 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
       { id: 'act-flow',    label: 'Trace stream flow', icon: 'waves',        group: 'Actions', keywords: 'message key lineage', run: () => go('/stream-flow') },
       { id: 'act-config',  label: 'Open settings',   icon: 'settings',       group: 'Actions', keywords: 'config kafka llm connection', run: () => go(CONFIG_ITEM.path) },
     ];
-    const pages: Command[] = [...NAV_ITEMS, CONFIG_ITEM, HELP_ITEM].map(item => ({
-      id: `page-${item.path}`,
-      label: item.name,
-      hint: 'Page',
-      icon: item.icon,
-      group: 'Pages',
-      run: () => go(item.path),
-    }));
+    const pages: Command[] = [
+      ...[...NAV_ITEMS, CONFIG_ITEM, HELP_ITEM].map(item => ({
+        id: `page-${item.path}`,
+        label: item.name,
+        hint: 'Page',
+        icon: item.icon,
+        group: 'Pages' as const,
+        keywords: PAGE_KEYWORDS[item.path],
+        run: () => go(item.path),
+      })),
+      {
+        id: 'view-flow-aqueduct',
+        label: 'Bioluminescent Aqueduct',
+        hint: 'Flow Studio',
+        icon: 'water',
+        group: 'Pages',
+        keywords: 'flow studio 3d aqueduct backpressure dlq particles',
+        run: () => go('/flow-studio?view=aqueduct'),
+      },
+      {
+        id: 'view-flow-topography',
+        label: 'Thermal Topography',
+        hint: 'Flow Studio',
+        icon: 'terrain',
+        group: 'Pages',
+        keywords: 'flow studio 3d topography joy plot heatmap lag partitions',
+        run: () => go('/flow-studio?view=topography'),
+      },
+      {
+        id: 'view-flow-loom',
+        label: 'Temporal Loom',
+        hint: 'Flow Studio',
+        icon: 'waves',
+        group: 'Pages',
+        keywords: 'flow studio 3d loom ribbon ordering rebalance compaction',
+        run: () => go('/flow-studio?view=loom'),
+      },
+    ];
     const typed = query.trim();
     // Ce que l'opérateur tape dans la palette est très souvent un identifiant — une commande, une
     // clé de corrélation — et pas un nom de page. Tant qu'il ne désigne pas un topic connu, on

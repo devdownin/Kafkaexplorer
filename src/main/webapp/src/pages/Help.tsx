@@ -166,6 +166,8 @@ const QUICK_LINKS = [
   { label: 'SQL Editor', path: '/query', icon: 'terminal' },
   { label: 'Topic hierarchy', path: '/topics/hierarchy', icon: 'account_tree' },
   { label: 'Stream Flow', path: '/stream-flow', icon: 'waves' },
+  { label: 'Strata 3D', path: '/strata', icon: 'view_in_ar' },
+  { label: 'Flow Studio', path: '/flow-studio', icon: 'water' },
   { label: 'Lineage Graph', path: '/lineage', icon: 'account_tree' },
   { label: 'Metrics', path: '/metrics', icon: 'monitoring' },
   { label: 'Audit', path: '/audit', icon: 'fact_check' },
@@ -659,6 +661,34 @@ GROUP BY window_start, window_end`}
               Inspect excluded names for mixed separators, empty levels or no separator. Your separator, filter and
               opened branches are restored when you return to this view in the same browser tab.
             </p>
+          </Card>
+
+          <Card padding="md" className="space-y-3">
+            <h3 className="text-[13px] font-semibold text-on-surface flex items-center gap-2">
+              <span className="material-symbols-outlined text-primary text-[18px]">view_in_ar</span>
+              &ldquo;How is traffic flowing right now?&rdquo; —{' '}
+              <Link to="/strata" className="text-primary hover:underline">Strata 3D</Link> &amp;{' '}
+              <Link to="/flow-studio" className="text-primary hover:underline">Flow Studio</Link>
+            </h3>
+            <p className="text-[12px] text-on-surface leading-relaxed">
+              <Link to="/strata" className="text-primary hover:underline">Strata 3D</Link> maps cluster-wide topic
+              topology, activity rings and consumer groups. <Link to="/flow-studio" className="text-primary hover:underline">Flow Studio</Link>{' '}
+              adds three real-time partition visualizers:
+            </p>
+            <ul className="space-y-1.5 text-[12px] text-on-surface-variant leading-relaxed">
+              <li>
+                <Link to="/flow-studio?view=aqueduct" className="text-primary font-medium hover:underline">Bioluminescent Aqueduct</Link>
+                {' '}— per-partition flow, backpressure congestion and DLQ spillways.
+              </li>
+              <li>
+                <Link to="/flow-studio?view=topography" className="text-primary font-medium hover:underline">Thermal Topography</Link>
+                {' '}— multi-partition joy plot over time for macro throughput and lag spikes.
+              </li>
+              <li>
+                <Link to="/flow-studio?view=loom" className="text-primary font-medium hover:underline">Temporal Loom</Link>
+                {' '}— ordering ribbons, lag vibration, consumer rebalancing and log compaction.
+              </li>
+            </ul>
           </Card>
         </div>
       </section>

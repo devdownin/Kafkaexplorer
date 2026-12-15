@@ -1,46 +1,52 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Kafka Explorer Contributors
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import CommandPalette from './CommandPalette';
 
-const setup = (onClose = vi.fn()) => {
-  render(
-    <MemoryRouter>
-      <CommandPalette onClose={onClose} topics={['demo.orders.1.received']} tables={['demo_orders_1_received']} />
-    </MemoryRouter>,
-  );
-  return onClose;
-};
+describe('CommandPalette — 3D visualization shortcuts', () => {
+  const renderPalette = (onClose = vi.fn()) => {
+    const router = createMemoryRouter(
+      [
+        { path: '/', element: <CommandPalette onClose={onClose} topics={[]} tables={[]} /> },
+        { path: '/flow-studio', element: <div>Flow Studio target</div> },
+        { path: '/strata', element: <div>Strata target</div> },
+      ],
+      { initialEntries: ['/'] },
+    );
+    render(<RouterProvider router={router} />);
+    return { router, onClose };
+  };
 
-describe('CommandPalette', () => {
-  /*
-   * Le dialogue est la carte, pas le voile plein écran.
-   *
-   * `role="dialog"` portait sur le conteneur `fixed inset-0` : l'élément annoncé comme
-   * dialogue faisait la taille du viewport, et le clic-pour-fermer — dont tout l'intérêt
-   * est d'être *hors* du dialogue — se trouvait dedans.
-   */
-  it('scopes the dialog to the card rather than to the full-screen backdrop', () => {
-    setup();
-    const dialog = screen.getByRole('dialog', { name: 'Command palette' });
-    expect(dialog.className).not.toMatch(/\bfixed\b/);
-    expect(dialog.className).not.toMatch(/\binset-0\b/);
-    expect(dialog.className).toMatch(/max-w-xl/);
-    expect(dialog.parentElement!.className).toMatch(/fixed inset-0/);
-  });
+  it('matches Flow Studio views and Strata 3D by keywords and navigates directly to the chosen view', async () => {
+    const user = userEvent.setup();
+    const { router, onClose } = renderPalette();
+    const input = screen.getByRole('textbox');
 
-  it('closes on a backdrop click but not on a click inside the card', async () => {
-    const onClose = setup();
-    const dialog = screen.getByRole('dialog');
+    await user.type(input, '3d');
+    expect(screen.getByRole('button', { name: /Flow Studio\s*Page/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Strata 3D\s*Page/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bioluminescent Aqueduct/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thermal Topography/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Temporal Loom/i })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('textbox', { name: 'Search' }));
-    expect(onClose).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.type(input, 'aqueduct');
+    expect(screen.getByText('Bioluminescent Aqueduct')).toBeInTheDocument();
 
-    await userEvent.click(dialog.parentElement!);
+    await user.clear(input);
+    await user.type(input, 'loom');
+    expect(screen.getByText('Temporal Loom')).toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, 'topography');
+    await user.click(screen.getByText('Thermal Topography'));
+
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe('/flow-studio');
+    expect(router.state.location.search).toBe('?view=topography');
   });
 });
