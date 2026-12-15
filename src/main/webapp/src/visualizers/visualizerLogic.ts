@@ -96,6 +96,9 @@ export function compactFromTick(tick: FlowTelemetryTick, windowSizeTicks = 120):
     partitionIndex,
     metrics: { throughputNormalized, throughputRawMsgSec, lagHeatIndex, lagRawOffsets, isUnderReplicated },
   };
+}
+
+/**
  * The compact history as it stood at `timestampMs`: every entry up to and including that instant
  * (at least the first, so a replay before the history began still draws something).
  */

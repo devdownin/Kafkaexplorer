@@ -223,6 +223,8 @@ describe('visualizerLogic', () => {
     expect(c.metrics.lagRawOffsets).toEqual([30_000]);
     expect(c.metrics.lagHeatIndex).toEqual([1]);
     expect(c.metrics.isUnderReplicated).toEqual([1]);
+  });
+
   it('cuts the history at a replayed instant by time, whatever arrived after it', () => {
     const at = (timestamp: number) => ({ timestamp } as CompactTopographyTick);
     const history = [at(1000), at(2000), at(3000), at(4000)];
