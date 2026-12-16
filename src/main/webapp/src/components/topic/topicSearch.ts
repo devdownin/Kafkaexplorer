@@ -1160,8 +1160,13 @@ export function writeViewMode(view: MessageView): void {
 
 /** Aperçu d'un payload sur une ligne — les lignes du tableau doivent rester de hauteur égale. */
 export function previewOf(value: string | null, max = 240): string {
-  const flat = (value ?? '').replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  const raw = value ?? '';
+  // Slice a bounded prefix before collapsing whitespace so 500 KB payloads never run a full-string regex.
+  const windowLimit = max * 4;
+  const truncatedWindow = raw.length > windowLimit;
+  const flat = (truncatedWindow ? raw.slice(0, windowLimit) : raw).replace(/\s+/g, ' ').trim();
+  if (flat.length > max) return `${flat.slice(0, max)}…`;
+  return truncatedWindow ? `${flat}…` : flat;
 }
 
 // ── Brouillon du critère ──────────────────────────────────────────────────
@@ -1346,18 +1351,13 @@ export function describeFollow(following: boolean, coverage: SearchCoverage | nu
  * JSON seulement, et chemins pointés simples : un chemin qui traverse un tableau ne désigne pas
  * une valeur, et proposer la mauvaise serait pire que de ne rien proposer.
  */
-export function valuesAtPath(samples: TopicMessage[], path: string, max = 12): string[] {
+export function valuesAtPathFromParsed(parsedSamples: readonly unknown[], path: string, max = 12): string[] {
   const segments = path.trim().replace(/^\$\.?/, '').split('.');
   if (!path.trim() || segments.some(segment => !segment || /[[\]()*@?$]/.test(segment))) return [];
 
   const seen = new Set<string>();
-  for (const sample of samples) {
-    let node: unknown;
-    try {
-      node = JSON.parse(sample.value ?? '');
-    } catch {
-      continue;
-    }
+  for (const root of parsedSamples) {
+    let node: unknown = root;
     for (const segment of segments) {
       if (node === null || typeof node !== 'object' || Array.isArray(node)) {
         node = undefined;
@@ -1370,6 +1370,18 @@ export function valuesAtPath(samples: TopicMessage[], path: string, max = 12): s
     if (seen.size >= max) break;
   }
   return [...seen];
+}
+
+export function valuesAtPath(samples: TopicMessage[], path: string, max = 12): string[] {
+  const parsed: unknown[] = [];
+  for (const sample of samples) {
+    try {
+      parsed.push(JSON.parse(sample.value ?? ''));
+    } catch {
+      // skip non-JSON sample
+    }
+  }
+  return valuesAtPathFromParsed(parsed, path, max);
 }
 
 /**

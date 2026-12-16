@@ -32,6 +32,7 @@ import {
   readCriteriaDraft,
   seedFromQuery,
   saveCriteriaDraft,
+  switchMode,
   switchStart,
   toDateTimeLocal,
   describeHitInsight,
@@ -59,9 +60,8 @@ import {
   revealsHeaders,
   searchToJson,
   sortHits,
-  splitForHighlight,
   togglePinned,
-  valuesAtPath, valuesAtHeader, headerNames,
+  valuesAtPathFromParsed, valuesAtHeader, headerNames,
   withRecord,
   validateCriteria,
   writeAdvancedOpen,
@@ -82,6 +82,12 @@ import {
   type TopicSearchResponse,
 } from '../components/topic/topicSearch';
 import { copyText } from '../clipboard';
+import { Highlighted, JsonTreeViewer, XmlTreeViewer } from '../components/topic/PayloadInspector';
+import {
+  buildSchemaTree,
+  extractValueAtPath,
+  type SchemaTreeNode,
+} from '../components/topic/payloadInspectorLogic';
 
 interface TopicDetail {
   topic: {
@@ -97,222 +103,7 @@ interface TopicDetail {
   samples: TopicMessage[];
 }
 
-/**
- * Renders text with everything the search matched on marked. Odd indexes are the matches.
- * Le surlignage suit le mode : littéral en recherche texte, motif en regex, valeur comparée en
- * recherche par champ / header / clé — un hit doit montrer *pourquoi* il en est un.
- */
-const Highlighted: React.FC<{ text: string; highlight: SearchHighlight }> = ({
-  text, highlight,
-}) => {
-  if (highlight.kind === 'NONE') return <>{text}</>;
-  const parts = splitForHighlight(text, highlight);
-  return (
-    <>
-      {parts.map((part, i) => (i % 2 === 1
-        ? <mark key={i} className="bg-warning/40 text-on-surface rounded-sm">{part}</mark>
-        : <React.Fragment key={i}>{part}</React.Fragment>
-      ))}
-    </>
-  );
-};
-
-// ── Interactive JSON renderer ─────────────────────────────────────────────
-const JsonNode: React.FC<{
-  value: unknown;
-  depth: number;
-  keyName?: string;
-  fieldPath?: string;  // full dot-notation path to this node (e.g. "customer.name")
-  onFieldClick?: (field: string) => void;
-  selectedFields?: string[];
-  highlight?: SearchHighlight;
-  /** Chemin comparé par la recherche : le nœud qui le porte est désigné dans l'arbre. */
-  highlightPath?: string | null;
-}> = ({
-  value, depth, keyName, fieldPath, onFieldClick, selectedFields,
-  highlight = NO_HIGHLIGHT, highlightPath,
-}) => {
-  const indent = '  '.repeat(depth);
-  // Use fieldPath for selection/click if available, otherwise fall back to keyName
-  const clickPath = fieldPath ?? keyName;
-  const isSelected = clickPath !== undefined && selectedFields?.includes(clickPath);
-  const targeted = Boolean(highlightPath) && clickPath === highlightPath;
-  /**
-   * Une recherche par champ ne marque que la valeur du champ comparé : marquer partout où le
-   * texte apparaît désignerait des nœuds que la recherche n'a jamais regardés. Une recherche
-   * texte, elle, s'applique bien à toutes les feuilles.
-   */
-  const leafHighlight = highlightPath ? (targeted ? highlight : NO_HIGHLIGHT) : highlight;
-  const childProps = { highlight, highlightPath, onFieldClick, selectedFields };
-
-  const keyEl = keyName !== undefined && onFieldClick && clickPath !== undefined ? (
-    <button
-      onClick={() => onFieldClick(clickPath)}
-      title={isSelected ? 'Remove from SELECT' : 'Add to SELECT'}
-      className={`font-mono text-[11px] font-semibold transition-colors rounded px-0.5 -mx-0.5 ${
-        isSelected
-          ? 'text-primary bg-primary/20 line-through'
-          : 'text-warning hover:text-primary hover:bg-primary/10 cursor-pointer'
-      } ${targeted ? 'ring-1 ring-warning/60' : ''}`}
-    >
-      "{keyName}"
-    </button>
-  ) : keyName !== undefined ? (
-    <span className={`text-warning font-mono text-[11px] ${targeted ? 'ring-1 ring-warning/60 rounded' : ''}`}>
-      "{keyName}"
-    </span>
-  ) : null;
-
-  if (value === null) {
-    return <span>{keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}<span className="text-on-surface-variant font-mono text-[11px]">null</span></span>;
-  }
-  if (typeof value === 'boolean') {
-    return <span>{keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}<span className="text-secondary font-mono text-[11px]">{String(value)}</span></span>;
-  }
-  if (typeof value === 'number') {
-    return <span>{keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}<span className="text-success font-mono text-[11px]"><Highlighted text={String(value)} highlight={leafHighlight} /></span></span>;
-  }
-  if (typeof value === 'string') {
-    return <span>{keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}<span className="text-primary font-mono text-[11px]">"<Highlighted text={value} highlight={leafHighlight} />"</span></span>;
-  }
-  if (Array.isArray(value)) {
-    if (value.length === 0) return <span>{keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}<span className="text-on-surface-variant font-mono text-[11px]">[]</span></span>;
-    return (
-      <span>
-        {keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}
-        <span className="text-on-surface-variant font-mono text-[11px]">{'['}</span>
-        <div>
-          {value.slice(0, 3).map((item, i) => (
-            <div key={i} className="font-mono text-[11px]">
-              {indent + '  '}
-              <JsonNode value={item} depth={depth + 1} highlight={highlight} highlightPath={highlightPath} />
-              {i < Math.min(value.length, 3) - 1 && <span className="text-on-surface-variant">,</span>}
-            </div>
-          ))}
-          {value.length > 3 && <div className="text-on-surface-variant font-mono text-[11px]">{indent}  ... ({value.length} items)</div>}
-        </div>
-        <span className="text-on-surface-variant font-mono text-[11px]">{indent}{']'}</span>
-      </span>
-    );
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>);
-    if (entries.length === 0) return <span>{keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}<span className="text-on-surface-variant font-mono text-[11px]">{'{}'}</span></span>;
-    return (
-      <span>
-        {keyEl && <>{keyEl}<span className="text-on-surface-variant">: </span></>}
-        <span className="text-on-surface-variant font-mono text-[11px]">{'{'}</span>
-        <div>
-          {entries.map(([k, v], i) => {
-            const childPath = fieldPath ? `${fieldPath}.${k}` : k;
-            return (
-              <div key={k} className="font-mono text-[11px]">
-                {indent + '  '}
-                <JsonNode
-                  value={v}
-                  depth={depth + 1}
-                  keyName={k}
-                  fieldPath={childPath}
-                  {...childProps}
-                />
-                {i < entries.length - 1 && <span className="text-on-surface-variant">,</span>}
-              </div>
-            );
-          })}
-        </div>
-        <span className="text-on-surface-variant font-mono text-[11px]">{indent}{'}'}</span>
-      </span>
-    );
-  }
-  return <span className="text-on-surface-variant font-mono text-[11px]">{String(value)}</span>;
-};
-
-// ── Interactive XML renderer — recursive DOM-based, tracks full paths ─────
-const XmlViewer: React.FC<{
-  xml: string;
-  onFieldClick?: (field: string) => void;
-  selectedFields?: string[];
-  highlight?: SearchHighlight;
-  highlightPath?: string | null;
-}> = ({ xml, onFieldClick, selectedFields, highlight = NO_HIGHLIGHT, highlightPath }) => {
-  const doc = useMemo(() => {
-    try {
-      const parser = new DOMParser();
-      const parsed = parser.parseFromString(xml, 'text/xml');
-      if (parsed.querySelector('parsererror')) return null;
-      return parsed;
-    } catch {
-      return null;
-    }
-  }, [xml]);
-
-  if (!doc) {
-    return <span className="font-mono text-[11px] text-on-surface whitespace-pre-wrap break-all leading-relaxed">{xml}</span>;
-  }
-
-  const renderElement = (el: Element, parentPath: string, depth: number): React.ReactNode => {
-    // Use tagName (qualified name, prefix included) to match the backend's getTagName()-based
-    // field paths — the server parser is not namespace-aware, so a "<ns:order>" element is keyed
-    // as "ns:order". localName would drop the prefix and break field selection on namespaced XML.
-    const tag = el.tagName;
-    const path = parentPath ? `${parentPath}.${tag}` : tag;
-    const childEls = Array.from(el.childNodes).filter(n => n.nodeType === Node.ELEMENT_NODE) as Element[];
-    const isLeaf = childEls.length === 0;
-    const isSelected = selectedFields?.includes(path);
-    const targeted = Boolean(highlightPath) && path === highlightPath;
-    const leafHighlight = highlightPath ? (targeted ? highlight : NO_HIGHLIGHT) : highlight;
-    const indentPx = depth * 12;
-
-    const tagBtn = onFieldClick ? (
-      <button
-        onClick={() => onFieldClick(path)}
-        title={isSelected ? 'Remove from SELECT' : 'Add to SELECT'}
-        className={`transition-colors rounded px-0.5 -mx-0.5 ${
-          isSelected
-            ? 'text-primary bg-primary/20 line-through'
-            : 'text-success hover:text-primary hover:bg-primary/10 cursor-pointer'
-        } ${targeted ? 'ring-1 ring-warning/60' : ''}`}
-      >
-        {tag}
-      </button>
-    ) : <span className="text-success">{tag}</span>;
-
-    if (isLeaf) {
-      return (
-        <div key={path} style={{ paddingLeft: `${indentPx}px` }} className="font-mono text-[11px]">
-          <span className="text-on-surface-variant">{'<'}</span>{tagBtn}<span className="text-on-surface-variant">{'>'}</span>
-          <span className="text-on-surface">
-            <Highlighted text={el.textContent?.trim() ?? ''} highlight={leafHighlight} />
-          </span>
-          <span className="text-on-surface-variant">{`</${tag}>`}</span>
-        </div>
-      );
-    }
-
-    return (
-      <div key={path} style={{ paddingLeft: `${indentPx}px` }} className="font-mono text-[11px]">
-        <span className="text-on-surface-variant">{'<'}</span>{tagBtn}<span className="text-on-surface-variant">{'>'}</span>
-        {childEls.map((child, i) => (
-          <React.Fragment key={i}>{renderElement(child, path, depth + 1)}</React.Fragment>
-        ))}
-        <div style={{ paddingLeft: 0 }}><span className="text-on-surface-variant">{`</${tag}>`}</span></div>
-      </div>
-    );
-  };
-
-  const root = doc.documentElement;
-  const rootChildren = Array.from(root.childNodes).filter(n => n.nodeType === Node.ELEMENT_NODE) as Element[];
-
-  return (
-    <div className="font-mono text-[11px] leading-relaxed">
-      <div><span className="text-slate-500">{'<'}</span><span className="text-emerald-400/50">{root.tagName}</span><span className="text-slate-500">{'>'}</span></div>
-      {rootChildren.map((child, i) => (
-        <React.Fragment key={i}>{renderElement(child as Element, '', 0)}</React.Fragment>
-      ))}
-      <div><span className="text-slate-500">{`</${root.tagName}>`}</span></div>
-    </div>
-  );
-};
+const CARDS_PAGE_SIZE = 25;
 
 const formatTimestamp = (ms: number): string => {
   if (!ms || ms < 0) return '—';
@@ -330,7 +121,7 @@ const MessageCard: React.FC<{
   index: number;
   onCopy: (s: string) => void;
   onFieldClick?: (field: string) => void;
-  selectedFields?: string[];
+  selectedFieldsSet?: ReadonlySet<string>;
   highlight: SearchHighlight;
   /** Le header comparé par la recherche, à désigner parmi les autres. */
   highlightHeader?: string | null;
@@ -344,49 +135,55 @@ const MessageCard: React.FC<{
   loadingFull?: boolean;
   /** Copie un lien vers *ce* message — ce qu'on colle dans un ticket. */
   onCopyLink?: (message: TopicMessage) => void;
+  /** En panneau de détail (vue Table ou lien direct), la carte reste toujours dépliée. */
+  alwaysExpanded?: boolean;
 }> = React.memo(({
-  message, index, onCopy, onFieldClick, selectedFields, highlight, highlightHeader, highlightPath,
-  revealHeaders, fullValue, onLoadFull, loadingFull, onCopyLink,
+  message, index, onCopy, onFieldClick, selectedFieldsSet, highlight, highlightHeader, highlightPath,
+  revealHeaders, fullValue, onLoadFull, loadingFull, onCopyLink, alwaysExpanded = false,
 }) => {
   const sample = fullValue ?? message.value ?? '';
-  const marked = highlight.kind !== 'NONE';
-  const [expanded, setExpanded] = useState(index < 3);
-  // Raw view is what highlighting can mark up, so a card opens raw as soon as there is
-  // something to highlight — the user should see *why* the record matched.
-  const [raw, setRaw] = useState(marked);
-  const headerEntries = Object.entries(message.headers ?? {});
-  const [showHeaders, setShowHeaders] = useState(Boolean(revealHeaders));
-  // Cards are keyed by list position, so when filtering shifts a different message into this slot
-  // the instance is reused — reset the expand state to the default for the new content instead of
-  // bleeding the previous message's state.
-  useEffect(() => { setExpanded(index < 3); }, [sample, index]);
-  useEffect(() => { setRaw(marked); }, [marked, sample]);
-  useEffect(() => { setShowHeaders(Boolean(revealHeaders)); }, [revealHeaders, sample]);
+  const [expanded, setExpanded] = useState(alwaysExpanded || index < 3);
 
-  // Le parsing et le reformatage ne dépendent que du payload : les refaire à chaque rendu de la
-  // page coûtait un JSON.parse + un JSON.stringify par carte affichée, à chaque frappe.
-  const { parsed, isJson, isXml, formatted, lines } = useMemo(() => {
+  // Parse once per payload; never eagerly run JSON.stringify(parsed, null, 2) or split('\n') on mount.
+  const { parsed, isJson, isXml } = useMemo(() => {
     let value: unknown = null;
     let json = false;
     let xml = false;
     try {
       value = JSON.parse(sample);
-      // Only structured JSON (object/array) counts as JSON — a bare number/string/boolean that
-      // happens to parse is shown as plain text rather than mislabelled with a JSON badge.
       json = value !== null && typeof value === 'object';
     } catch {
       xml = sample.trimStart().startsWith('<');
     }
-    const text = json ? JSON.stringify(value, null, 2) : sample;
-    return { parsed: value, isJson: json, isXml: xml, formatted: text, lines: text.split('\n') };
+    return { parsed: value, isJson: json, isXml: xml };
   }, [sample]);
-  const needsCollapse = lines.length > 8;
+
+  // Stay in structured tree view whenever the payload is valid JSON/XML (even with search highlight);
+  // fall back to raw only when the payload is plain text or truncated mid-structure.
+  const [raw, setRaw] = useState(!isJson && !isXml);
+  const headerEntries = Object.entries(message.headers ?? {});
+  const [showHeaders, setShowHeaders] = useState(Boolean(revealHeaders));
+
+  useEffect(() => { setExpanded(alwaysExpanded || index < 3); }, [sample, index, alwaysExpanded]);
+  useEffect(() => { setRaw(!isJson && !isXml); }, [isJson, isXml, sample]);
+  useEffect(() => { setShowHeaders(Boolean(revealHeaders)); }, [revealHeaders, sample]);
+
+  // Lazy pretty-print: only serialize when Raw mode is actually active.
+  const formatted = useMemo(() => {
+    if (!raw) return '';
+    return isJson ? JSON.stringify(parsed, null, 2) : sample;
+  }, [raw, isJson, parsed, sample]);
+
+  const handleCopyPayload = () => {
+    onCopy(isJson ? JSON.stringify(parsed, null, 2) : sample);
+  };
+
+  const canCollapse = !alwaysExpanded;
 
   return (
     <div className="border-b border-outline-variant/40 last:border-b-0 group">
       {/* Record coordinates: without them a hit is a wall of text with no location */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2.5 text-[11px] font-mono text-on-surface-variant">
-        {/* Le rang du hit dans le scan, pas sa place dans la liste : il survit au tri et au filtre. */}
         <span className="text-outline">#{message.rank}</span>
         <span title="Partition">p{message.partition}</span>
         <span title="Offset">@{message.offset.toLocaleString()}</span>
@@ -398,6 +195,7 @@ const MessageCard: React.FC<{
         )}
         {headerEntries.length > 0 && (
           <button
+            type="button"
             onClick={() => setShowHeaders(!showHeaders)}
             aria-expanded={showHeaders}
             className="flex items-center gap-0.5 hover:text-on-surface transition-colors"
@@ -408,24 +206,25 @@ const MessageCard: React.FC<{
             {headerEntries.length} header{headerEntries.length > 1 ? 's' : ''}
           </button>
         )}
-        {/* Le badge « truncated » ne pointait sur rien : le reste du payload n'était accessible
-            par aucun chemin. Il se relit maintenant par ses coordonnées. */}
         {message.truncated && (fullValue
           ? <span className="text-success" title={`${message.valueBytes} chars`}>full record</span>
           : (
             <button
+              type="button"
               onClick={() => onLoadFull?.(message)}
               disabled={loadingFull}
               className="text-warning hover:text-on-surface underline decoration-dotted transition-colors disabled:no-underline"
               title={`Value truncated (${message.valueBytes.toLocaleString()} chars) — read the whole record`}
             >
-              {loadingFull ? 'loading…' : 'truncated — load full record'}
+              {loadingFull
+                ? 'loading…'
+                : !isJson && !isXml
+                  ? 'truncated — load full record for structured tree'
+                  : 'truncated — load full record'}
             </button>
           )
         )}
       </div>
-      {/* Les headers portent très souvent le corrélatif qu'on cherche. Les laisser en infobulle
-          rendait une recherche HEADER inspectable seulement à la souris, un hit à la fois. */}
       {showHeaders && headerEntries.length > 0 && (
         <dl className="px-4 pt-1.5 space-y-0.5">
           {headerEntries.map(([name, value]) => {
@@ -446,65 +245,86 @@ const MessageCard: React.FC<{
       )}
       <div className="flex items-start gap-3 px-4 pb-4 pt-1 hover:bg-surface-container-high/40 transition-colors">
         <div className="flex-1 min-w-0 overflow-x-auto">
-          {raw ? (
-            <pre className={`font-mono text-[11px] text-on-surface whitespace-pre-wrap break-all leading-relaxed ${!expanded && needsCollapse ? 'max-h-24 overflow-hidden' : ''}`}>
+          {!expanded ? (
+            <div className="flex items-center gap-2 py-1">
+              <p className="font-mono text-[11px] text-on-surface-variant truncate flex-1 min-w-0">
+                <Highlighted text={previewOf(sample, 200)} highlight={highlight} />
+              </p>
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="shrink-0 min-h-6 px-2 rounded text-[11px] font-medium text-primary hover:bg-primary/10 transition-colors"
+              >
+                Expand record
+              </button>
+            </div>
+          ) : raw ? (
+            <pre className="font-mono text-[11px] text-on-surface whitespace-pre-wrap break-all leading-relaxed">
               <Highlighted text={formatted} highlight={highlight} />
             </pre>
-          ) : isJson && parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (
-            <div className={`leading-relaxed ${!expanded && needsCollapse ? 'max-h-24 overflow-hidden' : ''}`}>
-              <JsonNode
-                value={parsed}
-                depth={0}
-                onFieldClick={onFieldClick}
-                selectedFields={selectedFields}
-                highlight={highlight}
-                highlightPath={highlightPath}
-              />
-            </div>
+          ) : isJson && parsed !== null && typeof parsed === 'object' ? (
+            <JsonTreeViewer
+              value={parsed}
+              rawByteLength={message.valueBytes || sample.length}
+              onFieldClick={onFieldClick}
+              selectedFieldsSet={selectedFieldsSet}
+              highlight={highlight}
+              highlightPath={highlightPath}
+              onCopy={onCopy}
+            />
           ) : isXml ? (
-            <div className={!expanded && needsCollapse ? 'max-h-24 overflow-hidden' : ''}>
-              <XmlViewer
-                xml={sample}
-                onFieldClick={onFieldClick}
-                selectedFields={selectedFields}
-                highlight={highlight}
-                highlightPath={highlightPath}
-              />
-            </div>
+            <XmlTreeViewer
+              xml={sample}
+              onFieldClick={onFieldClick}
+              selectedFieldsSet={selectedFieldsSet}
+              highlight={highlight}
+              highlightPath={highlightPath}
+            />
           ) : (
-            <pre className={`font-mono text-[11px] text-on-surface whitespace-pre-wrap break-all leading-relaxed ${!expanded && needsCollapse ? 'max-h-24 overflow-hidden' : ''}`}>
-              {formatted}
+            <pre className="font-mono text-[11px] text-on-surface whitespace-pre-wrap break-all leading-relaxed">
+              <Highlighted text={sample} highlight={highlight} />
             </pre>
           )}
-          {needsCollapse && (
+          {expanded && canCollapse && (
             <button
-              onClick={() => setExpanded(!expanded)}
-              className="mt-2 text-[11px] font-bold text-primary hover:underline"
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="mt-2 min-h-6 text-[11px] font-bold text-primary hover:underline"
             >
-              {expanded ? 'Collapse' : `Show all ${lines.length} lines`}
+              Collapse
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+        <div className="sticky top-2 self-start flex items-center gap-1 opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
           {isJson && <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/10 text-primary">JSON</span>}
           {isXml && <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-success/10 text-success">XML</span>}
-          {(isJson || isXml) && (
+          {expanded && canCollapse && (
             <button
-              onClick={() => setRaw(!raw)}
-              className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
-              title={raw ? 'Structured view' : 'Raw view'}
-              aria-pressed={raw}
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
+              title="Collapse record"
+              aria-label="Collapse record"
             >
-              <span className="material-symbols-outlined text-base">{raw ? 'account_tree' : 'data_object'}</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-base">unfold_less</span>
             </button>
           )}
-          {/* Le trajet inverse du lien qu'un saut de Stream Flow pose ici : depuis un message,
-              suivre sa clé à travers le cluster. La clé est connue exactement, donc la trace
-              part en comparaison entière plutôt qu'en recherche de sous-chaîne. */}
+          {(isJson || isXml) && (
+            <button
+              type="button"
+              onClick={() => setRaw(!raw)}
+              className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
+              title={raw ? 'Structured view' : 'Raw view'}
+              aria-label={raw ? 'Structured view' : 'Raw view'}
+              aria-pressed={raw}
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-base">{raw ? 'account_tree' : 'data_object'}</span>
+            </button>
+          )}
           {message.key !== null && message.key !== undefined && message.key !== '' && (
             <Link
               to={buildTraceLinkForKey(message.key)}
-              className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
+              className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
               title={`Trace ${message.key} across topics`}
               aria-label={`Trace ${message.key} across topics`}
             >
@@ -513,8 +333,9 @@ const MessageCard: React.FC<{
           )}
           {onCopyLink && (
             <button
+              type="button"
               onClick={() => onCopyLink(message)}
-              className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
+              className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
               title={`Copy a link to p${message.partition}@${message.offset}`}
               aria-label="Copy a link to this record"
             >
@@ -522,11 +343,13 @@ const MessageCard: React.FC<{
             </button>
           )}
           <button
-            onClick={() => onCopy(formatted)}
-            className="p-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
+            type="button"
+            onClick={handleCopyPayload}
+            className="min-w-6 min-h-6 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded transition-colors"
             title="Copy"
+            aria-label="Copy payload"
           >
-            <span className="material-symbols-outlined text-base">content_copy</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-base">content_copy</span>
           </button>
         </div>
       </div>
@@ -562,9 +385,11 @@ const MessageTable: React.FC<{
   sortKey: HitSortKey;
   sortDesc: boolean;
   onSort: (key: HitSortKey) => void;
-}> = ({ messages, highlight, selected, onSelect, sortKey, sortDesc, onSort }) => {
+  promotedColumns?: string[];
+}> = ({ messages, highlight, selected, onSelect, sortKey, sortDesc, onSort, promotedColumns = [] }) => {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const rows = useVirtualRows(scrollRef, messages.length, ROW_HEIGHT);
+  const totalCols = SORT_COLUMNS.length + promotedColumns.length + 1;
 
   return (
     <div
@@ -581,15 +406,6 @@ const MessageTable: React.FC<{
                 aria-sort={sortKey === column.key ? (sortDesc ? 'descending' : 'ascending') : 'none'}
                 className={`${column.align} font-medium px-3 py-2`}
               >
-                {/* 24 x 24 : ces en-têtes se rendaient à 17 px de haut, et celui de la
-                    partition à **7 x 17** — un libellé d'une lettre au-dessus d'une colonne
-                    étroite. Ils ont fait passer cette page de 7 à 8 cibles sous le plancher de
-                    WCAG 2.5.8 le jour où le tableau est devenu la vue par défaut, et la CI l'a
-                    refusé, ce pour quoi ce garde-fou existe.
-                    Corrigés plutôt que budgétés, parce que la raison qui fait laisser les
-                    contrôles de texte des listes denses ne vaut pas ici : ils sont dans
-                    l'en-tête, donc les grandir coûte sept pixels sur **une** ligne et non sur
-                    chaque record. `min-w-6` est ce qui rattrape le « P ». */}
                 <button
                   type="button"
                   onClick={() => onSort(column.key)}
@@ -604,15 +420,25 @@ const MessageTable: React.FC<{
                 </button>
               </th>
             ))}
+            {promotedColumns.map(col => (
+              <th key={col} scope="col" className="text-left font-medium px-3 py-2 max-w-[11rem] truncate normal-case tracking-normal text-primary" title={col}>
+                {col}
+              </th>
+            ))}
             <th scope="col" className="text-left font-medium px-3 py-2">Preview</th>
           </tr>
         </thead>
         <tbody>
           {rows.padTop > 0 && (
-            <tr aria-hidden="true" style={{ height: rows.padTop }}><td colSpan={6} /></tr>
+            <tr aria-hidden="true" style={{ height: rows.padTop }}><td colSpan={totalCols} /></tr>
           )}
           {messages.slice(rows.start, rows.end).map(message => {
             const isSelected = selected === message.rank;
+            const preview = previewOf(message.value);
+            let parsedRow: unknown = null;
+            if (promotedColumns.length > 0 && message.value) {
+              try { parsedRow = JSON.parse(message.value); } catch { parsedRow = null; }
+            }
             return (
               <tr
                 key={message.rank}
@@ -639,29 +465,35 @@ const MessageTable: React.FC<{
                   {formatTimestamp(message.timestamp)}
                 </td>
                 <td className="px-3 whitespace-nowrap text-primary max-w-[12rem] truncate">
-                  {message.key === null || message.key === undefined
+                  {message.key === null || message.key !== undefined && message.key === ''
                     ? '—'
-                    : <Highlighted text={message.key} highlight={highlight} />}
+                    : message.key === undefined
+                      ? '—'
+                      : <Highlighted text={message.key} highlight={highlight} />}
                 </td>
-                {/* `title` porte l'aperçu que la cellule rogne. Elle est en `max-w-0 w-full`,
-                    donc elle prend ce qui reste de la table et coupe : mesuré à 704 px pour
-                    1 711 px de contenu, soit une quarantaine des 240 caractères que `previewOf`
-                    garde. Le reste n'est pas perdu — cliquer la ligne affiche la MessageCard
-                    complète en dessous, et la page le dit (« Select a row to read the record ») —
-                    mais un survol vaut mieux qu'un clic quand on balaie cinquante lignes à la
-                    recherche de celle qui porte un champ. C'est la même correction que celle
-                    faite sur les cartes de métrique, à ceci près qu'ici le clic existait déjà. */}
+                {promotedColumns.map(col => {
+                  const extracted = parsedRow !== null ? extractValueAtPath(parsedRow, col) : null;
+                  return (
+                    <td
+                      key={col}
+                      title={extracted ?? undefined}
+                      className="px-3 whitespace-nowrap text-on-surface max-w-[11rem] truncate"
+                    >
+                      {extracted !== null ? <Highlighted text={extracted} highlight={highlight} /> : <span className="text-outline">—</span>}
+                    </td>
+                  );
+                })}
                 <td
-                  title={previewOf(message.value)}
+                  title={preview}
                   className="px-3 whitespace-nowrap text-on-surface max-w-0 w-full truncate"
                 >
-                  <Highlighted text={previewOf(message.value)} highlight={highlight} />
+                  <Highlighted text={preview} highlight={highlight} />
                 </td>
               </tr>
             );
           })}
           {rows.padBottom > 0 && (
-            <tr aria-hidden="true" style={{ height: rows.padBottom }}><td colSpan={6} /></tr>
+            <tr aria-hidden="true" style={{ height: rows.padBottom }}><td colSpan={totalCols} /></tr>
           )}
         </tbody>
       </table>
@@ -710,6 +542,11 @@ const TopicExplorer: React.FC = () => {
   const [hitFilter, setHitFilter] = useState('');
   const [sortKey, setSortKey] = useState<HitSortKey>('rank');
   const [sortDesc, setSortDesc] = useState(false);
+  const [visibleCardCount, setVisibleCardCount] = useState(CARDS_PAGE_SIZE);
+  const [tableLayout, setTableLayout] = useState<'split' | 'stacked'>('split');
+  const [schemaFilter, setSchemaFilter] = useState('');
+  const [schemaView, setSchemaView] = useState<'auto' | 'tree' | 'flat'>('auto');
+  const [collapsedSchemaGroups, setCollapsedSchemaGroups] = useState<Record<string, boolean>>({});
   /**
    * Les avertissements de toutes les passes : ceux de la seule dernière réponse s'effaçaient à la
    * reprise alors qu'ils décrivaient toujours une partie des résultats affichés.
@@ -1151,15 +988,49 @@ const TopicExplorer: React.FC = () => {
    * déjà ramenée — un header que l'échantillon ne porte pas apparaît souvent dans ce qu'on vient
    * de trouver. Aucune requête de plus.
    */
+  const selectedFieldsSet = useMemo(() => new Set(selectedFields), [selectedFields]);
+  const parsedSamples = useMemo(() => {
+    const out: unknown[] = [];
+    for (const s of data?.samples ?? []) {
+      try { out.push(JSON.parse(s.value ?? '')); } catch { /* ignore non-JSON sample */ }
+    }
+    return out;
+  }, [data]);
   const suggestionSource = useMemo(
     () => [...(data?.samples ?? []), ...hits],
     [data, hits]);
   /** Valeurs déjà observées au chemin ou au header choisi — tirées de ces messages. */
   const fieldValues = useMemo(
-    () => (criteria.mode === 'FIELD' ? valuesAtPath(data?.samples ?? [], criteria.field)
+    () => (criteria.mode === 'FIELD' ? valuesAtPathFromParsed(parsedSamples, criteria.field)
       : criteria.mode === 'HEADER' ? valuesAtHeader(suggestionSource, criteria.field)
       : []),
-    [criteria.mode, criteria.field, data, suggestionSource]);
+    [criteria.mode, criteria.field, parsedSamples, suggestionSource]);
+  const promotedColumns = useMemo(() => {
+    if (selectedFields.length > 0) return selectedFields.slice(0, 3);
+    if (pathTarget) return [pathTarget];
+    return [];
+  }, [selectedFields, pathTarget]);
+  const hasNestedSchema = useMemo(
+    () => Object.keys(data?.schema ?? {}).some(k => k.includes('.')),
+    [data],
+  );
+  const effectiveSchemaView: 'tree' | 'flat' = schemaView === 'auto'
+    ? (hasNestedSchema ? 'tree' : 'flat')
+    : schemaView;
+  const schemaTree = useMemo(
+    () => buildSchemaTree(data?.schema ?? {}, schemaFilter),
+    [data, schemaFilter],
+  );
+  const filteredFlatSchema = useMemo(() => {
+    const needle = schemaFilter.trim().toLowerCase();
+    return Object.entries(data?.schema ?? {}).filter(([field, type]) =>
+      !needle || field.toLowerCase().includes(needle) || type.toLowerCase().includes(needle),
+    );
+  }, [data, schemaFilter]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset batch count when result set changes
+    setVisibleCardCount(CARDS_PAGE_SIZE);
+  }, [displayedMessages]);
   const knownHeaderNames = useMemo(
     () => (criteria.mode === 'HEADER' ? headerNames(suggestionSource) : []),
     [criteria.mode, suggestionSource]);
@@ -1335,10 +1206,11 @@ const TopicExplorer: React.FC = () => {
                   index={0}
                   onCopy={copyToClipboard}
                   onFieldClick={toggleField}
-                  selectedFields={selectedFields}
+                  selectedFieldsSet={selectedFieldsSet}
                   highlight={NO_HIGHLIGHT}
                   revealHeaders
                   onCopyLink={copyRecordLink}
+                  alwaysExpanded
                 />
               )}
             </div>
@@ -1404,69 +1276,120 @@ const TopicExplorer: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="inline-flex bg-surface-container border border-outline-variant rounded-md p-0.5">
-                {(['cards', 'table'] as MessageView[]).map(mode => (
-                  <button
-                    key={mode}
-                    onClick={() => changeView(mode)}
-                    aria-pressed={view === mode}
-                    title={mode === 'cards' ? 'Full payload per message' : 'One line per record, details on selection'}
-                    className={`flex items-center gap-1.5 px-3 h-7 text-[12px] font-medium rounded transition-colors ${
-                      view === mode
-                        ? 'bg-surface-container-highest text-on-surface'
-                        : 'text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                      {mode === 'cards' ? 'view_agenda' : 'table_rows'}
-                    </span>
-                    {mode === 'cards' ? 'Cards' : 'Table'}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                {view === 'table' && (
+                  <div className="hidden xl:inline-flex bg-surface-container border border-outline-variant rounded-md p-0.5" role="group" aria-label="Table detail layout">
+                    {(['split', 'stacked'] as const).map(mode => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setTableLayout(mode)}
+                        aria-pressed={tableLayout === mode}
+                        title={mode === 'split' ? 'Side-by-side table and inspector' : 'Stacked table above inspector'}
+                        className={`flex items-center gap-1 px-2.5 h-7 text-[12px] font-medium rounded transition-colors ${
+                          tableLayout === mode
+                            ? 'bg-surface-container-highest text-on-surface'
+                            : 'text-on-surface-variant hover:text-on-surface'
+                        }`}
+                      >
+                        <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
+                          {mode === 'split' ? 'vertical_split' : 'view_stream'}
+                        </span>
+                        {mode === 'split' ? 'Split' : 'Stacked'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="inline-flex bg-surface-container border border-outline-variant rounded-md p-0.5">
+                  {(['cards', 'table'] as MessageView[]).map(mode => (
+                    <button
+                      key={mode}
+                      onClick={() => changeView(mode)}
+                      aria-pressed={view === mode}
+                      title={mode === 'cards' ? 'Full payload per message' : 'One line per record, details on selection'}
+                      className={`flex items-center gap-1.5 px-3 h-7 text-[12px] font-medium rounded transition-colors ${
+                        view === mode
+                          ? 'bg-surface-container-highest text-on-surface'
+                          : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+                        {mode === 'cards' ? 'view_agenda' : 'table_rows'}
+                      </span>
+                      {mode === 'cards' ? 'Cards' : 'Table'}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
 
-          {view === 'table' && displayedMessages.length > 0 && (
-            <MessageTable
-              messages={displayedMessages}
-              highlight={highlight}
-              selected={selectedRank}
-              onSelect={setSelectedRank}
-              sortKey={sortKey}
-              sortDesc={sortDesc}
-              onSort={changeSort}
-            />
-          )}
+          <div className={view === 'table' && tableLayout === 'split' && selectedHit
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start gap-4'
+            : 'space-y-3'}>
+            {view === 'table' && displayedMessages.length > 0 && (
+              <MessageTable
+                messages={displayedMessages}
+                highlight={highlight}
+                selected={selectedRank}
+                onSelect={setSelectedRank}
+                sortKey={sortKey}
+                sortDesc={sortDesc}
+                onSort={changeSort}
+                promotedColumns={promotedColumns}
+              />
+            )}
 
-          <div className="rounded-xl bg-surface-container ring-1 ring-white/[0.045] overflow-hidden">
-            {view === 'cards'
-              ? displayedMessages.map((message, i) => (
-                <MessageCard
-                  key={message.rank}
-                  message={message}
-                  index={i}
-                  onCopy={copyToClipboard}
-                  onFieldClick={toggleField}
-                  selectedFields={selectedFields}
-                  highlight={highlight}
-                  highlightHeader={headerTarget}
-                  highlightPath={pathTarget}
-                  revealHeaders={showHeaders}
-                  fullValue={fullRecords[`${message.partition}-${message.offset}`]}
-                  onLoadFull={loadFullRecord}
-                  loadingFull={loadingRecord === `${message.partition}-${message.offset}`}
-                  onCopyLink={copyRecordLink}
-                />
-              ))
-              : selectedHit ? (
+            <div className={`rounded-xl bg-surface-container ring-1 ring-white/[0.045] overflow-hidden ${
+              view === 'table' && tableLayout === 'split' && selectedHit ? 'xl:max-h-[38rem] xl:overflow-y-auto custom-scrollbar' : ''
+            }`}>
+              {view === 'cards' ? (
+                <>
+                  {displayedMessages.slice(0, visibleCardCount).map((message, i) => (
+                    <MessageCard
+                      key={message.rank}
+                      message={message}
+                      index={i}
+                      onCopy={copyToClipboard}
+                      onFieldClick={toggleField}
+                      selectedFieldsSet={selectedFieldsSet}
+                      highlight={highlight}
+                      highlightHeader={headerTarget}
+                      highlightPath={pathTarget}
+                      revealHeaders={showHeaders}
+                      fullValue={fullRecords[`${message.partition}-${message.offset}`]}
+                      onLoadFull={loadFullRecord}
+                      loadingFull={loadingRecord === `${message.partition}-${message.offset}`}
+                      onCopyLink={copyRecordLink}
+                    />
+                  ))}
+                  {displayedMessages.length > visibleCardCount && (
+                    <div className="flex items-center justify-center gap-3 px-4 py-3 border-t border-outline-variant/40 text-[12px]">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setVisibleCardCount(c => c + CARDS_PAGE_SIZE)}
+                      >
+                        Show {Math.min(CARDS_PAGE_SIZE, displayedMessages.length - visibleCardCount)} more ({displayedMessages.length - visibleCardCount} remaining)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setVisibleCardCount(displayedMessages.length)}
+                      >
+                        Show all ({displayedMessages.length})
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : selectedHit ? (
                 <MessageCard
                   key={selectedHit.rank}
                   message={selectedHit}
                   index={0}
                   onCopy={copyToClipboard}
                   onFieldClick={toggleField}
-                  selectedFields={selectedFields}
+                  selectedFieldsSet={selectedFieldsSet}
                   highlight={highlight}
                   highlightHeader={headerTarget}
                   highlightPath={pathTarget}
@@ -1475,30 +1398,30 @@ const TopicExplorer: React.FC = () => {
                   onLoadFull={loadFullRecord}
                   loadingFull={loadingRecord === `${selectedHit.partition}-${selectedHit.offset}`}
                   onCopyLink={copyRecordLink}
+                  alwaysExpanded
                 />
               ) : displayedMessages.length > 0 ? (
-                /* Une ligne, pas un panneau : l'invitation reste dite, sans réserver sous la table
-                   la hauteur d'une carte que rien n'occupe encore. */
-                <p className="flex items-center gap-1.5 px-1 text-[12px] text-on-surface-variant">
+                <p className="flex items-center gap-1.5 px-3 py-2 text-[12px] text-on-surface-variant">
                   <span aria-hidden="true" className="material-symbols-outlined text-[16px]">touch_app</span>
                   Select a row to read the record
                 </p>
               ) : null}
-            {displayedMessages.length === 0 && (
-              <EmptyState
-                icon="search_off"
-                title={hitFilter.trim() && rankedMessages.length > 0
-                  ? 'No message matches that filter'
-                  : searchActive ? 'No matching messages' : 'No messages in topic'}
-                description={hitFilter.trim() && rankedMessages.length > 0
-                  ? `The filter is applied to the ${rankedMessages.length} messages already fetched — clear it to see them all.`
-                  : searchActive
-                    ? ranCriteria?.direction === 'NEWEST'
-                      ? 'Nothing matched in the records that were scanned. Widen the range, or scan further back.'
-                      : 'Nothing matched in the range that was scanned. Widen the range, or continue scanning.'
-                    : undefined}
-              />
-            )}
+              {displayedMessages.length === 0 && (
+                <EmptyState
+                  icon="search_off"
+                  title={hitFilter.trim() && rankedMessages.length > 0
+                    ? 'No message matches that filter'
+                    : searchActive ? 'No matching messages' : 'No messages in topic'}
+                  description={hitFilter.trim() && rankedMessages.length > 0
+                    ? `The filter is applied to the ${rankedMessages.length} messages already fetched — clear it to see them all.`
+                    : searchActive
+                      ? ranCriteria?.direction === 'NEWEST'
+                        ? 'Nothing matched in the records that were scanned. Widen the range, or scan further back.'
+                        : 'Nothing matched in the range that was scanned. Widen the range, or continue scanning.'
+                      : undefined}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1587,22 +1510,164 @@ const TopicExplorer: React.FC = () => {
 
       {/* Schema Tab */}
       {activeTab === 'schema' && (
-        <Table rowCount={Object.entries(data.schema).length} className="text-sm">
-            <thead>
-              <tr className="bg-surface-container-high/60 border-b border-outline-variant/60">
-                <th className="text-left px-5 py-3 text-[11px] font-bold text-on-surface-variant uppercase tracking-widest">Field</th>
-                <th className="text-right px-5 py-3 text-[11px] font-bold text-on-surface-variant uppercase tracking-widest">Type</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant/40">
-              {Object.entries(data.schema).map(([field, type]) => (
-                <tr key={field} className="hover:bg-surface-container-high/40 transition-colors">
-                  <td className="px-5 py-3 font-medium text-on-surface">{field}</td>
-                  <td className="px-5 py-3 text-right font-mono text-[11px] text-primary/80 uppercase">{type}</td>
-                </tr>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[14rem] max-w-md">
+              <span aria-hidden="true" className="material-symbols-outlined text-on-surface-variant text-[15px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+              <input
+                type="text"
+                value={schemaFilter}
+                onChange={e => setSchemaFilter(e.target.value)}
+                placeholder="Filter schema fields or types…"
+                aria-label="Filter schema fields"
+                className="w-full h-8 pl-8 pr-3 rounded-md bg-surface-container border border-outline-variant text-[12px] text-on-surface placeholder:text-outline focus:outline-hidden focus:border-primary/60"
+              />
+            </div>
+            <div className="inline-flex bg-surface-container border border-outline-variant rounded-md p-0.5" role="group" aria-label="Schema layout">
+              {(['tree', 'flat'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setSchemaView(mode)}
+                  aria-pressed={effectiveSchemaView === mode}
+                  className={`flex items-center gap-1.5 px-3 h-7 text-[12px] font-medium rounded transition-colors ${
+                    effectiveSchemaView === mode
+                      ? 'bg-surface-container-highest text-on-surface'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
+                    {mode === 'tree' ? 'account_tree' : 'view_list'}
+                  </span>
+                  {mode === 'tree' ? 'Tree' : 'Flat'}
+                </button>
               ))}
-            </tbody>
-        </Table>
+            </div>
+          </div>
+
+          {effectiveSchemaView === 'tree' ? (
+            <div className="rounded-xl bg-surface-container ring-1 ring-white/[0.045] p-3 space-y-1">
+              {schemaTree.length === 0 ? (
+                <p className="text-[12px] text-on-surface-variant px-2 py-4 text-center">No schema fields match.</p>
+              ) : (() => {
+                const renderSchemaNode = (node: SchemaTreeNode): React.ReactNode => {
+                  const hasChildren = node.children.length > 0;
+                  const collapsed = Boolean(collapsedSchemaGroups[node.fullPath]) && !schemaFilter.trim();
+                  const isSelected = selectedFieldsSet.has(node.fullPath);
+                  return (
+                    <div key={node.fullPath} className="text-[12px]">
+                      <div className="flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-surface-container-high/50">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {hasChildren ? (
+                            <button
+                              type="button"
+                              onClick={() => setCollapsedSchemaGroups(prev => ({ ...prev, [node.fullPath]: !collapsed }))}
+                              aria-expanded={!collapsed}
+                              aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${node.fullPath}`}
+                              className="inline-flex items-center justify-center min-w-6 min-h-6 rounded hover:bg-surface-container-highest text-on-surface-variant"
+                            >
+                              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
+                                {collapsed ? 'chevron_right' : 'expand_more'}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="w-6 shrink-0" />
+                          )}
+                          <span className="font-mono font-medium text-on-surface truncate" title={node.fullPath}>
+                            {node.name}
+                          </span>
+                          {hasChildren && (
+                            <span className="text-[10px] text-outline font-mono">({node.leafCount})</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {node.type && (
+                            <span className="font-mono text-[11px] text-primary/80 uppercase">{node.type}</span>
+                          )}
+                          {node.type && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => toggleField(node.fullPath)}
+                                className={`min-h-6 px-2 rounded text-[11px] font-medium transition-colors ${
+                                  isSelected
+                                    ? 'bg-primary/20 text-primary'
+                                    : 'text-on-surface-variant hover:text-primary hover:bg-primary/10'
+                                }`}
+                              >
+                                {isSelected ? 'Selected' : '+ SELECT'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCriteria(curr => ({ ...switchMode(curr, 'FIELD'), field: node.fullPath }));
+                                  setActiveTab('samples');
+                                }}
+                                className="min-h-6 px-2 rounded text-[11px] font-medium text-on-surface-variant hover:text-primary hover:bg-primary/10 transition-colors"
+                              >
+                                Search
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {hasChildren && !collapsed && (
+                        <div className="pl-5 ml-3 border-l border-outline-variant/30 space-y-0.5">
+                          {node.children.map(renderSchemaNode)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                };
+                return schemaTree.map(renderSchemaNode);
+              })()}
+            </div>
+          ) : (
+            <Table rowCount={filteredFlatSchema.length} className="text-sm">
+              <thead>
+                <tr className="bg-surface-container-high/60 border-b border-outline-variant/60">
+                  <th className="text-left px-5 py-3 text-[11px] font-bold text-on-surface-variant uppercase tracking-widest">Field</th>
+                  <th className="text-right px-5 py-3 text-[11px] font-bold text-on-surface-variant uppercase tracking-widest">Type</th>
+                  <th className="text-right px-5 py-3 text-[11px] font-bold text-on-surface-variant uppercase tracking-widest">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/40">
+                {filteredFlatSchema.map(([field, type]) => {
+                  const isSelected = selectedFieldsSet.has(field);
+                  return (
+                    <tr key={field} className="hover:bg-surface-container-high/40 transition-colors">
+                      <td className="px-5 py-3 font-mono text-[12px] font-medium text-on-surface">{field}</td>
+                      <td className="px-5 py-3 text-right font-mono text-[11px] text-primary/80 uppercase">{type}</td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleField(field)}
+                            className={`min-h-6 px-2 rounded text-[11px] font-medium transition-colors ${
+                              isSelected ? 'bg-primary/20 text-primary' : 'text-on-surface-variant hover:text-primary hover:bg-primary/10'
+                            }`}
+                          >
+                            {isSelected ? 'Selected' : '+ SELECT'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCriteria(curr => ({ ...switchMode(curr, 'FIELD'), field }));
+                              setActiveTab('samples');
+                            }}
+                            className="min-h-6 px-2 rounded text-[11px] font-medium text-on-surface-variant hover:text-primary hover:bg-primary/10 transition-colors"
+                          >
+                            Search
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          )}
+        </div>
       )}
     </div>
   );

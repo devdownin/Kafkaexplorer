@@ -263,25 +263,17 @@ const TopicSearchPanel: React.FC<Props> = ({
                 maxVisible={12}
               />
             ) : (
-              <Select
+              <Combobox
                 id={FIELD_IDS.field}
                 value={criteria.field}
-                onChange={e => set('field', e.target.value)}
+                onChange={value => set('field', value)}
+                options={schemaPaths}
+                placeholder="Field path, e.g. order.customer.id"
                 aria-label="Field path"
-                aria-invalid={Boolean(errors.field)}
+                invalid={Boolean(errors.field)}
                 aria-describedby={errors.field ? `${FIELD_IDS.field}-error` : undefined}
-                className="w-full"
-              >
-                <option value="">Select a field…</option>
-                {/* Un chemin venu d'un lien (une trace Stream Flow) ou d'un payload que
-                    l'échantillon n'a pas montré n'est pas dans le schéma inféré : l'ajouter à la
-                    liste, plutôt que d'afficher « Select a field… » au-dessus d'une recherche qui,
-                    elle, l'utilise bel et bien. */}
-                {(criteria.field && !schemaPaths.includes(criteria.field)
-                  ? [criteria.field, ...schemaPaths]
-                  : schemaPaths
-                ).map(path => <option key={path} value={path}>{path}</option>)}
-              </Select>
+                maxVisible={14}
+              />
             )}
             <FieldError id={`${FIELD_IDS.field}-error`} message={errors.field} />
           </div>
