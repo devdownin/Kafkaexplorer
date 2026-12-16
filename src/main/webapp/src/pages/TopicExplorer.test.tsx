@@ -249,4 +249,54 @@ describe('Topic Explorer page', () => {
     // Et l'aperçu est bien tronqué : un `title` égal au texte entier dirait que rien n'est rogné.
     expect(previewOf(long).length).toBeLessThan(long.length);
   });
+
+  it('keeps structured JSON tree open with auto-expanded matches and promoted columns on nested payloads', async () => {
+    const user = userEvent.setup();
+    const nested = JSON.stringify({
+      envelope: { version: '2.0' },
+      order: { customer: { address: { city: 'Marseille' } } },
+    });
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url.startsWith(`/api/topic/${encodeURIComponent(TOPIC)}?`)) {
+        return Promise.resolve({
+          status: 200,
+          data: {
+            ...detail(),
+            schema: {
+              'envelope.version': 'STRING',
+              'order.customer.address.city': 'STRING',
+            },
+            samples: [message({ value: nested })],
+          },
+        });
+      }
+      return Promise.resolve({ status: 200, data: {} });
+    });
+
+    await renderAt('');
+    await waitFor(() => expect(screen.getByText(TOPIC)).toBeInTheDocument());
+
+    // Field mode uses Combobox so deep paths can be filtered or typed freely.
+    await user.click(screen.getByRole('button', { name: 'Field' }));
+    const fieldInput = screen.getByLabelText('Field path');
+    await user.type(fieldInput, 'order.customer.address.city');
+    expect(fieldInput).toHaveValue('order.customer.address.city');
+
+    // Schema tab groups nested paths into a filterable tree and supports + SELECT & Search.
+    await user.click(screen.getByRole('button', { name: /Schema \(2 fields\)/i }));
+    await user.type(screen.getByLabelText('Filter schema fields'), 'city');
+    expect(screen.getByText('city')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ SELECT' }));
+
+    // Return to Messages tab -> promoted column renders extracted nested value in the table.
+    await user.click(screen.getByRole('button', { name: /Messages \(1\)/i }));
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('order.customer.address.city')).toBeInTheDocument();
+    expect(within(table).getByText('Marseille')).toBeInTheDocument();
+
+    // Selecting the row renders the structured JSON tree (not raw <pre>) with stats toolbar.
+    const dataRow = table.querySelectorAll('tbody tr')[0];
+    await user.click(dataRow);
+    expect(await screen.findByText(/depth 4/i)).toBeInTheDocument();
+  });
 });
