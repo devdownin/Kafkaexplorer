@@ -41,7 +41,9 @@ deploy/
 *.bat
 .claude/
 .gemini
-.mvn/
+# The wrapper is not used by the image; the retry settings beside it are.
+.mvn/*
+!.mvn/maven.config
 mvnw
 mvnw.cmd
 
