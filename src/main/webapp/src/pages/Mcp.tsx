@@ -120,7 +120,7 @@ const Mcp: FC = () => {
       setOverrides(overridesRes.data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'la console MCP est injoignable');
+      setError(e instanceof Error ? e.message : 'the MCP console is unreachable');
     } finally {
       setLoading(false);
     }
@@ -154,13 +154,13 @@ const Mcp: FC = () => {
     };
   }, [load, paused]);
 
-  if (loading) return <div className="p-6 text-on-surface-variant">Chargement…</div>;
+  if (loading) return <div className="p-6 text-on-surface-variant">Loading…</div>;
   if (error) {
     return (
       <ErrorPanel
         error={{
-          title: 'La console MCP est injoignable',
-          hint: "L'application répond-elle ? Ces endpoints sont ceux de l'application, pas ceux du serveur MCP.",
+          title: 'MCP console is unreachable',
+          hint: 'Is the application responding? These endpoints belong to the application, not the MCP server.',
           raw: error,
         }}
         onRetry={() => void load()}
@@ -173,15 +173,15 @@ const Mcp: FC = () => {
       <PageHeader
         kicker="Agents"
         title="MCP"
-        description="Ce que ce serveur offre à un agent, et ce que les agents en ont fait."
+        description="What this server exposes to an agent, and what agents have done with it."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/mcp/guide" className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-[12px] font-semibold text-primary hover:bg-primary/15">
               <span className="material-symbols-outlined text-[17px]" aria-hidden="true">menu_book</span>
-              Guide Skills & MCP
+              Skills &amp; MCP Guide
             </Link>
             <Button variant={tab === 'catalog' ? 'primary' : 'outline'} onClick={() => setUrl({ tab: 'catalog' })}>
-              Catalogue
+              Catalog
             </Button>
             <Button
               variant={tab === 'supervision' ? 'primary' : 'outline'}
@@ -205,8 +205,8 @@ const Mcp: FC = () => {
       {status && !status.enabled ? (
         <EmptyState
           icon="power_settings_new"
-          title="Le serveur MCP est désactivé"
-          description="explorer.mcp.enabled=false — aucun outil n'est enregistré et aucun endpoint n'écoute. C'est le défaut livré : brancher un modèle sur un cluster est une décision qui se prend."
+          title="MCP server is disabled"
+          description="explorer.mcp.enabled=false — no tool is registered and no endpoint is listening. This is the shipped default: connecting a model to a cluster is an explicit choice."
         />
       ) : tab === 'catalog' ? (
         <CatalogTab
@@ -259,7 +259,7 @@ const OverrideBanner: FC<{ overrides: McpOverrideView[] }> = ({ overrides }) => 
         </span>
         <div className="space-y-1 text-sm">
           <p className="font-medium">
-            {lines.length === 1 ? 'Une dérogation est active' : `${lines.length} dérogations sont actives`}
+            {lines.length === 1 ? 'One override is active' : `${lines.length} overrides are active`}
           </p>
           <ul className="space-y-1 text-xs text-on-surface-variant">
             {lines.map((line) => (
@@ -267,8 +267,8 @@ const OverrideBanner: FC<{ overrides: McpOverrideView[] }> = ({ overrides }) => 
             ))}
           </ul>
           <p className="text-xs text-on-surface-variant">
-            Elles ne s'effacent pas d'elles-mêmes : une expiration rouvrirait la surface à un moment
-            arbitraire, sans que personne le décide.
+            They do not expire automatically: an expiry would reopen the surface at an arbitrary
+            moment without anyone deciding to.
           </p>
         </div>
       </div>
@@ -314,18 +314,18 @@ const OverrideForm: FC<{
   return (
     <form onSubmit={(e) => void submit(e)} className="w-72 space-y-2 text-left">
       <p className="text-xs font-medium">{title}</p>
-      <Field label="Pourquoi ?">
+      <Field label="Why?">
         {(field) => (
           <Input
             {...field}
             autoFocus
             value={reason}
-            placeholder="l'agent boucle sur prod"
+            placeholder="agent is looping on prod"
             onChange={(e) => setReason(e.target.value)}
           />
         )}
       </Field>
-      <Field label="Qui ? (déclaré, non vérifié)">
+      <Field label="Who? (self-declared, unverified)">
         {(field) => (
           <Input {...field} value={actor} onChange={(e) => setActor(e.target.value)} />
         )}
@@ -335,7 +335,7 @@ const OverrideForm: FC<{
           {confirmLabel}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
-          Annuler
+          Cancel
         </Button>
       </div>
     </form>
@@ -372,7 +372,7 @@ const OverrideSwitch: FC<{
       setOpen(false);
       onSwitched();
     } catch (e) {
-      setProblem(refusalMessage(e, 'le levier est injoignable'));
+      setProblem(refusalMessage(e, 'the switch is unreachable'));
     }
   };
 
@@ -414,9 +414,9 @@ const ToolSwitch: FC<{ tool: string; off: boolean; onSwitched: () => void }> = (
   <OverrideSwitch
     endpoint={`/api/mcp/toggle/tool/${tool}`}
     restricted={off}
-    formTitle={`Couper ${tool}`}
-    restrictLabel="Couper"
-    liftLabel="Rétablir"
+    formTitle={`Disable ${tool}`}
+    restrictLabel="Disable"
+    liftLabel="Re-enable"
     onSwitched={onSwitched}
   />
 );
@@ -447,7 +447,7 @@ const ApprovalMint: FC<{ tool: string; clients: McpClientRow[] }> = ({ tool, cli
     } catch (e) {
       setResult({
         token: null, tool: null, boundTo: null, expiresInMinutes: 0,
-        message: refusalMessage(e, 'la frappe est injoignable'),
+        message: refusalMessage(e, 'approval minting is unreachable'),
       });
     }
   };
@@ -456,21 +456,21 @@ const ApprovalMint: FC<{ tool: string; clients: McpClientRow[] }> = ({ tool, cli
     return (
       <div className="max-w-xs space-y-1 text-right">
         <p className="text-[11px] text-on-surface-variant">
-          Un appel, {result.expiresInMinutes} min. Montré une seule fois.
+          One call, {result.expiresInMinutes} min. Shown once.
         </p>
         {/* Ce qui a été frappé, pas ce qui a été demandé : un jeton que n'importe quel porteur
             dépense est un choix réel — un client qui n'a pas encore appelé n'a pas d'identité à
             nommer — et c'est le plus large des deux, donc il se lit. */}
         <p className="text-[11px] text-on-surface-variant">
           {result.boundTo === null
-            ? "Pour n'importe quel appelant."
-            : `Pour ${identityLabel(result.boundTo)} seulement.`}
+            ? 'For any caller.'
+            : `For ${identityLabel(result.boundTo)} only.`}
         </p>
         <code className="block break-all rounded bg-surface-container-high p-1 text-[11px]">
           {result.token}
         </code>
         <Button size="sm" variant="ghost" onClick={() => void copyText(result.token ?? '')}>
-          Copier
+          Copy
         </Button>
       </div>
     );
@@ -480,7 +480,7 @@ const ApprovalMint: FC<{ tool: string; clients: McpClientRow[] }> = ({ tool, cli
     <div className="max-w-xs space-y-1 text-right">
       <div className="flex items-end justify-end gap-2">
         {clients.length > 0 ? (
-          <Field label="Pour" className="w-44">
+          <Field label="For" className="w-44">
             {(field) => (
               <Select
                 {...field}
@@ -492,13 +492,13 @@ const ApprovalMint: FC<{ tool: string; clients: McpClientRow[] }> = ({ tool, cli
                     {identityLabel(client.identity)}
                   </option>
                 ))}
-                <option value="">n'importe quel appelant</option>
+                <option value="">any caller</option>
               </Select>
             )}
           </Field>
         ) : null}
         <Button size="sm" variant="outline" onClick={() => void mint()}>
-          Approuver
+          Approve
         </Button>
       </div>
       {result?.message ? (
@@ -516,34 +516,34 @@ const StatusBanner: FC<{
   <Card className="p-4">
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
       <Badge tone={status.enabled ? 'success' : 'neutral'} dot>
-        {status.enabled ? "À l'écoute" : 'Désactivé'}
+        {status.enabled ? 'Listening' : 'Disabled'}
       </Badge>
       {status.writeSurfaceOpen ? (
-        <Tooltip content={`Outils mutants exposés : ${status.mutatingToolsExposed.join(', ')}`}>
-          <Badge tone="warning">ÉCRITURE ACTIVE</Badge>
+        <Tooltip content={`Exposed mutating tools: ${status.mutatingToolsExposed.join(', ')}`}>
+          <Badge tone="warning">WRITE ENABLED</Badge>
         </Tooltip>
       ) : status.writeSurfaceExists ? (
-        <Tooltip content="Des outils mutants existent et sont retenus. La table du catalogue les nomme, avec le motif.">
-          <Badge tone="success">LECTURE SEULE ⓘ</Badge>
+        <Tooltip content="Mutating tools exist and are withheld. The catalog table lists them with the reason.">
+          <Badge tone="success">READ-ONLY ⓘ</Badge>
         </Tooltip>
       ) : (
         /* « Lecture seule » sur un ensemble vide est vrai et se lit comme « une surface d'écriture
            est retenue » — une garantie à propos d'une garde qui n'a rien à garder. Aucun outil
            mutant n'existe dans cette version, et c'est ce qu'on dit. Le jour où le premier arrive,
            le serveur bascule la branche du dessus tout seul : il interroge le catalogue. */
-        <Tooltip content="Aucun outil mutant n'existe dans cette version : la lecture seule ne retient rien aujourd'hui. Le réglage est la posture pour le jour où le premier arrivera.">
-          <Badge tone="neutral">LECTURE SEULE — AUCUNE ÉCRITURE N'EXISTE ⓘ</Badge>
+        <Tooltip content="No mutating tool exists in this version: read-only mode currently withholds nothing. This setting records your posture for when the first one arrives.">
+          <Badge tone="neutral">READ-ONLY — NO WRITE TOOLS EXIST ⓘ</Badge>
         </Tooltip>
       )}
       <Fact label="Transports" value={status.transports.join(' + ') || '—'} />
       <Fact
         label="Endpoint"
-        value={status.endpoint ?? 'non lié'}
-        hint={status.endpoint ? "adresse locale : substituez l'hôte que vos agents utilisent" : undefined}
+        value={status.endpoint ?? 'unbound'}
+        hint={status.endpoint ? 'local address: substitute the host your agents reach' : undefined}
       />
-      <Fact label="Authentification" value={status.authentication} />
-      <Fact label="Portée topics" value={status.topicScope.join(', ')} />
-      <Fact label="Portée groupes" value={status.groupScope.join(', ')} />
+      <Fact label="Authentication" value={status.authentication} />
+      <Fact label="Topic scope" value={status.topicScope.join(', ')} />
+      <Fact label="Group scope" value={status.groupScope.join(', ')} />
       {status.enabled ? (
         /* Le levier est à côté de l'état qu'il change. Il ne peut que restreindre : la surface
            d'écriture se décide à l'enregistrement des beans, donc un bouton qui prétendrait
@@ -551,9 +551,9 @@ const StatusBanner: FC<{
         <OverrideSwitch
           endpoint="/api/mcp/toggle/readonly"
           restricted={locked}
-          formTitle="Verrouiller la surface en lecture seule"
-          restrictLabel="Verrouiller"
-          liftLabel="Lever le verrou"
+          formTitle="Lock surface read-only"
+          restrictLabel="Lock"
+          liftLabel="Lift lock"
           onSwitched={onSwitched}
         />
       ) : null}
@@ -619,7 +619,7 @@ const CatalogTab: FC<{
       const response = await axios.get<McpSkillDetail>(`/api/mcp/skills/${encodeURIComponent(name)}`);
       setSelectedSkill(response.data);
     } catch {
-      setSkillReadError(`Impossible de charger le SKILL.md : ${name}`);
+      setSkillReadError(`Unable to load SKILL.md: ${name}`);
     } finally {
       setLoadingSkill(null);
     }
@@ -641,12 +641,12 @@ const CatalogTab: FC<{
     <div className="space-y-4">
       <WindowNotice view={catalog} />
 
-      <Field label="Filtrer les outils" className="w-72">
+      <Field label="Filter tools" className="w-72">
         {(field) => (
           <Input
             {...field}
             value={query}
-            placeholder="nom, catégorie ou description"
+            placeholder="name, category, or description"
             onChange={(e) => setQuery(e.target.value)}
           />
         )}
@@ -656,11 +656,11 @@ const CatalogTab: FC<{
         <table className="w-full text-sm">
           <thead className="text-left text-xs uppercase text-on-surface-variant">
             <tr>
-              <th className="p-3">Outil</th>
-              <th className="p-3">Catégorie</th>
-              <th className="p-3">État</th>
-              <th className="p-3">Plafonds</th>
-              <th className="p-3 text-right">Appels</th>
+              <th className="p-3">Tool</th>
+              <th className="p-3">Category</th>
+              <th className="p-3">Status</th>
+              <th className="p-3">Limits</th>
+              <th className="p-3 text-right">Calls</th>
               <th className="p-3 text-right">p95</th>
               <th className="p-3" />
             </tr>
@@ -688,7 +688,7 @@ const CatalogTab: FC<{
                           return next;
                         })}
                     >
-                      {expanded.has(tool.name) ? 'Replier' : 'Tout lire'}
+                      {expanded.has(tool.name) ? 'Collapse' : 'Read full'}
                     </Button>
                   ) : null}
                 </td>
@@ -697,15 +697,15 @@ const CatalogTab: FC<{
                   <VisibilityBadge tool={tool} />
                 </td>
                 <td className="p-3 text-xs text-on-surface-variant">
-                  {tool.defaultBudgetMs !== null ? `${formatDuration(tool.defaultBudgetMs)} par défaut · ` : ''}
-                  {tool.hardMaxRecords !== null ? `${tool.hardMaxRecords} enreg. · ` : ''}
-                  {tool.hardMaxRows !== null ? `${formatNumber(tool.hardMaxRows)} lignes · ` : ''}
+                  {tool.defaultBudgetMs !== null ? `${formatDuration(tool.defaultBudgetMs)} default · ` : ''}
+                  {tool.hardMaxRecords !== null ? `${tool.hardMaxRecords} records · ` : ''}
+                  {tool.hardMaxRows !== null ? `${formatNumber(tool.hardMaxRows)} rows · ` : ''}
                   {formatBytes(tool.hardMaxBytes)}
                 </td>
                 <td className="p-3 text-right text-xs">
                   {formatNumber(tool.calls)}
                   {tool.denied > 0 ? (
-                    <span className="text-error"> dont {formatNumber(tool.denied)} refusés</span>
+                    <span className="text-error"> ({formatNumber(tool.denied)} denied)</span>
                   ) : null}
                 </td>
                 <td className="p-3 text-right text-xs">
@@ -717,7 +717,7 @@ const CatalogTab: FC<{
                         l'air disponible et répond 403 apprend à se méfier de l'écran. */}
                     {tool.visibility.state !== 'HIDDEN' && tryItEnabled ? (
                       <Button size="sm" variant="outline" onClick={() => setTrying(tool)}>
-                        Essayer
+                        Try
                       </Button>
                     ) : null}
                     {tool.visibility.state === 'EXPOSED_WITH_APPROVAL' ? (
@@ -740,14 +740,14 @@ const CatalogTab: FC<{
 
       <Card className="p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-medium">Resources et Prompts MCP</h3>
+          <h3 className="text-sm font-medium">MCP Resources &amp; Prompts</h3>
           <p className="text-xs text-on-surface-variant">
-            Surface réellement enregistrée par Spring AI. Les Resources sont des instantanés
-            bornés ; les Prompts décrivent des procédures, sans exécuter eux-mêmes d'outils.
+            Surface actually registered by Spring AI. Resources are bounded snapshots;
+            Prompts describe procedures without executing tools themselves.
           </p>
         </div>
         {surfaces.length === 0 ? (
-          <p className="text-xs text-on-surface-variant">Aucune Resource ou Prompt exposé.</p>
+          <p className="text-xs text-on-surface-variant">No Resource or Prompt exposed.</p>
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
             {surfaces.map((surface) => (
@@ -769,15 +769,15 @@ const CatalogTab: FC<{
         <div>
           <h3 className="text-sm font-medium">Agent Skills</h3>
           <p className="text-xs text-on-surface-variant">
-            Procédures versionnées, distribuées comme ressources MCP en lecture seule.
-            Les clients qui ne gèrent pas encore l'extension Skills peuvent récupérer
-            un SKILL.md depuis son URI ; la lecture ne l'active pas automatiquement.
+            Versioned procedures distributed as read-only MCP resources.
+            Clients that do not yet support the Skills extension can fetch a SKILL.md
+            from its URI; reading it does not activate it automatically.
           </p>
         </div>
         {skillsUnavailable ? (
-          <p className="text-xs text-warning">Le catalogue de Skills est indisponible sur ce serveur.</p>
+          <p className="text-xs text-warning">The Skills catalog is unavailable on this server.</p>
         ) : skills.length === 0 ? (
-          <p className="text-xs text-on-surface-variant">Aucun skill publié.</p>
+          <p className="text-xs text-on-surface-variant">No skills published.</p>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {skills.map((skill) => (
@@ -795,14 +795,14 @@ const CatalogTab: FC<{
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => void inspectSkill(skill.name)}>
-                    {selectedSkill?.skill.name === skill.name ? 'Masquer' : 'Voir le SKILL.md'}
+                    {selectedSkill?.skill.name === skill.name ? 'Hide' : 'View SKILL.md'}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => void copyText(skill.uri)}>
-                    Copier l'URI
+                    Copy URI
                   </Button>
                 </div>
                 {loadingSkill === skill.name ? (
-                  <p className="text-xs text-on-surface-variant">Chargement du skill…</p>
+                  <p className="text-xs text-on-surface-variant">Loading skill…</p>
                 ) : null}
               </div>
             ))}
@@ -814,15 +814,15 @@ const CatalogTab: FC<{
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-mono text-xs font-medium">{selectedSkill.skill.name}/SKILL.md</h4>
               <Button size="sm" variant="outline" onClick={() => void copyText(selectedSkill.content)}>
-                Copier le contenu
+                Copy content
               </Button>
             </div>
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-surface-container-high p-3 text-xs">
               {selectedSkill.content}
             </pre>
             <p className="text-xs text-on-surface-variant">
-              Installez le fichier dans le répertoire de skills pris en charge par votre client.
-              L'empreinte SHA-256 ci-dessus permet de contrôler l'intégrité du contenu.
+              Install this file in the skills directory supported by your client.
+              The SHA-256 digest above lets you verify content integrity.
             </p>
           </div>
         ) : null}
@@ -830,13 +830,13 @@ const CatalogTab: FC<{
 
       <Card className="p-4 space-y-3">
         <div className="flex items-center gap-3">
-          <h3 className="text-sm font-medium">Configuration client</h3>
+          <h3 className="text-sm font-medium">Client configuration</h3>
           <Field label="Client" className="w-52">
             {(field) => (
               <Select {...field} value={client} onChange={(e) => setClient(e.target.value)}>
                 <option value="claude-code">Claude Code</option>
                 <option value="claude-desktop">Claude Desktop</option>
-                <option value="generic">Générique (JSON)</option>
+                <option value="generic">Generic (JSON)</option>
               </Select>
             )}
           </Field>
@@ -844,12 +844,12 @@ const CatalogTab: FC<{
         {config ? (
           <>
             <p className="text-xs text-on-surface-variant">
-              À placer dans : <code>{config.format}</code>. Aucun jeton n'est inséré ici
+              Place in: <code>{config.format}</code>. No token is inserted here
               {config.tokenHint ? ` — ${config.tokenHint}` : '.'}
             </p>
             <pre className="overflow-x-auto rounded bg-surface-container-high p-3 text-xs">{config.snippet}</pre>
             <Button size="sm" variant="outline" onClick={() => void copyText(config.snippet)}>
-              Copier
+              Copy
             </Button>
           </>
         ) : null}
@@ -857,9 +857,9 @@ const CatalogTab: FC<{
 
       {!tryItEnabled ? (
         <p className="text-xs text-on-surface-variant">
-          Exécuter un outil depuis la console est désactivé (<code>explorer.mcp.console.allow-try-it</code>).
-          C'est le défaut : cet endpoint exécute le vrai outil sur une URL applicative qui ne porte
-          aucune authentification, donc l'ouvrir contournerait ce qui protège l'endpoint MCP lui-même.
+          Running a tool from the console is disabled (<code>explorer.mcp.console.allow-try-it</code>).
+          This is the default: this endpoint runs the real tool on an application URL that carries
+          no authentication, so enabling it would bypass what protects the MCP endpoint itself.
         </p>
       ) : null}
 
@@ -876,9 +876,9 @@ const CatalogTab: FC<{
  * YAML. La ligne répond avant.
  */
 const VisibilityBadge: FC<{ tool: McpToolRow }> = ({ tool }) => {
-  if (tool.visibility.state === 'EXPOSED') return <Badge tone="success">Exposé</Badge>;
+  if (tool.visibility.state === 'EXPOSED') return <Badge tone="success">Exposed</Badge>;
   const tone = tool.visibility.state === 'HIDDEN' ? 'neutral' : 'warning';
-  const label = tool.visibility.state === 'HIDDEN' ? 'Masqué' : 'Approbation';
+  const label = tool.visibility.state === 'HIDDEN' ? 'Hidden' : 'Approval';
   return (
     <Tooltip content={tool.visibility.reason ?? ''}>
       <Badge tone={tone}>
@@ -905,7 +905,7 @@ const TryPanel: FC<{ tool: McpToolRow; onClose: () => void }> = ({ tool, onClose
     try {
       parsed = JSON.parse(args || '{}');
     } catch {
-      setInvalid('Ce ne sont pas des arguments JSON valides.');
+      setInvalid('Not valid JSON arguments.');
       return;
     }
     setInvalid(null);
@@ -923,7 +923,7 @@ const TryPanel: FC<{ tool: McpToolRow; onClose: () => void }> = ({ tool, onClose
       isError: true,
       jsonRpcErrorCode: null,
       message: explainHttpRefusal(res.status, readCredential() !== null)
-        ?? `le serveur a répondu ${res.status}`,
+        ?? `the server responded ${res.status}`,
       structuredContent: null,
     });
   };
@@ -933,12 +933,12 @@ const TryPanel: FC<{ tool: McpToolRow; onClose: () => void }> = ({ tool, onClose
       <div className="flex items-center justify-between">
         <h3 className="font-mono text-sm">{tool.name}</h3>
         <Button size="sm" variant="ghost" onClick={onClose}>
-          Fermer
+          Close
         </Button>
       </div>
       <p className="text-xs text-on-surface-variant">
-        L'appel passe par la même garde et le même chemin qu'un agent, et il est journalisé
-        <code> origin: CONSOLE</code> : il compte dans la charge, il ne se confond pas avec un agent.
+        The call goes through the same guards and path as an agent, and is logged with
+        <code> origin: CONSOLE</code>: it counts toward load without being confused with an agent.
       </p>
       <Field label="Arguments (JSON)" error={invalid ?? undefined}>
         {(field) => (
@@ -952,7 +952,7 @@ const TryPanel: FC<{ tool: McpToolRow; onClose: () => void }> = ({ tool, onClose
         )}
       </Field>
       <Button size="sm" onClick={() => void run()}>
-        Exécuter
+        Run
       </Button>
       {result ? (
         <pre className="max-h-80 overflow-auto rounded bg-surface-container-high p-3 text-xs">
@@ -995,7 +995,7 @@ const ReplayPanel: FC = () => {
         authHeaders(readCredential()));
       setReplay(res.data);
     } catch (e) {
-      setProblem(refusalMessage(e, "le topic d'audit est injoignable"));
+      setProblem(refusalMessage(e, 'the audit topic is unreachable'));
     } finally {
       setBusy(false);
     }
@@ -1004,7 +1004,7 @@ const ReplayPanel: FC = () => {
   if (!open) {
     return (
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        Rejouer depuis le topic d'audit
+        Replay from audit topic
       </Button>
     );
   }
@@ -1012,16 +1012,16 @@ const ReplayPanel: FC = () => {
   return (
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Dernières (heures)" className="w-36">
+        <Field label="Last (hours)" className="w-36">
           {(field) => (
             <Input {...field} type="number" min={1} value={hours} onChange={(e) => setHours(e.target.value)} />
           )}
         </Field>
         <Button size="sm" disabled={busy} onClick={() => void run()}>
-          Rejouer
+          Replay
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-          Fermer
+          Close
         </Button>
       </div>
 
@@ -1061,27 +1061,27 @@ const CallDetail: FC<{ call: McpCallView }> = ({ call }) => {
   return (
     <div className="grid gap-3 text-xs sm:grid-cols-2">
       <div className="space-y-1">
-        <Fact label="Corrélation" value={call.correlationId} />
-        <Fact label="Client" value={call.clientInfo ?? 'non déclaré'} />
+        <Fact label="Correlation" value={call.correlationId} />
+        <Fact label="Client" value={call.clientInfo ?? 'undeclared'} />
         <Fact
-          label="Arrêt"
-          value={call.stopReason ?? "cet outil ne porte pas d'enveloppe"}
+          label="Stop reason"
+          value={call.stopReason ?? 'this tool carries no coverage envelope'}
           hint={
             call.stopReason && call.stopReason !== 'EXHAUSTED'
-              ? "un résultat vide veut dire « pas trouvé dans ce qui a été lu », pas « n'existe pas »"
+              ? 'an empty result means "not found in what was read", not "does not exist"'
               : undefined
           }
         />
-        <Fact label="Sortie" value={call.outputBytes.measured
+        <Fact label="Output" value={call.outputBytes.measured
           ? formatBytes(call.outputBytes.value ?? 0)
-          : (call.outputBytes.reason ?? 'non mesurée')} />
+          : (call.outputBytes.reason ?? 'not measured')} />
       </div>
       <div className="space-y-1">
         <div className="text-xs uppercase tracking-wide text-on-surface-variant">
-          Arguments (rédigés par la garde)
+          Arguments (redacted by guard)
         </div>
         {params.length === 0 ? (
-          <p className="text-on-surface-variant">aucun argument</p>
+          <p className="text-on-surface-variant">no arguments</p>
         ) : (
           <pre className="max-h-40 overflow-auto rounded bg-surface-container-high p-2 text-[11px]">
             {params.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}
@@ -1134,8 +1134,8 @@ const CredentialCard: FC = () => {
     if (!writeCredential(draft)) {
       // Le stockage a refusé — navigation privée, politique d'entreprise. Le dire, plutôt que
       // d'afficher un jeton enregistré qui ne l'est pas.
-      setProblem('ce navigateur refuse de retenir le jeton (navigation privée ?) : les leviers '
-        + 'resteront refusés tant qu’il ne sera pas retenu.');
+      setProblem('this browser refused to hold the token (private browsing?): switches '
+        + 'will keep being rejected until it can be stored.');
       return;
     }
     setProblem(null);
@@ -1148,31 +1148,31 @@ const CredentialCard: FC = () => {
   return (
     <Card className="p-4">
       <div className="mb-2 flex items-center gap-2">
-        <h3 className="text-sm font-medium">Jeton MCP</h3>
+        <h3 className="text-sm font-medium">MCP Token</h3>
         <Badge tone={held === null ? 'warning' : 'success'}>
-          {held === null ? 'aucun jeton' : `retenu ${hint ?? ''}`}
+          {held === null ? 'no token' : `held ${hint ?? ''}`}
         </Badge>
       </div>
       <p className="mb-3 text-xs text-on-surface-variant">
-        Les gestes qui changent l’état — verrou lecture seule, extinction d’un outil, quarantaine,
-        frappe d’approbation, replay — demandent <span className="font-mono">
-        explorer.mcp.auth-token</span>. Les lectures de cet écran n’en ont pas besoin. Le jeton est
-        retenu le temps de cet onglet et part avec lui ; il n’est jamais réaffiché.
+        State-changing actions — read-only lock, tool disable, quarantine, approval minting,
+        replay — require <span className="font-mono">explorer.mcp.auth-token</span>. Read-only
+        views on this screen do not. The token is held for the lifetime of this tab and leaves with
+        it; it is never displayed again.
       </p>
       {held === null ? (
         <form onSubmit={save} className="flex flex-wrap items-end gap-2">
-          <Field label="Jeton" className="w-72">
+          <Field label="Token" className="w-72">
             {(field) => (
               <PasswordInput
                 {...field}
                 value={draft}
-                placeholder="le même que EXPLORER_MCP_AUTH_TOKEN"
+                placeholder="same as EXPLORER_MCP_AUTH_TOKEN"
                 onChange={(e) => setDraft(e.target.value)}
               />
             )}
           </Field>
           <Button size="sm" type="submit" disabled={draft.trim() === ''}>
-            Retenir
+            Hold
           </Button>
         </form>
       ) : (
@@ -1184,7 +1184,7 @@ const CredentialCard: FC = () => {
             setHeld(null);
           }}
         >
-          Oublier
+          Forget
         </Button>
       )}
       {problem ? <p className="mt-2 text-xs text-error">{problem}</p> : null}
@@ -1208,7 +1208,7 @@ const SupervisionTab: FC<SupervisionProps> = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <Field label="Fenêtre" className="w-32">
+        <Field label="Window" className="w-32">
           {(field) => (
             <Select {...field} value={win} onChange={(e) => onWindow(e.target.value as McpWindow)}>
               {WINDOWS.map((w) => (
@@ -1230,7 +1230,7 @@ const SupervisionTab: FC<SupervisionProps> = ({
             URL.revokeObjectURL(url);
           }}
         >
-          Exporter en CSV
+          Export CSV
         </Button>
       </div>
 
@@ -1248,45 +1248,45 @@ const SupervisionTab: FC<SupervisionProps> = ({
             entre « appels » et « refusés », alors que c'est le seul des trois qui ne se règle pas
             dans le YAML. */}
         <Stat
-          label="Appels"
+          label="Calls"
           value={formatNumber(stats.calls)}
           hint={
             share === null
-              ? 'aucun appel dans cette fenêtre'
-              : `dont ${formatNumber(stats.denied)} refusés (${share.toFixed(1)} %) et ${formatNumber(stats.errors)} en erreur`
+              ? 'no calls in this window'
+              : `${formatNumber(stats.denied)} denied (${share.toFixed(1)}%) and ${formatNumber(stats.errors)} errors`
           }
           tone={stats.errors > 0 ? 'error' : stats.denied > 0 ? 'warning' : 'none'}
         />
         <Stat
-          label="Latence"
+          label="Latency"
           value={<MeasuredValue value={stats.p95Ms} unit="ms" />}
           hint={
             <>
               p50 <MeasuredValue value={stats.p50Ms} unit="ms" /> · max{' '}
               <MeasuredValue value={stats.maxMs} unit="ms" />
-              {stats.slowestTool ? ` · le plus lent : ${stats.slowestTool}` : ''}
+              {stats.slowestTool ? ` · slowest: ${stats.slowestTool}` : ''}
             </>
           }
         />
         <Stat
-          label="Charge induite"
-          value={<MeasuredValue value={stats.recordsScanned} unit="enreg." />}
-          hint={<>sortie : <MeasuredValue value={stats.outputBytes} format={formatBytes} /></>}
+          label="Induced load"
+          value={<MeasuredValue value={stats.recordsScanned} unit="records" />}
+          hint={<>output: <MeasuredValue value={stats.outputBytes} format={formatBytes} /></>}
         />
         <Stat
           label="Clients"
           value={formatNumber(stats.activeIdentities)}
-          hint="identités distinctes — reconstruites côté écran, le transport HTTP est sans état"
+          hint="distinct identities — reconstructed client-side, HTTP transport is stateless"
         />
       </div>
 
       {stats.topTools.length > 0 ? (
         <Card className="p-4">
-          <h3 className="mb-2 text-sm font-medium">Outils les plus appelés</h3>
+          <h3 className="mb-2 text-sm font-medium">Most called tools</h3>
           <ul className="space-y-1 text-xs">
             {stats.topTools.map((tool) => (
               <li key={tool.tool}>
-                <span className="font-mono">{tool.tool}</span> — {formatNumber(tool.calls)} appels
+                <span className="font-mono">{tool.tool}</span> — {formatNumber(tool.calls)} calls
               </li>
             ))}
           </ul>
@@ -1295,22 +1295,22 @@ const SupervisionTab: FC<SupervisionProps> = ({
 
       {stats.denialsByCode.length > 0 ? (
         <Card className="p-4">
-          <h3 className="mb-2 text-sm font-medium">Refusé, et pourquoi</h3>
+          <h3 className="mb-2 text-sm font-medium">Denied, and why</h3>
           <ul className="space-y-1 text-xs">
             {stats.denialsByCode.map((denial) => {
               // Le code vient de KIP-1318 : un agent entraîné dessus le lit, un opérateur non.
               const why = explainDenial(denial.jsonRpcErrorCode, denial.guard);
               return (
                 <li key={`${denial.jsonRpcErrorCode}-${denial.guard}`}>
-                  <span className="font-mono">{denial.jsonRpcErrorCode}</span> · garde{' '}
+                  <span className="font-mono">{denial.jsonRpcErrorCode}</span> · guard{' '}
                   <span className="font-mono">{denial.guard}</span> —{' '}
-                  {formatNumber(denial.count)} fois
+                  {formatNumber(denial.count)} times
                   {why ? (
                     <>
                       <div className="text-on-surface-variant">{why.sentence}</div>
                       {why.setting ? (
                         <div className="text-on-surface-variant">
-                          se règle dans <span className="font-mono">{why.setting}</span>
+                          configured in <span className="font-mono">{why.setting}</span>
                         </div>
                       ) : null}
                     </>
@@ -1324,7 +1324,7 @@ const SupervisionTab: FC<SupervisionProps> = ({
 
       <Card className="p-3">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Outil" className="w-48">
+          <Field label="Tool" className="w-48">
             {(field) => (
               <Input
                 {...field}
@@ -1333,20 +1333,20 @@ const SupervisionTab: FC<SupervisionProps> = ({
               />
             )}
           </Field>
-          <Field label="Verdict" className="w-36">
+          <Field label="Outcome" className="w-36">
             {(field) => (
             <Select {...field} value={filters.outcome} onChange={(e) => onFilters({ ...filters, outcome: e.target.value })}>
-              <option value="">tous</option>
+              <option value="">all</option>
               <option value="OK">OK</option>
-              <option value="DENIED">refusés</option>
-              <option value="ERROR">erreurs</option>
+              <option value="DENIED">denied</option>
+              <option value="ERROR">errors</option>
             </Select>
             )}
           </Field>
-          <Field label="Origine" className="w-36">
+          <Field label="Origin" className="w-36">
             {(field) => (
             <Select {...field} value={filters.origin} onChange={(e) => onFilters({ ...filters, origin: e.target.value })}>
-              <option value="">toutes</option>
+              <option value="">all</option>
               <option value="AGENT">agent</option>
               <option value="CONSOLE">console</option>
               <option value="PROMPT">prompt</option>
@@ -1354,7 +1354,7 @@ const SupervisionTab: FC<SupervisionProps> = ({
             )}
           </Field>
           <Button size="sm" variant="ghost" onClick={() => onFilters({ ...EMPTY_FILTERS })}>
-            Réinitialiser
+            Reset
           </Button>
         </div>
       </Card>
@@ -1366,27 +1366,27 @@ const SupervisionTab: FC<SupervisionProps> = ({
       >
         {paused ? (
           <p className="px-3 pt-2 text-[11px] text-on-surface-variant">
-            Rafraîchissement en pause pendant la lecture.
+            Refresh paused while reading.
           </p>
         ) : null}
         {calls.length === 0 ? (
           <EmptyState
             icon="inbox"
-            title="Aucun appel dans cette fenêtre"
-            description="Ce n'est pas la même chose qu'un serveur inactif : le serveur écoute, aucun client ne l'a appelé sur cette période."
+            title="No calls in this window"
+            description="This is not the same as an idle server: the server is listening, no client called it during this period."
           />
         ) : (
           <table className="w-full text-xs">
             <thead className="text-left uppercase text-on-surface-variant">
               <tr>
-                <th className="p-2">Horodatage</th>
-                <th className="p-2">Origine</th>
-                <th className="p-2">Identité</th>
-                <th className="p-2">Outil</th>
-                <th className="p-2">Verdict</th>
-                <th className="p-2 text-right">Durée</th>
-                <th className="p-2 text-right">Lu</th>
-                <th className="p-2 text-center">Couverture</th>
+                <th className="p-2">Timestamp</th>
+                <th className="p-2">Origin</th>
+                <th className="p-2">Identity</th>
+                <th className="p-2">Tool</th>
+                <th className="p-2">Outcome</th>
+                <th className="p-2 text-right">Duration</th>
+                <th className="p-2 text-right">Read</th>
+                <th className="p-2 text-center">Coverage</th>
               </tr>
             </thead>
             <tbody>
@@ -1400,7 +1400,7 @@ const SupervisionTab: FC<SupervisionProps> = ({
                       onClick={() => setOpenCall(open ? null : call.correlationId)}
                     >
                       <td className="p-2 font-mono">
-                        {new Date(call.startedAt).toLocaleTimeString('fr-FR')}
+                        {new Date(call.startedAt).toLocaleTimeString('en-US', { hour12: false })}
                       </td>
                       <td className="p-2">{call.origin.toLowerCase()}</td>
                       <td className="p-2 font-mono" title={call.identity ?? undefined}>
@@ -1448,16 +1448,16 @@ const SupervisionTab: FC<SupervisionProps> = ({
                     {identityLabel(client.identity)}
                   </span>
                   {client.clientInfo ? ` — ${client.clientInfo}` : ''} ·{' '}
-                  {formatNumber(client.calls)} appels
+                  {formatNumber(client.calls)} calls
                 </span>
                 {/* Le levier le plus utile en incident : « cet agent boucle » se règle en coupant
                     l'identité, pas l'outil — il en appellerait un autre. */}
                 <OverrideSwitch
                   endpoint={`/api/mcp/quarantine/${encodeURIComponent(client.identity)}`}
                   restricted={quarantined.has(client.identity)}
-                  formTitle={`Mettre ${identityLabel(client.identity)} en quarantaine`}
-                  restrictLabel="Quarantaine"
-                  liftLabel="Relâcher"
+                  formTitle={`Quarantine ${identityLabel(client.identity)}`}
+                  restrictLabel="Quarantine"
+                  liftLabel="Release"
                   onSwitched={onSwitched}
                 />
               </li>

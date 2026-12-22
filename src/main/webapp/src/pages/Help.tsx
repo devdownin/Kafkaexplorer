@@ -590,12 +590,12 @@ GROUP BY window_start, window_end`}
           <Card padding="md" className="space-y-3">
             <h3 className="text-[13px] font-semibold text-on-surface flex items-center gap-2">
               <span className="material-symbols-outlined text-primary text-[18px]">menu_book</span>
-              <Link to="/mcp/guide" className="text-primary hover:underline">Guide Skills & Services MCP</Link>
+              <Link to="/mcp/guide" className="text-primary hover:underline">Skills &amp; MCP Services Guide</Link>
             </h3>
             <p className="text-[12px] text-on-surface-variant leading-relaxed">
-              Un parcours pédagogique pour distinguer Skill, Tool, Resource et Prompt.
-              Le graphe interactif relie l'orchestration documentée de Kex-anHarness aux services KafkaExplorer,
-              sans confondre architecture et traces d'exécution.
+              A hands-on walkthrough separating Skill, Tool, Resource, and Prompt.
+              The interactive graph connects Kex-anHarness&apos;s documented orchestration to KafkaExplorer services,
+              without confusing architecture with live execution traces.
             </p>
           </Card>
           <Card padding="md" className="space-y-3">

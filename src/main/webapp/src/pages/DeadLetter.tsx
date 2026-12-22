@@ -6,8 +6,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import ErrorBanner from '../components/ErrorBanner';
 import {
-  PageHeader, Stat, Badge, Button, EmptyState, Select, Tooltip, HelpTip, Input, SortButton,
-  Table, TableHead, TableBody, TableRow, Th, Td, StatGridSkeleton, TableSkeleton,
+  PageHeader, Badge, Button, EmptyState, Select, Tooltip, HelpTip, Input, SortButton,
+  Table, TableHead, TableBody, TableRow, Th, Td, TableSkeleton,
 } from '../components/ui';
 import Sparkline from '../components/dashboard/Sparkline';
 import ShareSparkline from '../components/deadletter/ShareSparkline';
@@ -406,94 +406,117 @@ const DeadLetter: React.FC = () => {
   const effectiveRefresh = activityRefreshChoice(refresh);
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="p-3 md:px-6 md:py-4 space-y-3">
       <PageHeader
-        kicker="Observe"
-        title="Dead letter & retry"
-        description={
-          'Every dead-letter and retry topic the cluster names, with what landed in it and what share '
-          + 'of its source that represents. Traffic here is loss, so a quiet queue is the good news.'
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Dead letter &amp; retry
+            <HelpTip
+              label="About dead letter and retry supervision"
+              placement="bottom"
+              content="Every dead-letter and retry topic the cluster names, with what landed in it and what share of its source that represents. Traffic here is loss, so a quiet queue is the good news."
+            />
+          </span>
         }
+        className="items-center"
         actions={
-          <>
-            <Select
-              aria-label="Window"
-              value={window_.id}
-              onChange={e => changeWindow(e.target.value)}
-              className="w-[9.5rem]"
-            >
-              {ACTIVITY_WINDOWS.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
-            </Select>
-            <Select
-              aria-label="Auto-refresh"
-              value={effectiveRefresh}
-              onChange={e => changeRefresh(e.target.value)}
-              className="w-[9.5rem]"
-            >
-              {ACTIVITY_REFRESH_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-              <option value={REFRESH_OFF}>Off</option>
-            </Select>
-            <Button variant="secondary" onClick={toggleScale} title="Vertical scale of the arrivals curve">
-              {scale === 'log' ? 'Log scale' : 'Linear scale'}
-            </Button>
-            <Button variant="secondary" icon="refresh" onClick={() => setReloadToken(n => n + 1)}>
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+            {/* Quand les chiffres ont été lus, et ce que la page fera ensuite. */}
+            <span className="text-[11px] text-on-surface-variant tabular-nums">
+              {describeRefreshStatus(effectiveRefresh, fetchedAt, now)}
+            </span>
+            <div className="flex items-center gap-1.5 text-[12px] text-on-surface-variant">
+              <label htmlFor="dead-letter-refresh">Auto-refresh</label>
+              <Select
+                id="dead-letter-refresh"
+                value={effectiveRefresh}
+                onChange={e => changeRefresh(e.target.value)}
+                className="h-8 w-auto"
+              >
+                {ACTIVITY_REFRESH_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                <option value={REFRESH_OFF}>Off</option>
+              </Select>
+            </div>
+            <Button variant="secondary" size="sm" icon="refresh" onClick={() => setReloadToken(n => n + 1)}>
               Refresh
             </Button>
             <Link
               to="/flow-studio?view=aqueduct"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
               title="Open Bioluminescent Aqueduct to monitor live DLQ spillways"
             >
               <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
               Live flow
             </Link>
-          </>
+          </div>
         }
       />
-
-      {/* Quand les chiffres ont été lus, et ce que la page fera ensuite. L'un sans l'autre ne
-          répond pas : « il y a 4 min » sans la cadence laisse croire à une panne. */}
-      <p className="text-[12px] text-on-surface-variant -mt-3">
-        {describeRefreshStatus(effectiveRefresh, fetchedAt, now)}
-      </p>
 
       {error && <ErrorBanner message={error} onRetry={() => setReloadToken(n => n + 1)} />}
 
       {loading ? (
-        <StatGridSkeleton count={4} />
+        <div className="kse-surface h-[68px] skeleton-shimmer" aria-hidden="true" />
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <Stat
-            label="Queues watched"
-            value={summary.topics}
-            icon="report"
-            hint={`${summary.deadLetter} dead letter · ${summary.retry} retry`}
-          />
-          <Stat
-            label="Receiving"
-            value={summary.receiving}
-            icon="trending_up"
-            tone={summary.receiving > 0 ? 'warning' : 'success'}
-            hint={
-              summary.measured < summary.topics
-                ? `${summary.topics - summary.measured} not measured`
-                : `over the last ${formatSpan(window_.windowMs)}`
-            }
-          />
-          <Stat
-            label="Surging"
-            value={summary.surging}
-            icon="priority_high"
-            tone={summary.surging > 0 ? 'error' : 'none'}
-            hint="filling faster than their own median"
-          />
-          <Stat
-            label="Messages"
-            value={summary.messages.toLocaleString()}
-            icon="inbox"
-            hint={summary.unpaired > 0 ? `${summary.unpaired} queue(s) without a paired source` : 'across every queue'}
-          />
-        </div>
+        <section aria-label="Dead letter overview" className="kse-surface overflow-hidden">
+          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-outline-variant/40">
+            <div className="kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent">
+              <p className="text-[11px] font-medium text-on-surface-variant">Queues watched</p>
+              <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+                {summary.topics}
+              </p>
+              <p
+                className="text-[11px] text-on-surface-variant truncate"
+                title={`${summary.deadLetter} dead letter · ${summary.retry} retry`}
+              >
+                {summary.deadLetter} dead letter · {summary.retry} retry
+              </p>
+            </div>
+
+            <div className={`kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent border-t-2 ${
+              summary.receiving > 0 ? 'border-t-warning/70' : 'border-t-success/70'
+            }`}>
+              <p className="text-[11px] font-medium text-on-surface-variant">Receiving</p>
+              <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+                {summary.receiving}
+              </p>
+              <p
+                className="text-[11px] text-on-surface-variant truncate"
+                title={summary.measured < summary.topics
+                  ? `${summary.topics - summary.measured} not measured`
+                  : `over the last ${formatSpan(window_.windowMs)}`}
+              >
+                {summary.measured < summary.topics
+                  ? `${summary.topics - summary.measured} not measured`
+                  : `over the last ${formatSpan(window_.windowMs)}`}
+              </p>
+            </div>
+
+            <div className={`kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent ${
+              summary.surging > 0 ? 'border-t-2 border-t-error/70 bg-error/5' : ''
+            }`}>
+              <p className="text-[11px] font-medium text-on-surface-variant">Surging</p>
+              <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+                {summary.surging}
+              </p>
+              <p className="text-[11px] text-on-surface-variant truncate" title="filling faster than their own median">
+                filling faster than their own median
+              </p>
+            </div>
+
+            <div className="kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent">
+              <p className="text-[11px] font-medium text-on-surface-variant">Messages</p>
+              <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+                {summary.messages.toLocaleString()}
+              </p>
+              <p
+                className="text-[11px] text-on-surface-variant truncate"
+                title={summary.unpaired > 0 ? `${summary.unpaired} queue(s) without a paired source` : 'across every queue'}
+              >
+                {summary.unpaired > 0 ? `${summary.unpaired} queue(s) without a paired source` : 'across every queue'}
+              </p>
+            </div>
+          </div>
+        </section>
       )}
 
       {activityError && (
@@ -532,13 +555,33 @@ const DeadLetter: React.FC = () => {
               placeholder="Filter by queue or source…"
               value={filter}
               onChange={e => { setFilter(e.target.value); setPage(0); }}
-              className="w-72 max-w-full"
+              className="h-8 w-72 max-w-full text-[13px]"
             />
-            <p className="text-[12px] text-on-surface-variant tabular-nums">
-              {matching.length === rows.length
-                ? `${rows.length} queue${rows.length === 1 ? '' : 's'}`
-                : `${matching.length} of ${rows.length} queues`}
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5 text-[12px] text-on-surface-variant">
+                <label htmlFor="dead-letter-window">Window</label>
+                <Select
+                  id="dead-letter-window"
+                  value={window_.id}
+                  onChange={e => changeWindow(e.target.value)}
+                  className="h-8 w-auto"
+                >
+                  {ACTIVITY_WINDOWS.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
+                </Select>
+              </div>
+              <Button variant="secondary" size="sm" onClick={toggleScale} title="Vertical scale of the arrivals curve">
+                {scale === 'log' ? 'Log scale' : 'Linear scale'}
+              </Button>
+              <span className="inline-flex items-center gap-1 text-[12px] text-on-surface-variant tabular-nums">
+                {matching.length === rows.length
+                  ? `${rows.length} queue${rows.length === 1 ? '' : 's'}`
+                  : `${matching.length} of ${rows.length} queues`}
+                <HelpTip
+                  label="About curves and source pairing"
+                  content={`Both curves are counted from offsets over the last ${formatSpan(window_.windowMs)}, one point per ${formatSpan(window_.bucketMs)}. A queue is paired with its source by name, and only when that topic really exists on the cluster — the share is left out rather than computed against a guess.`}
+                />
+              </span>
+            </div>
           </div>
 
           <div className="bg-surface-container rounded-xl ring-1 ring-white/[0.045] overflow-hidden">
@@ -646,12 +689,6 @@ const DeadLetter: React.FC = () => {
           )}
         </div>
       )}
-
-      <p className="text-[12px] text-on-surface-variant">
-        Both curves are counted from offsets over the last {formatSpan(window_.windowMs)}, one point per{' '}
-        {formatSpan(window_.bucketMs)}. A queue is paired with its source by name, and only when that topic
-        really exists on the cluster — the share is left out rather than computed against a guess.
-      </p>
     </div>
   );
 };

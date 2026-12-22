@@ -40,4 +40,14 @@ describe('groupNavItems', () => {
     const total = sections.reduce((n, s) => n + s.items.length, 0);
     expect(total).toBe(NAV_ITEMS.length);
   });
+
+  it('gives Topic hierarchy and Lineage distinct icons and keeps MCP Guide out of the primary sidebar', () => {
+    const hierarchy = NAV_ITEMS.find((i) => i.path === '/topics/hierarchy');
+    const lineage = NAV_ITEMS.find((i) => i.path === '/lineage');
+    expect(hierarchy?.icon).toBeTruthy();
+    expect(lineage?.icon).toBeTruthy();
+    expect(hierarchy?.icon).not.toBe(lineage?.icon);
+    expect(NAV_ITEMS.find((i) => i.path === '/mcp/guide')).toBeUndefined();
+    expect(resolvePageName('/mcp/guide')).toBe('MCP Guide');
+  });
 });

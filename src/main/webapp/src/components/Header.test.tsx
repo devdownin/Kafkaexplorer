@@ -3,8 +3,10 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import Header from './Header';
+import { resetCatalog, setCatalog } from '../catalogStore';
 
 /*
  * The pill is the one element whose job is to say what you are connected to, so what it renders
@@ -60,5 +62,47 @@ describe('Header connection pill', () => {
     renderHeader({ isHealthy: false, clusterName: 'Orders prod', bootstrapServers: 'kafka:9092' });
     expect(screen.getByText('Disconnected')).toBeInTheDocument();
     expect(screen.getByTitle('Disconnected — no answer from kafka:9092')).toBeInTheDocument();
+  });
+
+  it('does not duplicate Settings and Help links already pinned in the sidebar', () => {
+    renderHeader({ isHealthy: true, clusterName: 'Orders prod', bootstrapServers: 'kafka:9092' });
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Help' })).toBeNull();
+  });
+});
+
+describe('Header topic breadcrumb and quick switcher', () => {
+  it('shows a Dashboard link and lets operators switch topics from the breadcrumb', async () => {
+    const user = userEvent.setup();
+    setCatalog(['demo.orders.5.shipped', 'demo.payments.captured', 'demo.customers'], []);
+    try {
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/topic/:name',
+            element: <Header theme="dark" onThemeToggle={() => {}} isHealthy={true} clusterName="Prod" />,
+          },
+          { path: '/', element: <div>Dashboard home</div> },
+        ],
+        { initialEntries: ['/topic/demo.orders.5.shipped'] },
+      );
+      render(<RouterProvider router={router} />);
+
+      expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/');
+      const switcher = screen.getByRole('button', { name: 'Switch topic' });
+      expect(switcher).toHaveTextContent('demo.orders.5.shipped');
+
+      await user.click(switcher);
+      const filter = screen.getByLabelText('Filter topics to switch');
+      await user.type(filter, 'payments');
+
+      const option = screen.getByRole('option', { name: 'demo.payments.captured' });
+      expect(screen.queryByRole('option', { name: 'demo.customers' })).toBeNull();
+      await user.click(option);
+
+      expect(router.state.location.pathname).toBe('/topic/demo.payments.captured');
+    } finally {
+      resetCatalog();
+    }
   });
 });

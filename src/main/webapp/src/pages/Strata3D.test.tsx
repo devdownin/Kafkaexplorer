@@ -278,6 +278,19 @@ describe('Strata3D page', () => {
     expect(within(workspace).getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('focuses topic search immediately after keyboard help closes', async () => {
+    const user = userEvent.setup();
+    await renderPage();
+
+    await user.keyboard('?');
+    expect(await screen.findByRole('dialog', { name: 'Keyboard navigation' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard navigation' })).toBeNull());
+
+    await user.keyboard('/');
+    expect(screen.getByRole('textbox', { name: 'Filter topics' })).toHaveFocus();
+  });
+
   it('lets one finger scroll the page on a touch screen', async () => {
     const original = window.matchMedia;
     window.matchMedia = (query: string) => ({ ...original(query), matches: query === '(pointer: coarse)' });
