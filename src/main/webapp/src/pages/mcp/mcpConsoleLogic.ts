@@ -38,12 +38,11 @@ export function isWindow(value: string | null): value is McpWindow {
 export function windowCaveat(window: ObservedWindow): string | null {
   if (window.droppedFromRing === 0) return null;
   const since = window.oldestCallAt
-    ? ` Ce qui reste commence à ${new Date(window.oldestCallAt).toLocaleTimeString('fr-FR')}.`
+    ? ` What remains starts at ${new Date(window.oldestCallAt).toLocaleTimeString('en-US', { hour12: false })}.`
     : '';
   return (
-    `Le flux vif ne garde que ${window.ringCapacity} appels : ${window.droppedFromRing} ont été ` +
-    `évincés depuis le démarrage. Ces chiffres portent sur ce qu'il reste, pas sur toute la ` +
-    `fenêtre.${since}`
+    `The live feed only keeps ${window.ringCapacity} calls: ${window.droppedFromRing} have been ` +
+    `evicted since startup. These figures cover what remains, not the whole window.${since}`
   );
 }
 
@@ -56,24 +55,24 @@ export function windowCaveat(window: ObservedWindow): string | null {
 export function historyNotice(window: ObservedWindow): string | null {
   return window.auditPersisted
     ? null
-    : "Rien n'est écrit sur le topic d'audit : ce que montre ce flux est tout ce qui existe, et il " +
-        'disparaît au redémarrage.';
+    : 'Nothing is written to the audit topic: what this feed shows is all that exists, and it ' +
+        'disappears on restart.';
 }
 
 /** Rend une valeur mesurée, ou la raison pour laquelle elle ne l'est pas. Jamais un tiret. */
 export function formatMeasured(value: Measured<number>, unit: string): string {
-  return value.measured && value.value !== null ? `${formatNumber(value.value)} ${unit}` : 'non mesuré';
+  return value.measured && value.value !== null ? `${formatNumber(value.value)} ${unit}` : 'not measured';
 }
 
 export function formatNumber(value: number): string {
-  return value.toLocaleString('fr-FR');
+  return value.toLocaleString('en-US');
 }
 
-/** Octets en unité lisible. Les plafonds sont en Mio, donc l'écran l'est aussi. */
+/** Octets en unité lisible. Les plafonds sont en MiB, donc l'écran l'est aussi. */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Kio`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mio`;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 export function formatDuration(ms: number): string {
@@ -88,9 +87,9 @@ export function formatDuration(ms: number): string {
  * désigne le réglage à ouvrir.
  */
 export function outcomeLabel(call: McpCallView): string {
-  if (call.outcome === 'OK') return call.truncated ? 'OK (tronqué)' : 'OK';
-  if (call.jsonRpcErrorCode === null) return call.outcome === 'DENIED' ? 'refusé' : 'erreur';
-  return `${call.outcome === 'DENIED' ? 'refusé' : 'erreur'} ${call.jsonRpcErrorCode}`;
+  if (call.outcome === 'OK') return call.truncated ? 'OK (truncated)' : 'OK';
+  if (call.jsonRpcErrorCode === null) return call.outcome === 'DENIED' ? 'denied' : 'error';
+  return `${call.outcome === 'DENIED' ? 'denied' : 'error'} ${call.jsonRpcErrorCode}`;
 }
 
 /**
@@ -101,16 +100,16 @@ export function outcomeLabel(call: McpCallView): string {
  */
 export function coverageLabel(call: McpCallView): { icon: string; title: string } {
   if (call.stopReason === null) {
-    return { icon: '—', title: "cet outil ne rend pas d'enveloppe de couverture" };
+    return { icon: '—', title: 'this tool does not return a coverage envelope' };
   }
   if (!call.partialCoverage) {
-    return { icon: '✓', title: 'passe complète : un résultat vide est une réponse négative' };
+    return { icon: '✓', title: 'complete scan: an empty result is a genuine negative answer' };
   }
   return {
     icon: '⚠',
     title:
-      `passe incomplète (${call.stopReason}) : un résultat vide veut dire « pas trouvé dans ce ` +
-      `qui a été lu », pas « n'existe pas »`,
+      `incomplete scan (${call.stopReason}): an empty result means "not found in what was read", ` +
+      'not "does not exist"',
   };
 }
 
@@ -193,23 +192,23 @@ export function callsToCsv(calls: McpCallView[]): string {
 /** L'âge d'une dérogation, en clair. C'est le chiffre qui rend une dérogation oubliée visible. */
 export function overrideAge(ageMs: number): string {
   const minutes = Math.floor(ageMs / 60_000);
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `depuis ${minutes} min`;
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `depuis ${hours} h`;
-  return `depuis ${Math.floor(hours / 24)} j`;
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
 }
 
 /** Ce que dit une ligne du bandeau : le levier, sa cible, qui l'a mis et pourquoi. */
 export function describeOverride(override: McpOverrideView): string {
   const what =
     override.kind === 'READONLY'
-      ? 'Surface verrouillée en lecture seule'
+      ? 'Surface locked read-only'
       : override.kind === 'TOOL'
-        ? `Outil ${override.target} coupé`
-        : `Identité ${override.target} en quarantaine`;
-  return `${what} par ${override.actor ?? 'un opérateur non nommé'} ${overrideAge(override.ageMs)} — ${
-    override.reason ?? 'sans raison donnée'
+        ? `Tool ${override.target} disabled`
+        : `Identity ${override.target} quarantined`;
+  return `${what} by ${override.actor ?? 'an unnamed operator'} ${overrideAge(override.ageMs)} — ${
+    override.reason ?? 'no reason given'
   }`;
 }
 
@@ -235,14 +234,14 @@ export function overrideBanner(overrides: McpOverrideView[]): string[] | null {
  */
 export function replaySummary(replay: McpReplay): string {
   if (!replay.topicExists) {
-    return "Rien n'a jamais été journalisé : le topic d'audit n'existe pas encore. Ce n'est pas une "
-      + 'fenêtre vide, c\'est une piste vide.';
+    return 'Nothing has ever been logged: the audit topic does not exist yet. This is not an '
+      + 'empty window, it is an empty trail.';
   }
-  const found = `${replay.calls.length} appel(s) sur ${replay.recordsScanned} enregistrement(s) lus.`;
+  const found = `${replay.calls.length} call(s) across ${replay.recordsScanned} record(s) read.`;
   return replay.scanReachedWindowStart
-    ? `${found} Le balayage a atteint le début de la fenêtre : une absence en est bien une.`
-    : `${found} Le balayage n'a PAS atteint le début de la fenêtre — la rétention en a retiré des `
-      + 'enregistrements, donc une absence ici ne prouve rien.';
+    ? `${found} The scan reached the start of the window: an absence here is a real absence.`
+    : `${found} The scan did NOT reach the start of the window — retention has removed `
+      + 'records, so an absence here proves nothing.';
 }
 
 /**
@@ -261,56 +260,56 @@ export function replaySummary(replay: McpReplay): string {
 export function explainDenial(code: number | null, guard: string | null): DenialExplanation | null {
   switch (code) {
     case -32001:
-      return { sentence: "l'appelant ne s'est pas authentifié", setting: null };
+      return { sentence: 'the caller did not authenticate', setting: null };
     case -32029:
       return {
-        sentence: "l'identité a dépassé son quota d'appels ; le refus dit combien de temps attendre",
+        sentence: 'the identity exceeded its call quota; the refusal states how long to wait',
         setting: 'explorer.mcp.rate-limit.calls-per-minute',
       };
     case -32040:
       return {
-        sentence: 'une valeur lue dans le cluster servait d\'argument à un outil mutant',
+        sentence: 'a value read from the cluster was passed as an argument to a mutating tool',
         setting: null,
       };
     case -32041:
       return {
-        sentence: "l'appel visait un topic ou un groupe hors de la portée configurée",
+        sentence: 'the call targeted a topic or group outside the configured scope',
         setting: 'explorer.mcp.allowed-topic-prefixes / allowed-group-prefixes',
       };
     case -32042:
       return {
-        sentence: 'cet outil exige une approbation et aucun jeton valide n\'accompagnait l\'appel',
+        sentence: 'this tool requires approval and no valid token accompanied the call',
         setting: 'explorer.mcp.approval-required-tools',
       };
     case -32043:
       return {
-        sentence: "une dépendance n'a pas répondu — le broker, Flink ou le registre de schémas. "
-          + "Ce n'est pas une garde : rien à desserrer dans le YAML",
+        sentence: 'a dependency did not respond — the broker, Flink, or Schema Registry. '
+          + 'This is not a guard: nothing to loosen in YAML',
         setting: null,
       };
     case -32044:
       // Deux causes sous un même code, et elles se règlent à deux endroits opposés.
       return guard === 'DENY_LIST'
         ? {
-            sentence: 'un opérateur a coupé cet outil à chaud ; il reste listé parce que le client '
-              + 'garde sa liste en cache',
-            setting: 'le commutateur de cet écran',
+            sentence: 'an operator disabled this tool at runtime; it remains listed because clients '
+              + 'cache their tool list',
+            setting: 'the switch on this screen',
           }
         : {
-            sentence: 'refusé par une décision d\'opérateur',
+            sentence: 'refused by an operator decision',
             setting: 'explorer.mcp.console.allow-runtime-toggle',
           };
     case -32045:
       return {
-        sentence: 'la réponse portait des données que le mode DLP interdit de laisser sortir',
+        sentence: 'the response contained data forbidden by the active DLP mode',
         setting: 'explorer.mcp.dlp.mode',
       };
     case -32046:
-      return { sentence: "les arguments de l'appel n'étaient pas valides", setting: null };
+      return { sentence: 'the call arguments were invalid', setting: null };
     case -32047:
       return {
-        sentence: 'cette identité est en quarantaine',
-        setting: 'le commutateur de cet écran',
+        sentence: 'this identity is quarantined',
+        setting: 'the switch on this screen',
       };
     default:
       return null;
@@ -378,16 +377,16 @@ export function explainHttpRefusal(status: number | undefined, held = false): st
       // Deux phrases, parce que ce sont deux gestes : coller un jeton, ou en coller un autre. Une
       // seule formulation enverrait la moitié des lecteurs vérifier ce qui est déjà fait.
       return held
-        ? "le jeton retenu par cet onglet a été refusé : ce n'est pas celui que le serveur attend "
-          + '(explorer.mcp.auth-token). Oubliez-le et collez le bon.'
-        : 'ce geste demande le jeton MCP (explorer.mcp.auth-token), et cet onglet n’en retient '
-          + 'aucun. Collez-le dans la carte « Jeton MCP » de l’onglet Supervision.';
+        ? 'the token held by this tab was rejected: it does not match what the server expects '
+          + '(explorer.mcp.auth-token). Forget it and paste the right one.'
+        : 'this action requires the MCP token (explorer.mcp.auth-token), and this tab holds '
+          + 'none. Paste it in the "MCP Token" card on the Supervision tab.';
     case 426:
-      return "le serveur exige TLS sur cette adresse (explorer.mcp.require-tls). Passez par "
-        + "l'adresse HTTPS, ou mettez le réglage à false pour une pile de développement locale.";
+      return 'the server requires TLS on this address (explorer.mcp.require-tls). Use the HTTPS '
+        + 'URL, or set it to false for a local development stack.';
     case 503:
-      return "le serveur MCP n'a pas de jeton configuré (EXPLORER_MCP_AUTH_TOKEN), donc il refuse "
-        + "de servir plutôt que de s'ouvrir.";
+      return 'the MCP server has no token configured (EXPLORER_MCP_AUTH_TOKEN), so it refuses '
+        + 'to serve rather than run open.';
     default:
       return null;
   }

@@ -170,9 +170,9 @@ describe("l'onglet Catalogue", () => {
     renderAt();
     expect(await screen.findByText('kafka-incident-triage')).toBeInTheDocument();
     expect(screen.getByText('skill://kafka-incident-triage/SKILL.md')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Voir le SKILL.md' }));
+    await user.click(screen.getByRole('button', { name: 'View SKILL.md' }));
     expect(await screen.findByText(/# Triage/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copier le contenu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy content' })).toBeInTheDocument();
   });
 
   it('affiche les Resources et Prompts réellement déclarés par le serveur', async () => {
@@ -188,31 +188,31 @@ describe("l'onglet Catalogue", () => {
     renderAt();
 
     expect(await screen.findByText('kex_produce_message')).toBeInTheDocument();
-    expect(screen.getByText('Masqué ⓘ')).toBeInTheDocument();
+    expect(screen.getByText('Hidden ⓘ')).toBeInTheDocument();
   });
 
-  it("rend « non mesuré » pour un p95 sur trop peu d'appels, jamais 0", async () => {
+  it("rend « not measured » pour un p95 sur trop peu d'appels, jamais 0", async () => {
     renderAt();
 
     await screen.findByText('kex_list_topics');
-    expect(screen.getAllByText('non mesuré').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('not measured').length).toBeGreaterThan(0);
   });
 
-  it("n'offre pas « Essayer » quand le serveur le refuserait, et dit pourquoi", async () => {
+  it("n'offre pas « Try » quand le serveur le refuserait, et dit pourquoi", async () => {
     // Masqué plutôt que désactivé : un bouton qui a l'air disponible et répond 403 apprend à se
     // méfier de l'écran, sur la page dont le sujet est de dire ce qui est réellement en vigueur.
     renderAt();
 
     expect(await screen.findByText('kex_list_topics')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Essayer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try' })).not.toBeInTheDocument();
     expect(screen.getByText(/allow-try-it/)).toBeInTheDocument();
   });
 
-  it('offre « Essayer » une fois le réglage posé', async () => {
+  it('offre « Try » une fois le réglage posé', async () => {
     mockApi({ status: { ...STATUS, tryItEnabled: true } });
     renderAt();
 
-    expect(await screen.findAllByRole('button', { name: 'Essayer' })).not.toHaveLength(0);
+    expect(await screen.findAllByRole('button', { name: 'Try' })).not.toHaveLength(0);
   });
 
   it("dit qu'aucune écriture n'existe, plutôt que de rassurer sur une garde sans objet", async () => {
@@ -220,23 +220,23 @@ describe("l'onglet Catalogue", () => {
     // retenue ». Aucun outil mutant n'existe dans cette version : c'est ce que la bannière dit.
     renderAt();
 
-    expect(await screen.findByText(/AUCUNE ÉCRITURE N'EXISTE/)).toBeInTheDocument();
-    expect(screen.queryByText('ÉCRITURE ACTIVE')).not.toBeInTheDocument();
+    expect(await screen.findByText(/NO WRITE TOOLS EXIST/)).toBeInTheDocument();
+    expect(screen.queryByText('WRITE ENABLED')).not.toBeInTheDocument();
   });
 
-  it('dit LECTURE SEULE, sans plus, dès que des outils mutants existent et sont retenus', async () => {
+  it('dit READ-ONLY, sans plus, dès que des outils mutants existent et sont retenus', async () => {
     mockApi({ status: { ...STATUS, writeSurfaceExists: true } });
     renderAt();
 
-    expect(await screen.findByText('LECTURE SEULE ⓘ')).toBeInTheDocument();
-    expect(screen.queryByText(/AUCUNE ÉCRITURE N'EXISTE/)).not.toBeInTheDocument();
+    expect(await screen.findByText('READ-ONLY ⓘ')).toBeInTheDocument();
+    expect(screen.queryByText(/NO WRITE TOOLS EXIST/)).not.toBeInTheDocument();
   });
 
-  it("bascule sur ÉCRITURE ACTIVE dès qu'un outil mutant est réellement enregistré", async () => {
+  it("bascule sur WRITE ENABLED dès qu'un outil mutant est réellement enregistré", async () => {
     mockApi({ status: { ...STATUS, writeSurfaceOpen: true, writeSurfaceExists: true, readonly: false, mutatingToolsExposed: ['kex_produce_message'] } });
     renderAt();
 
-    expect(await screen.findByText('ÉCRITURE ACTIVE')).toBeInTheDocument();
+    expect(await screen.findByText('WRITE ENABLED')).toBeInTheDocument();
   });
 });
 
@@ -260,7 +260,7 @@ describe("l'onglet Supervision", () => {
   it('montre les refus à côté des succès, avec le code et la garde', async () => {
     renderAt('/mcp?tab=supervision');
 
-    expect(await screen.findByText(/dont 1 refusés/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 denied/)).toBeInTheDocument();
     expect(screen.getByText('SCOPE')).toBeInTheDocument();
   });
 
@@ -269,13 +269,13 @@ describe("l'onglet Supervision", () => {
     // le seul des trois qui ne se règle pas dans le YAML, et il disparaissait entre les deux autres.
     renderAt('/mcp?tab=supervision');
 
-    expect(await screen.findByText(/0 en erreur/)).toBeInTheDocument();
+    expect(await screen.findByText(/0 errors/)).toBeInTheDocument();
   });
 
   it('nomme les outils les plus appelés', async () => {
     renderAt('/mcp?tab=supervision');
 
-    expect(await screen.findByText('Outils les plus appelés')).toBeInTheDocument();
+    expect(await screen.findByText('Most called tools')).toBeInTheDocument();
   });
 });
 
@@ -286,7 +286,7 @@ describe('le serveur désactivé', () => {
     mockApi({ status: { ...STATUS, enabled: false, endpoint: null, transports: [] } });
     renderAt();
 
-    expect(await screen.findByText('Le serveur MCP est désactivé')).toBeInTheDocument();
+    expect(await screen.findByText('MCP server is disabled')).toBeInTheDocument();
     expect(screen.getByText(/explorer\.mcp\.enabled=false/)).toBeInTheDocument();
   });
 });
@@ -296,7 +296,7 @@ describe('le bandeau des dérogations', () => {
     renderAt();
 
     await screen.findByText('kex_list_topics');
-    expect(screen.queryByText(/dérogation est active|dérogations sont actives/)).toBeNull();
+    expect(screen.queryByText(/override is active|overrides are active/i)).toBeNull();
   });
 
   it('nomme chaque dérogation, son auteur et son âge, et ne se referme pas', async () => {
@@ -305,16 +305,16 @@ describe('le bandeau des dérogations', () => {
     mockApi({
       overrides: [
         {
-          kind: 'TOOL', target: 'kex_sql_query', actor: 'alice', reason: 'une boucle folle',
+          kind: 'TOOL', target: 'kex_sql_query', actor: 'alice', reason: 'runaway loop',
           since: '2026-09-08T05:00:00Z', ageMs: 3_600_000,
         },
       ],
     });
     renderAt();
 
-    expect(await screen.findByText('Une dérogation est active')).toBeInTheDocument();
-    expect(screen.getByText(/kex_sql_query.*alice.*depuis 1 h.*boucle folle/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /fermer/i })).toBeNull();
+    expect(await screen.findByText('One override is active')).toBeInTheDocument();
+    expect(screen.getByText(/kex_sql_query.*alice.*1 h ago.*runaway loop/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /close/i })).toBeNull();
   });
 
   it("dit qu'elles ne s'effacent pas d'elles-mêmes", async () => {
@@ -328,7 +328,7 @@ describe('le bandeau des dérogations', () => {
     });
     renderAt();
 
-    expect(await screen.findByText(/ne s'effacent pas d'elles-mêmes/)).toBeInTheDocument();
+    expect(await screen.findByText(/do not expire automatically/)).toBeInTheDocument();
   });
 });
 
@@ -341,11 +341,11 @@ describe('les leviers du commutateur', () => {
     renderAt();
     await screen.findByText('kex_list_topics');
 
-    await user.click(screen.getByRole('button', { name: 'Couper' }));
+    await user.click(screen.getByRole('button', { name: 'Disable' }));
 
-    expect(screen.getByText('Couper kex_list_topics')).toBeInTheDocument();
+    expect(screen.getByText('Disable kex_list_topics')).toBeInTheDocument();
     // Rien n'est envoyé tant que la raison est vide.
-    expect(screen.getByRole('button', { name: 'Couper' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeDisabled();
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 
@@ -355,14 +355,14 @@ describe('les leviers du commutateur', () => {
     renderAt();
     await screen.findByText('kex_list_topics');
 
-    await user.click(screen.getByRole('button', { name: 'Couper' }));
-    await user.type(screen.getByLabelText('Pourquoi ?'), 'boucle folle');
-    await user.type(screen.getByLabelText('Qui ? (déclaré, non vérifié)'), 'alice');
-    await user.click(screen.getByRole('button', { name: 'Couper' }));
+    await user.click(screen.getByRole('button', { name: 'Disable' }));
+    await user.type(screen.getByLabelText('Why?'), 'runaway loop');
+    await user.type(screen.getByLabelText('Who? (self-declared, unverified)'), 'alice');
+    await user.click(screen.getByRole('button', { name: 'Disable' }));
 
     expect(mockedAxios.post).toHaveBeenCalledWith(
       '/api/mcp/toggle/tool/kex_list_topics',
-      { enable: true, actor: 'alice', reason: 'boucle folle' },
+      { enable: true, actor: 'alice', reason: 'runaway loop' },
       // Sans jeton retenu, aucun en-tête : « Bearer  » est une authentification ratée là où
       // l'absence est une requête anonyme, et le serveur ne répond pas la même chose aux deux.
       {},
@@ -375,7 +375,7 @@ describe('les leviers du commutateur', () => {
     renderAt('/mcp?tab=supervision');
 
     // L'identité apparaît aussi dans le flux d'appels ; c'est le levier qui est nouveau.
-    expect(await screen.findByRole('button', { name: 'Quarantaine' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Quarantine' })).toBeInTheDocument();
     expect(screen.getAllByText('svc-sre@corp').length).toBeGreaterThan(0);
   });
 
@@ -386,14 +386,14 @@ describe('les leviers du commutateur', () => {
     mockedAxios.post.mockResolvedValue({ data: { applied: true, message: 'ok', override: null } });
     renderAt('/mcp?tab=supervision');
 
-    await user.type(await screen.findByLabelText('Jeton'), 'secret-token');
-    await user.click(screen.getByRole('button', { name: 'Retenir' }));
+    await user.type(await screen.findByLabelText('Token'), 'secret-token');
+    await user.click(screen.getByRole('button', { name: 'Hold' }));
 
-    await user.click(screen.getByRole('button', { name: 'Verrouiller' }));
-    await user.type(screen.getByLabelText('Pourquoi ?'), 'incident');
+    await user.click(screen.getByRole('button', { name: 'Lock' }));
+    await user.type(screen.getByLabelText('Why?'), 'incident');
     // Le formulaire remplace le déclencheur — OverrideSwitch rend l'un ou l'autre — donc le même
     // libellé désigne le bouton de soumission une fois ouvert.
-    await user.click(screen.getByRole('button', { name: 'Verrouiller' }));
+    await user.click(screen.getByRole('button', { name: 'Lock' }));
 
     expect(mockedAxios.post).toHaveBeenCalledWith(
       '/api/mcp/toggle/readonly',
@@ -407,14 +407,14 @@ describe('les leviers du commutateur', () => {
     const user = userEvent.setup();
     renderAt('/mcp?tab=supervision');
 
-    await user.type(await screen.findByLabelText('Jeton'), 'secret-token');
-    await user.click(screen.getByRole('button', { name: 'Retenir' }));
+    await user.type(await screen.findByLabelText('Token'), 'secret-token');
+    await user.click(screen.getByRole('button', { name: 'Hold' }));
 
-    expect(screen.getByText(/retenu …oken/)).toBeInTheDocument();
+    expect(screen.getByText(/held …oken/)).toBeInTheDocument();
     expect(screen.queryByDisplayValue('secret-token')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Oublier' }));
-    expect(screen.getByText('aucun jeton')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Forget' }));
+    expect(screen.getByText('no token')).toBeInTheDocument();
   });
 
   it('propose de relâcher une identité déjà en quarantaine plutôt que de la remettre', async () => {
@@ -427,14 +427,14 @@ describe('les leviers du commutateur', () => {
     });
     renderAt('/mcp?tab=supervision');
 
-    expect(await screen.findByRole('button', { name: 'Relâcher' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Quarantaine' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Release' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quarantine' })).toBeNull();
   });
 
   it('propose le verrou lecture seule à côté de l’état qu’il change', async () => {
     renderAt();
 
-    expect(await screen.findByRole('button', { name: 'Verrouiller' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Lock' })).toBeInTheDocument();
   });
 
   it('propose de lever le verrou quand il est posé', async () => {
@@ -446,7 +446,7 @@ describe('les leviers du commutateur', () => {
     });
     renderAt();
 
-    expect(await screen.findByRole('button', { name: 'Lever le verrou' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Lift lock' })).toBeInTheDocument();
   });
 
   it('frappe un jeton pour un outil qui exige une approbation, et ne le montre qu’une fois', async () => {
@@ -457,7 +457,7 @@ describe('les leviers du commutateur', () => {
         ...CATALOG,
         tools: [{
           ...CATALOG.tools[0],
-          visibility: { state: 'EXPOSED_WITH_APPROVAL', reason: 'déclaré dans la liste' },
+          visibility: { state: 'EXPOSED_WITH_APPROVAL', reason: 'listed in approval-required-tools' },
         }],
       },
     });
@@ -470,10 +470,10 @@ describe('les leviers du commutateur', () => {
     renderAt();
     await screen.findByText('kex_list_topics');
 
-    await user.click(screen.getByRole('button', { name: 'Approuver' }));
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
 
     expect(await screen.findByText('tok-abc')).toBeInTheDocument();
-    expect(screen.getByText(/Montré une seule fois/)).toBeInTheDocument();
+    expect(screen.getByText(/Shown once/)).toBeInTheDocument();
   });
 
   it('lie le jeton à l’appelant nommé, et dit lequel', async () => {
@@ -487,7 +487,7 @@ describe('les leviers du commutateur', () => {
         ...CATALOG,
         tools: [{
           ...CATALOG.tools[0],
-          visibility: { state: 'EXPOSED_WITH_APPROVAL', reason: 'déclaré dans la liste' },
+          visibility: { state: 'EXPOSED_WITH_APPROVAL', reason: 'listed in approval-required-tools' },
         }],
       },
     });
@@ -502,14 +502,14 @@ describe('les leviers du commutateur', () => {
 
     // Un seul client connu : c'est lui que le sélecteur porte déjà, donc le choix large ne
     // s'obtient pas sans l'avoir demandé.
-    await user.click(screen.getByRole('button', { name: 'Approuver' }));
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
 
     expect(mockedAxios.post).toHaveBeenCalledWith(
       '/api/mcp/approve/kex_list_topics',
       { actor: '', identity: 'svc-sre@corp' },
       expect.anything(),
     );
-    expect(await screen.findByText(/svc-sre@corp seulement/)).toBeInTheDocument();
+    expect(await screen.findByText(/svc-sre@corp only/)).toBeInTheDocument();
   });
 });
 
@@ -519,18 +519,18 @@ describe('le rejeu depuis le topic d’audit', () => {
     // deux conclusions opposées.
     const user = userEvent.setup();
     renderAt('/mcp?tab=supervision');
-    await screen.findByRole('button', { name: /Rejouer depuis le topic/ });
+    await screen.findByRole('button', { name: /Replay from audit topic/ });
 
     mockedAxios.get.mockResolvedValueOnce({
       data: {
         calls: [], recordsScanned: 0, scanReachedWindowStart: false, topicExists: true,
-        warnings: ["Le balayage n'a pas atteint le début de la fenêtre."],
+        warnings: ['The scan did not reach the start of the window.'],
       },
     });
-    await user.click(screen.getByRole('button', { name: /Rejouer depuis le topic/ }));
-    await user.click(screen.getByRole('button', { name: 'Rejouer' }));
+    await user.click(screen.getByRole('button', { name: /Replay from audit topic/ }));
+    await user.click(screen.getByRole('button', { name: 'Replay' }));
 
-    expect(await screen.findByText(/ne prouve rien/)).toBeInTheDocument();
+    expect(await screen.findByText(/proves nothing/)).toBeInTheDocument();
   });
 });
 
@@ -559,7 +559,7 @@ describe("le détail d'un appel", () => {
     // La même phrase existe déjà dans l'info-bulle de couverture de la ligne ; c'est celle du
     // détail qui est nouvelle, donc on la cherche dans le détail.
     const detail = (await screen.findByText('a3f9')).closest('td')!;
-    expect(within(detail).getByText(/pas trouvé dans ce qui a été lu/)).toBeInTheDocument();
+    expect(within(detail).getByText(/not found in what was read/)).toBeInTheDocument();
   });
 
   it("n'ouvre qu'un appel à la fois : la question est « pourquoi celui-là »", async () => {
@@ -582,22 +582,22 @@ describe('la table des outils', () => {
         ...CATALOG,
         tools: [{
           ...CATALOG.tools[0],
-          description: 'Liste les topics. Puis une longue explication écrite pour le modèle.',
+          description: 'List the topics. Then a long explanation written for the model.',
         }],
       },
     });
     renderAt();
 
-    expect(await screen.findByText('Liste les topics.')).toBeInTheDocument();
-    expect(screen.queryByText(/longue explication/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Tout lire' })).toBeInTheDocument();
+    expect(await screen.findByText('List the topics.')).toBeInTheDocument();
+    expect(screen.queryByText(/long explanation/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Read full' })).toBeInTheDocument();
   });
 
   it('ne propose pas de déplier une description qui tient en une phrase', async () => {
     renderAt();
 
     await screen.findByText('kex_list_topics');
-    expect(screen.queryByRole('button', { name: 'Tout lire' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read full' })).toBeNull();
   });
 
   it('filtre la table sur le nom', async () => {
@@ -606,7 +606,7 @@ describe('la table des outils', () => {
     renderAt();
     await screen.findByText('kex_list_topics');
 
-    await user.type(screen.getByLabelText('Filtrer les outils'), 'produce');
+    await user.type(screen.getByLabelText('Filter tools'), 'produce');
 
     await waitFor(() => expect(screen.queryByText('kex_list_topics')).toBeNull());
     expect(screen.getByText('kex_produce_message')).toBeInTheDocument();
