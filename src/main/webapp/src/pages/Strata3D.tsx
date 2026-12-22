@@ -974,7 +974,16 @@ export default function Strata3D() {
   const [metrics, setMetrics] = useState<MetricConfig[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const topicFilterRef = useRef<HTMLInputElement>(null);
-  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  const [topicSearchRequest, setTopicSearchRequest] = useState(0);
+  const shortcutsOpenRef = useRef(false);
+  const openShortcuts = useCallback(() => {
+    shortcutsOpenRef.current = true;
+    setShortcutsOpen(true);
+  }, []);
+  const closeShortcuts = useCallback(() => {
+    shortcutsOpenRef.current = false;
+    setShortcutsOpen(false);
+  }, []);
   const [hovered, setHovered] = useState<{ name: string; x: number; y: number } | null>(null);
   const updateHovered = useCallback((next: { name: string; x: number; y: number } | null) => {
     setHovered(previous => {
@@ -988,6 +997,12 @@ export default function Strata3D() {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [navigatorWidth, setNavigatorWidth] = useState(246);
   const [inspectorWidth, setInspectorWidth] = useState(350);
+
+  useEffect(() => {
+    if (topicSearchRequest > 0 && navigatorOpen) {
+      topicFilterRef.current?.focus();
+    }
+  }, [topicSearchRequest, navigatorOpen]);
 
   // Share only the operator's view choices; never put Kafka keys, trace records
   // or forecast payloads in URLs. Replacements avoid polluting browser history.
@@ -1296,7 +1311,7 @@ export default function Strata3D() {
   // shortcuts act only when an interactive control is not handling the key.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (shortcutsOpen) return;
+      if (shortcutsOpenRef.current) return;
       const target = event.target;
       const insideControl = target instanceof Element && Boolean(
         target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="dialog"]'));
@@ -1306,10 +1321,10 @@ export default function Strata3D() {
       if (action === 'focus' && (!selected || !scoped.includes(selected))) return;
       event.preventDefault();
       switch (action) {
-        case 'help': setShortcutsOpen(true); break;
+        case 'help': openShortcuts(); break;
         case 'search':
           setNavigatorOpen(true);
-          window.requestAnimationFrame(() => topicFilterRef.current?.focus());
+          setTopicSearchRequest(request => request + 1);
           break;
         case 'overview':
           setFocused(null); setCompareWith(null); setDiagnosticMode('investigate');
@@ -1334,7 +1349,7 @@ export default function Strata3D() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [shortcutsOpen, activity?.available, selected, scoped, focusTopic, replaying, focused, diagnosticMode]);
+  }, [openShortcuts, activity?.available, selected, scoped, focusTopic, replaying, focused, diagnosticMode]);
 
   return (
     <div data-testid="strata-workspace" className="space-y-4 pb-8">
@@ -1404,7 +1419,7 @@ export default function Strata3D() {
             className="rounded-lg bg-primary-container px-3 py-1.5 text-xs font-medium text-on-primary-container">
             Copy view link
           </button>
-          <button type="button" onClick={() => setShortcutsOpen(true)}
+          <button type="button" onClick={openShortcuts}
             className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs text-on-surface"
             aria-label="Keyboard shortcuts and accessibility help">
             Shortcuts <kbd aria-hidden="true">?</kbd>
