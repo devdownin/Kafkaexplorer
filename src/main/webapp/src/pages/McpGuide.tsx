@@ -15,28 +15,28 @@ import {
 /** No runtime API and no simulated Kafka calls: a documented, cited architecture explorer. */
 const CONCEPTS = [
   {
-    name: 'Skill', icon: 'auto_stories', label: 'La méthode',
-    description: 'Une procédure réutilisable : objectif, étapes, garde-fous et résultat vérifiable.',
+    name: 'Skill', icon: 'auto_stories', label: 'The method',
+    description: 'A reusable procedure: goal, steps, guardrails, and verifiable outcome.',
     example: 'kafka-incident-triage',
-    when: 'Enquêter sur un incident ou mener un travail multi-étapes.',
+    when: 'Investigating an incident or running a multi-step workflow.',
   },
   {
-    name: 'Tool', icon: 'construction', label: 'La capacité',
-    description: 'Un appel précis exposé par un serveur MCP. L’application effectue la mesure réelle.',
+    name: 'Tool', icon: 'construction', label: 'The capability',
+    description: 'A typed call exposed by an MCP server. The application performs the actual measurement.',
     example: 'kex_trace_key',
-    when: 'Lire, calculer, diagnostiquer ou agir sur un périmètre contrôlé.',
+    when: 'Reading, computing, diagnosing, or acting within a controlled scope.',
   },
   {
-    name: 'Resource', icon: 'inventory_2', label: 'Le contexte',
-    description: 'Un document ou instantané adressable par URI, lu quand il est utile.',
+    name: 'Resource', icon: 'inventory_2', label: 'The context',
+    description: 'A URI-addressable document or snapshot read when needed.',
     example: 'kex://skills',
-    when: 'Lire un contrat, un catalogue, une référence ou un SKILL.md.',
+    when: 'Reading a contract, catalog, reference, or SKILL.md.',
   },
   {
-    name: 'Prompt', icon: 'format_quote', label: 'Le cadrage',
-    description: 'Un gabarit paramétré qui prépare l’investigation ; il n’exécute rien par lui-même.',
+    name: 'Prompt', icon: 'format_quote', label: 'The framing',
+    description: 'A parameterized template that frames an investigation; it executes nothing on its own.',
     example: 'kex_incident_triage',
-    when: 'Démarrer une démarche ou homogénéiser un compte rendu.',
+    when: 'Starting an investigation or standardizing a report.',
   },
 ] as const;
 
@@ -120,22 +120,22 @@ const ProcessGraph: FC<{
   const selectedIndex = GRAPH_ORDER.indexOf(selected);
 
   return (
-    <section className="space-y-5" aria-labelledby="graphe">
-      <SectionHeading id="graphe" eyebrow="02 / Observer le fonctionnement"
-        title="Le graphe d’appel — de la question à la preuve"
-        description="Architecture documentée de Kex-anHarness, reliée aux capacités de KafkaExplorer.
-          Sélectionnez un scénario puis un nœud pour comprendre sa responsabilité et son garde-fou." />
+    <section className="space-y-5" aria-labelledby="graph">
+      <SectionHeading id="graph" eyebrow="02 / How it works"
+        title="The call graph — from question to evidence"
+        description="Documented architecture of Kex-anHarness connected to KafkaExplorer capabilities.
+          Pick a scenario and a node to inspect its responsibility and guardrail." />
       <div className="rounded-2xl border border-outline-variant/70 bg-surface-container-low overflow-hidden shadow-sm">
         <div className="flex flex-col gap-3 px-4 sm:px-6 py-4 border-b border-outline-variant/70 bg-surface-container/70">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-primary text-[19px]" aria-hidden="true">account_tree</span>
-              <span className="text-[13px] font-semibold text-on-surface">Explorateur d'architecture</span>
-              <Badge tone="neutral">Référence, pas trace live</Badge>
+              <span className="text-[13px] font-semibold text-on-surface">Architecture explorer</span>
+              <Badge tone="neutral">Reference, not live trace</Badge>
             </div>
-            <span className="text-xs text-on-surface-variant">9 nœuds · chemin dirigé · lecture seule</span>
+            <span className="text-xs text-on-surface-variant">9 nodes · directed path · read-only</span>
           </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Choisir un scénario">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a scenario">
             {(Object.keys(SCENARIOS) as ScenarioId[]).map((key) => (
               <button key={key} type="button" aria-pressed={scenario === key}
                 className={`rounded-full px-3.5 py-2 text-[12px] font-medium border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${scenario === key
@@ -149,7 +149,7 @@ const ProcessGraph: FC<{
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-outline-variant/60">
-          <div role="group" aria-label="Filtrer les responsabilités" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Filter responsibilities" className="flex flex-wrap gap-1.5">
             {GRAPH_LENSES.map(({ id, label }) => (
               <button key={id} type="button" aria-pressed={lens === id}
                 onClick={() => onLensChange(id)}
@@ -159,48 +159,48 @@ const ProcessGraph: FC<{
             ))}
           </div>
           <div className="flex flex-wrap gap-1.5 items-center">
-            <div className="hidden lg:flex items-center gap-1" role="group" aria-label="Zoom du graphe">
-              <button type="button" aria-label="Zoom arrière" title="Zoom arrière" disabled={zoom <= 0.75}
+            <div className="hidden lg:flex items-center gap-1" role="group" aria-label="Graph zoom">
+              <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 0.75}
                 onClick={() => setZoom((value) => Math.max(0.75, value - 0.25))}
                 className="rounded-md border border-outline-variant px-2 py-1.5 text-[12px] disabled:opacity-40 hover:bg-surface-container-high">−</button>
-              <output className="w-12 text-center text-[11px] font-mono text-on-surface-variant" aria-label="Zoom actuel">
+              <output className="w-12 text-center text-[11px] font-mono text-on-surface-variant" aria-label="Current zoom">
                 {Math.round(zoom * 100)}%
               </output>
-              <button type="button" aria-label="Zoom avant" title="Zoom avant" disabled={zoom >= 1.25}
+              <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 1.25}
                 onClick={() => setZoom((value) => Math.min(1.25, value + 0.25))}
                 className="rounded-md border border-outline-variant px-2 py-1.5 text-[12px] disabled:opacity-40 hover:bg-surface-container-high">+</button>
-              <button type="button" aria-label="Réinitialiser le zoom" title="Taille initiale"
+              <button type="button" aria-label="Reset zoom" title="Default size"
                 onClick={() => setZoom(1)}
                 className="rounded-md border border-outline-variant px-2 py-1.5 text-[11px] hover:bg-surface-container-high">100%</button>
             </div>
             <button type="button" onClick={() => void copyText(scenarioMermaid(scenario))}
               className="rounded-lg border border-outline-variant px-3 py-1.5 text-[11px] font-medium text-on-surface hover:bg-surface-container-high">
-              Copier Mermaid
+              Copy Mermaid
             </button>
             <button type="button" onClick={() => void copyText(window.location.href)}
               className="rounded-lg border border-outline-variant px-3 py-1.5 text-[11px] font-medium text-on-surface hover:bg-surface-container-high">
-              Copier ce parcours
+              Copy this path
             </button>
           </div>
           {lens !== 'all' && (
             <p className="basis-full text-[11px] text-on-surface-variant" role="status">
-              Focus {GRAPH_LENSES.find((item) => item.id === lens)?.label} :
-              les autres étapes restent visibles pour préserver les relations d’appel.
+              Focus {GRAPH_LENSES.find((item) => item.id === lens)?.label}:
+              other steps remain visible to preserve call relationships.
             </p>
           )}
         </div>
 
         <div className="hidden lg:block px-4 sm:px-6 py-3 border-b border-outline-variant/60 bg-surface-container-low"
-          aria-label="Repères du parcours de référence">
+          aria-label="Reference path landmarks">
           <div className="flex items-center justify-between gap-2 mb-2 text-[11px] text-on-surface-variant">
-            <span>Navigation rapide · étapes de référence, sans état d’exécution</span>
+            <span>Quick navigation · reference steps, no execution state</span>
             <span className="font-mono tabular-nums">Position {String(selectedIndex + 1).padStart(2, '0')} / 09</span>
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Accès rapide aux étapes">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Quick step access">
             {current.nodes.map((item, index) => (
               <div key={item.id} className="flex shrink-0 items-center gap-1.5">
                 {index === 7 && (
-                  <span className="text-[10px] text-on-surface-variant px-1" aria-hidden="true">↩ Retour</span>
+                  <span className="text-[10px] text-on-surface-variant px-1" aria-hidden="true">↩ Return</span>
                 )}
                 <button type="button" aria-current={item.id === selected ? 'step' : undefined}
                   title={item.label} onClick={() => onStepChange(item.id)}
@@ -216,7 +216,7 @@ const ProcessGraph: FC<{
           </div>
         </div>
 
-        <ol className="lg:hidden grid gap-2 p-3" aria-label="Parcours accessible sur mobile et tablette">
+        <ol className="lg:hidden grid gap-2 p-3" aria-label="Accessible path on mobile and tablet">
           {current.nodes.map((item, index) => {
             const active = selected === item.id;
             const highlighted = lens === 'all' || lens === item.kind || active;
@@ -225,7 +225,7 @@ const ProcessGraph: FC<{
                 <button type="button" aria-pressed={active} onClick={() => onStepChange(item.id)}
                   className={`w-full flex items-center gap-3 rounded-xl border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary
                     ${active ? 'border-primary bg-primary/10' : 'border-outline-variant bg-surface-container'} ${!highlighted ? 'opacity-55' : ''}`}
-                  aria-label={`Choisir le point ${index + 1} : ${item.label}`}>
+                  aria-label={`Select point ${index + 1}: ${item.label}`}>
                   <span className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-mono text-xs shrink-0">{index + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs font-semibold text-on-surface">{item.label}</span>
@@ -239,7 +239,7 @@ const ProcessGraph: FC<{
         </ol>
 
         <div ref={graphViewportRef} className="hidden lg:block relative overflow-x-auto overscroll-x-contain p-3 sm:p-5"
-          aria-label="Graphe d'appel défilable horizontalement">
+          aria-label="Horizontally scrollable call graph">
           <div style={{ width: 1390 * zoom, height: 495 * zoom }} className="relative">
           <div className="relative rounded-xl border border-outline-variant/40"
             style={{
@@ -250,9 +250,9 @@ const ProcessGraph: FC<{
             <div className="absolute inset-0 opacity-[0.13] pointer-events-none"
               style={{ backgroundImage: 'radial-gradient(currentColor 0.65px, transparent 0.65px)', backgroundSize: '18px 18px' }} />
             <div className="absolute left-7 top-7 right-7 flex justify-between text-[10px] font-semibold tracking-[.12em] uppercase text-on-surface-variant">
-              <span>Utilisateur</span>
-              <span>Kex-anHarness · orchestrateur et politiques</span>
-              <span>Transport MCP</span>
+              <span>User</span>
+              <span>Kex-anHarness · orchestrator &amp; policies</span>
+              <span>MCP Transport</span>
               <span>KafkaExplorer</span>
             </div>
             <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 1390 495"
@@ -311,7 +311,7 @@ const ProcessGraph: FC<{
                   className={`absolute z-10 text-left rounded-xl border p-3 shadow-sm transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary
                     ${active ? 'border-primary bg-primary/10 ring-2 ring-primary/20 -translate-y-1 shadow-md' :
                       `bg-surface-container-high/95 hover:bg-surface-container-high hover:-translate-y-0.5 ${style.border} ${dimmed ? 'opacity-40' : ''}`}`}
-                  aria-label={`Étape ${index + 1} : ${item.label}. ${item.subtitle}`}
+                  aria-label={`Step ${index + 1}: ${item.label}. ${item.subtitle}`}
                 >
                   <span className="flex items-center justify-between gap-2 text-[10px] text-on-surface-variant">
                     <span className="inline-flex items-center gap-1.5">
@@ -326,10 +326,10 @@ const ProcessGraph: FC<{
               );
             })}
             <div className="absolute bottom-5 right-7 flex items-center gap-4 text-[10px] text-on-surface-variant">
-              <span className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-primary" /> Appel</span>
-              <span className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-on-surface-variant/50" /> Retour</span>
+              <span className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-primary" /> Call</span>
+              <span className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-on-surface-variant/50" /> Return</span>
             </div>
-            <div className="absolute bottom-5 left-7 text-[10px] text-on-surface-variant">Sélectionner un bloc pour inspecter son contrat · flèches, Début/Fin au clavier</div>
+            <div className="absolute bottom-5 left-7 text-[10px] text-on-surface-variant">Select a node to inspect its contract · Arrow keys, Home/End supported</div>
           </div>
           </div>
         </div>
@@ -337,42 +337,42 @@ const ProcessGraph: FC<{
         <div className="px-4 sm:px-6 py-4 bg-surface-container/60 border-t border-outline-variant/70 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
           <div aria-live="polite" aria-atomic="true" className="space-y-2">
             <p className="text-[10px] uppercase tracking-[.13em] text-primary font-semibold">
-              Étape {selectedIndex + 1} / {GRAPH_ORDER.length} · {selectedIndex < 7 ? 'Demande et invocation' : 'Retour et restitution'}
+              Step {selectedIndex + 1} / {GRAPH_ORDER.length} · {selectedIndex < 7 ? 'Request and invocation' : 'Return and evidence'}
             </p>
             <h3 className="text-[18px] font-semibold text-on-surface">{node.label}</h3>
             <p className="text-[13px] text-on-surface-variant leading-relaxed">{node.description}</p>
             <a href={node.source} target="_blank" rel="noreferrer"
               className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline">
-              Consulter la source <span aria-hidden="true" className="material-symbols-outlined text-[15px]">open_in_new</span>
+              View source <span aria-hidden="true" className="material-symbols-outlined text-[15px]">open_in_new</span>
             </a>
           </div>
           <div className="rounded-xl border border-outline-variant bg-surface-container-low p-4 space-y-2">
             <div className="flex items-center gap-2 text-[12px] font-semibold text-on-surface">
               <span className="material-symbols-outlined text-amber-600 text-[18px]" aria-hidden="true">shield</span>
-              Contrat et garde-fou
+              Contract &amp; guardrail
             </div>
             <p className="text-[12px] text-on-surface-variant leading-relaxed">{node.guardrail}</p>
             <div className="flex gap-2 pt-1">
               <Button size="sm" variant="outline" onClick={() => onStepChange(GRAPH_ORDER[(selectedIndex + GRAPH_ORDER.length - 1) % GRAPH_ORDER.length])}>
-                Précédent
+                Previous
               </Button>
               <Button size="sm" variant="outline" onClick={() => onStepChange(GRAPH_ORDER[(selectedIndex + 1) % GRAPH_ORDER.length])}>
-                Suivant
+                Next
               </Button>
             </div>
           </div>
         </div>
         <div className="px-4 sm:px-6 py-3 border-t border-outline-variant/60 bg-surface-container-low text-[11px] text-on-surface-variant leading-relaxed">
-          <strong className="text-on-surface">Périmètre de vérité :</strong> le tracé illustre les responsabilités
-          documentées par Kex-anHarness et KafkaExplorer. Il n'est pas calculé à partir d'un run, ne fournit
-          ni latence mesurée ni trace OpenTelemetry, et ne prouve aucun appel effectif.
-          Les skills internes de Kex (revue + read_skill) ne sont pas automatiquement installés depuis les URI <Token>skill://</Token>.
+          <strong className="text-on-surface">Scope of truth:</strong> this diagram illustrates the documented
+          responsibilities of Kex-anHarness and KafkaExplorer. It is not derived from a live run, provides
+          neither measured latency nor OpenTelemetry traces, and proves no actual invocation.
+          Kex internal skills (review + read_skill) are not automatically installed from <Token>skill://</Token> URIs.
         </div>
       </div>
       <div className="rounded-xl border border-outline-variant/70 bg-surface-container px-4 py-3 flex gap-3">
         <span className="material-symbols-outlined text-primary shrink-0 text-[20px]" aria-hidden="true">forum</span>
         <div className="space-y-1">
-          <p className="text-[12px] font-semibold text-on-surface">Exemple de question : {current.userQuestion}</p>
+          <p className="text-[12px] font-semibold text-on-surface">Example question: {current.userQuestion}</p>
           <p className="text-[12px] text-on-surface-variant">{current.outcome}</p>
           <p className="text-[12px] text-on-surface-variant">{current.warning}</p>
         </div>
@@ -383,24 +383,24 @@ const ProcessGraph: FC<{
 
 const FAQ = [
   {
-    q: 'Un Skill exécute-t-il automatiquement un Tool ?',
-    a: 'Non. Un Skill est une procédure. L’hôte ou le modèle peut en suivre les étapes, mais chaque appel d’outil reste soumis au serveur MCP, au périmètre et aux permissions de l’agent.',
+    q: 'Does a Skill automatically execute a Tool?',
+    a: 'No. A Skill is a procedure. The host or model can follow its steps, but every tool call remains subject to the MCP server, configured scope, and agent permissions.',
   },
   {
-    q: 'Quelle différence entre Prompt et Skill ?',
-    a: 'Un Prompt cadre une demande ou une réponse paramétrée. Un Skill décrit un processus complet, ses préconditions, ses contrôles et son critère de réussite. Les deux peuvent se compléter.',
+    q: 'What is the difference between a Prompt and a Skill?',
+    a: 'A Prompt frames a parameterized request or answer. A Skill describes an end-to-end procedure with preconditions, checks, and acceptance criteria. Both complement each other.',
   },
   {
-    q: 'Kex-anHarness charge-t-il directement les skills de KafkaExplorer ?',
-    a: 'Il ne faut pas le supposer. Kex possède son propre système de skills approuvés avec lecture read_skill. KafkaExplorer publie ses SKILL.md via des Resources MCP ; l’import ou l’activation relève du client.',
+    q: 'Does Kex-anHarness load KafkaExplorer skills directly?',
+    a: 'Do not assume so. Kex maintains its own reviewed skills system loaded via read_skill. KafkaExplorer publishes its SKILL.md files as MCP Resources; importing or enabling them belongs to the client.',
   },
   {
-    q: 'Peut-on conclure qu’un message est absent après un scan partiel ?',
-    a: 'Non. Une couverture partielle établit les éléments trouvés, pas l’absence dans ce qui n’a pas été inspecté. Lire coverage, stopReason, topicsNotReached et les valeurs Measured.',
+    q: 'Can you conclude a message is absent after a partial scan?',
+    a: 'No. Partial coverage establishes what was found, not absence in what was never inspected. Always check coverage, stopReason, topicsNotReached, and Measured values.',
   },
   {
-    q: 'Ce graphe reflète-t-il un historique d’exécution réel ?',
-    a: 'Non. C’est une vue de référence documentée, issue des composants et des séquences publiés par Kex-anHarness et KafkaExplorer. Les exécutions réelles sont à vérifier dans leurs journaux et traces corrélées.',
+    q: 'Does this graph reflect a real execution history?',
+    a: 'No. It is a documented reference view built from the components and sequences published by Kex-anHarness and KafkaExplorer. Real executions must be verified in their logs and correlated traces.',
   },
 ];
 
@@ -413,10 +413,10 @@ const McpGuide: FC = () => {
   };
   return (
   <div className="space-y-10 pb-12">
-    <nav aria-label="Fil d'Ariane" className="flex items-center gap-2 text-[12px] text-on-surface-variant">
+    <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[12px] text-on-surface-variant">
       <Link to="/mcp" className="text-primary hover:underline">MCP</Link>
       <span aria-hidden="true">/</span>
-      <span>Guide Skills & Services</span>
+      <span>Skills &amp; Services Guide</span>
     </nav>
 
     <div className="relative overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-container-low p-6 sm:p-8 lg:p-10">
@@ -425,27 +425,27 @@ const McpGuide: FC = () => {
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
         <div className="space-y-4 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="neutral">GUIDE PRATIQUE</Badge>
+            <Badge tone="neutral">PRACTICAL GUIDE</Badge>
             <span className="text-[11px] text-on-surface-variant">MCP · Skills · Kex-anHarness</span>
           </div>
-          <PageHeader kicker="Architectures agentiques vérifiables"
+          <PageHeader kicker="Verifiable agentic architectures"
             title="Skills & Services via MCP"
-            description="Bien choisir entre une procédure, un outil, une ressource et un prompt.
-              Comprendre leur coopération, visualiser le chemin d'un appel et reconnaître les erreurs d'architecture." />
+            description="Choose cleanly between a procedure, a tool, a resource, and a prompt.
+              Understand how they work together, trace an invocation path, and recognize architecture pitfalls." />
           <div className="flex flex-wrap gap-2">
-            <a href="#graphe"
+            <a href="#graph"
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-[12px] font-semibold text-on-primary hover:bg-primary-dim focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               <span className="material-symbols-outlined text-[17px]" aria-hidden="true">account_tree</span>
-              Explorer le graphe
+              Explore the graph
             </a>
-            <a href="#bonnes-pratiques"
+            <a href="#best-practices"
               className="inline-flex items-center gap-2 rounded-lg border border-outline-variant bg-surface-container px-4 py-2.5 text-[12px] font-semibold text-on-surface hover:bg-surface-container-high">
-              Voir les bonnes pratiques
+              View best practices
             </a>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 min-w-[210px] max-w-xs">
-          {[['4', 'primitives à distinguer'], ['3', 'parcours expliqués'], ['9', 'étapes du graphe'], ['0', 'appel réel déclenché']].map(([number, label]) => (
+          {[['4', 'primitives to separate'], ['3', 'walkthrough scenarios'], ['9', 'graph steps'], ['0', 'live calls triggered']].map(([number, label]) => (
             <div key={label} className="rounded-xl border border-outline-variant/70 bg-surface-container-high/80 px-3 py-3">
               <p className="text-2xl font-semibold tracking-tight text-on-surface tabular-nums">{number}</p>
               <p className="text-[11px] text-on-surface-variant leading-tight">{label}</p>
@@ -455,21 +455,21 @@ const McpGuide: FC = () => {
       </div>
     </div>
 
-    <nav aria-label="Sommaire du guide" className="sticky top-2 z-20 flex flex-wrap items-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container-high/95 p-2 shadow-sm backdrop-blur-sm text-[12px]">
+    <nav aria-label="Guide table of contents" className="sticky top-2 z-20 flex flex-wrap items-center gap-1.5 rounded-xl border border-outline-variant/60 bg-surface-container-high/95 p-2 shadow-sm backdrop-blur-sm text-[12px]">
       {[
-        ['#fondations', 'Fondations'], ['#graphe', 'Graphe d’appel'],
-        ['#ateliers', 'Exemples'], ['#bonnes-pratiques', 'Bonnes pratiques'], ['#questions', 'FAQ'],
+        ['#foundations', 'Foundations'], ['#graph', 'Call graph'],
+        ['#examples', 'Examples'], ['#best-practices', 'Best practices'], ['#faq', 'FAQ'],
       ].map(([href, label]) => (
         <a key={href} href={href}
           className="rounded-lg px-3 py-2 text-on-surface-variant font-medium hover:text-primary hover:bg-primary/8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{label}</a>
       ))}
     </nav>
 
-    <section className="space-y-5" aria-labelledby="fondations">
-      <SectionHeading id="fondations" eyebrow="01 / Modèle mental"
-        title="Quatre concepts, quatre responsabilités"
-        description="MCP est le protocole d’échange. Un Skill n’est pas un nouveau privilège :
-          il décrit comment employer des capacités disponibles pour parvenir à un résultat." />
+    <section className="space-y-5" aria-labelledby="foundations">
+      <SectionHeading id="foundations" eyebrow="01 / Mental model"
+        title="Four concepts, four responsibilities"
+        description="MCP is the transport protocol. A Skill is not a new privilege:
+          it describes how to combine available capabilities to reach an outcome." />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {CONCEPTS.map((concept, index) => (
           <Card key={concept.name} className="p-5 space-y-3 border border-outline-variant/55 bg-surface-container-low">
@@ -485,22 +485,22 @@ const McpGuide: FC = () => {
             </div>
             <p className="text-[12px] leading-relaxed text-on-surface-variant min-h-[66px]">{concept.description}</p>
             <Token>{concept.example}</Token>
-            <p className="text-[11px] leading-relaxed text-on-surface-variant"><strong className="text-on-surface">Quand : </strong>{concept.when}</p>
+            <p className="text-[11px] leading-relaxed text-on-surface-variant"><strong className="text-on-surface">When: </strong>{concept.when}</p>
           </Card>
         ))}
       </div>
       <div className="overflow-x-auto rounded-xl border border-outline-variant/65">
         <table className="w-full text-[12px] min-w-[680px]">
-          <caption className="sr-only">Quand utiliser chaque primitive MCP ou un Skill</caption>
+          <caption className="sr-only">When to use each MCP primitive or a Skill</caption>
           <thead className="text-left bg-surface-container-high text-on-surface-variant">
-            <tr>{['Question', 'Réponse recommandée', 'Pourquoi'].map((h) => <th key={h} className="p-3 font-semibold">{h}</th>)}</tr>
+            <tr>{['Question', 'Recommended answer', 'Why'].map((h) => <th key={h} className="p-3 font-semibold">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-outline-variant/50 text-on-surface">
             {[
-              ['« Comment mener une investigation complète ? »', 'Skill', 'Étapes, garde-fous et livrable cohérent'],
-              ['« Quel est le lag de ce groupe maintenant ? »', 'Tool', 'Mesure bornée avec provenance et permissions'],
-              ['« Où trouver le contrat de mesure ? »', 'Resource', 'Document adressable et réutilisable'],
-              ['« Comment lancer un triage structuré ? »', 'Prompt', 'Cadre paramétrable, sans exécution'],
+              ['"How do I run a full investigation?"', 'Skill', 'Steps, guardrails, and consistent deliverable'],
+              ['"What is this group\'s lag right now?"', 'Tool', 'Bounded measurement with provenance and permissions'],
+              ['"Where is the measurement contract?"', 'Resource', 'Addressable, reusable document'],
+              ['"How do I kick off a structured triage?"', 'Prompt', 'Parameterized framing without execution'],
             ].map(([question, answer, why]) => (
               <tr key={answer} className="bg-surface-container-low/50">
                 <td className="px-3 py-3">{question}</td>
@@ -521,31 +521,31 @@ const McpGuide: FC = () => {
         updateSelection({ lens: id, step: id === 'all' ? step : firstMatching?.id ?? step });
       }} />
 
-    <section className="space-y-5" aria-labelledby="ateliers">
-      <SectionHeading id="ateliers" eyebrow="03 / Mise en pratique"
-        title="Trois parcours à reproduire"
-        description="Les exemples sont des séquences conseillées, pas des appels lancés par cette page. Commencez par découvrir les outils autorisés sur votre installation." />
+    <section className="space-y-5" aria-labelledby="examples">
+      <SectionHeading id="examples" eyebrow="03 / Hands-on"
+        title="Three paths to reproduce"
+        description="These examples are recommended sequences, not calls launched by this page. Start by discovering the tools authorized on your deployment." />
       <div className="grid gap-4 lg:grid-cols-3">
         {[
           {
-            title: 'Incident Kafka',
+            title: 'Kafka incident',
             icon: 'troubleshoot', skill: 'kafka-incident-triage',
-            steps: ['Délimiter clé, fenêtre et topics', 'Tracer la clé et mesurer le lag / la DLQ', 'Rapporter Coverage et les segments non lus'],
-            outcome: 'Un diagnostic avec preuves, sans replay automatique.',
+            steps: ['Bound key, window, and topics', 'Trace the key and measure lag / DLQ', 'Report Coverage and unread segments'],
+            outcome: 'An evidence-backed diagnosis, without automatic replay.',
             id: 'incident' as ScenarioId,
           },
           {
-            title: 'Projection de capacité',
+            title: 'Capacity forecast',
             icon: 'monitoring', skill: 'kafka-forecast-analyst',
-            steps: ['Vérifier que la série est approuvée', 'Lire historique, prévision et qualité', 'Distinguer risque projeté et état actuel'],
-            outcome: 'Un verdict prudent, sans seuil inventé.',
+            steps: ['Verify the series is approved', 'Read history, forecast, and quality', 'Separate projected risk from current state'],
+            outcome: 'A cautious verdict, with no invented threshold.',
             id: 'forecast' as ScenarioId,
           },
           {
-            title: 'Découverte de Skill',
+            title: 'Skill discovery',
             icon: 'auto_stories', skill: 'kex://skills',
-            steps: ['Lire le catalogue et le manifeste SHA-256', 'Lire le SKILL.md correspondant', 'Faire revoir et activer côté client seulement'],
-            outcome: 'Une procédure choisie explicitement, sans privilège implicite.',
+            steps: ['Read the catalog and SHA-256 manifest', 'Fetch the corresponding SKILL.md', 'Review and enable on the client side only'],
+            outcome: 'An explicit procedure choice, with no implicit privilege.',
             id: 'skill' as ScenarioId,
           },
         ].map((item) => (
@@ -566,63 +566,63 @@ const McpGuide: FC = () => {
               ))}
             </ol>
             <p className="text-[12px] text-on-surface leading-relaxed">{item.outcome}</p>
-            <a href="#graphe" onClick={() => updateSelection({ scenario: item.id, step: 'server' })}
+            <a href="#graph" onClick={() => updateSelection({ scenario: item.id, step: 'server' })}
               className="text-[12px] font-medium text-primary hover:underline">
-              Parcourir le graphe correspondant
+              Walk the matching graph
             </a>
           </Card>
         ))}
       </div>
     </section>
 
-    <section className="space-y-5" aria-labelledby="bonnes-pratiques">
-      <SectionHeading id="bonnes-pratiques" eyebrow="04 / Production"
-        title="Des règles simples, des garanties réelles"
-        description="La qualité d’une orchestration se vérifie dans les contrats et les refus, pas dans la fluidité du texte produit." />
+    <section className="space-y-5" aria-labelledby="best-practices">
+      <SectionHeading id="best-practices" eyebrow="04 / Production"
+        title="Simple rules, real guarantees"
+        description="Orchestration quality is proven by contracts and refusals, not by how fluent the generated prose sounds." />
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="border border-emerald-500/25 p-5 space-y-3">
           <h3 className="flex items-center gap-2 text-[14px] font-semibold text-on-surface">
             <span className="material-symbols-outlined text-emerald-600" aria-hidden="true">check_circle</span>
-            À privilégier
+            Recommended
           </h3>
           <ul className="space-y-3 text-[12px] text-on-surface-variant leading-relaxed">
-            <li><strong className="text-on-surface">Skill :</strong> décrire un objectif, les préconditions, la preuve attendue et les critères d’arrêt.</li>
-            <li><strong className="text-on-surface">Tool :</strong> choisir une fonction mesurable, bornée et autorisée, au plus près du service métier.</li>
-            <li><strong className="text-on-surface">Resource :</strong> lire un contexte versionné, contrôler son URI et sa fraîcheur.</li>
-            <li><strong className="text-on-surface">Prompt :</strong> guider l’analyse et demander explicitement preuves, limites et incertitudes.</li>
-            <li><strong className="text-on-surface">Gouvernance :</strong> conserver permissions, approbations et audit à chaque étape du parcours.</li>
+            <li><strong className="text-on-surface">Skill:</strong> state an objective, preconditions, required evidence, and stop criteria.</li>
+            <li><strong className="text-on-surface">Tool:</strong> choose a measurable, bounded, authorized function as close to the service as possible.</li>
+            <li><strong className="text-on-surface">Resource:</strong> read versioned context and verify its URI and freshness.</li>
+            <li><strong className="text-on-surface">Prompt:</strong> guide the analysis and explicitly ask for evidence, limits, and uncertainties.</li>
+            <li><strong className="text-on-surface">Governance:</strong> preserve permissions, approvals, and audit logging at every step.</li>
           </ul>
         </Card>
         <Card className="border border-rose-500/25 p-5 space-y-3">
           <h3 className="flex items-center gap-2 text-[14px] font-semibold text-on-surface">
             <span className="material-symbols-outlined text-rose-600" aria-hidden="true">block</span>
-            Anti-patterns à éviter
+            Anti-patterns to avoid
           </h3>
           <ul className="space-y-3 text-[12px] text-on-surface-variant leading-relaxed">
-            <li><strong className="text-on-surface">Le prompt qui fait tout :</strong> cacher des règles critiques dans une instruction libre.</li>
-            <li><strong className="text-on-surface">Le Skill super-utilisateur :</strong> considérer un SKILL.md comme un droit d’accéder à Kafka.</li>
-            <li><strong className="text-on-surface">La Resource illimitée :</strong> annoncer un inventaire borné comme exhaustif.</li>
-            <li><strong className="text-on-surface">Le retour « zéro » :</strong> transformer des valeurs non mesurées en absence de problème.</li>
-            <li><strong className="text-on-surface">Le graphe fictif :</strong> présenter une architecture comme une trace temporelle réelle.</li>
+            <li><strong className="text-on-surface">Do-everything prompt:</strong> hiding critical rules inside free-form instructions.</li>
+            <li><strong className="text-on-surface">Superuser Skill:</strong> treating a SKILL.md as permission to access Kafka.</li>
+            <li><strong className="text-on-surface">Unbounded Resource:</strong> presenting a capped inventory as exhaustive.</li>
+            <li><strong className="text-on-surface">Zero fallback:</strong> turning unmeasured values into "no issue".</li>
+            <li><strong className="text-on-surface">Fictional graph:</strong> presenting a reference architecture as a live execution trace.</li>
           </ul>
         </Card>
       </div>
       <div className="rounded-xl border border-outline-variant/70 bg-surface-container-low p-5 space-y-3">
-        <p className="text-[12px] font-semibold text-on-surface">Checklist avant de confier un processus à un agent</p>
+        <p className="text-[12px] font-semibold text-on-surface">Checklist before delegating a workflow to an agent</p>
         <ol className="grid gap-2 sm:grid-cols-2 text-[12px] text-on-surface-variant">
-          <li>1. Quelle connexion MCP et quels tools sont réellement disponibles ?</li>
-          <li>2. Quels droits restent applicables au serveur et au client ?</li>
-          <li>3. Quel budget, quelle fenêtre et quelle couverture seront prouvés ?</li>
-          <li>4. Que se passe-t-il si le tool échoue ou refuse l’appel ?</li>
-          <li>5. Qui approuve les écritures ou un nouveau Skill ?</li>
-          <li>6. Comment vérifier le résultat avec une nouvelle mesure ?</li>
+          <li>1. Which MCP connection and tools are actually available?</li>
+          <li>2. Which permissions remain enforced on both server and client?</li>
+          <li>3. What budget, window, and coverage will be evidenced?</li>
+          <li>4. What happens if a tool fails or refuses the call?</li>
+          <li>5. Who approves writes or a new Skill?</li>
+          <li>6. How will the outcome be verified with a fresh measurement?</li>
         </ol>
       </div>
     </section>
 
-    <section className="space-y-4" aria-labelledby="questions">
-      <SectionHeading id="questions" eyebrow="05 / Questions fréquentes"
-        title="Ce qu’il faut clarifier avant d’aller plus loin" />
+    <section className="space-y-4" aria-labelledby="faq">
+      <SectionHeading id="faq" eyebrow="05 / Frequently asked questions"
+        title="What to clarify before going further" />
       <div className="divide-y divide-outline-variant/70 rounded-2xl border border-outline-variant/70 bg-surface-container-low overflow-hidden">
         {FAQ.map(({ q, a }) => (
           <details key={q} className="group px-5 py-4 open:bg-surface-container-high/40">
@@ -636,19 +636,19 @@ const McpGuide: FC = () => {
       </div>
     </section>
 
-    <section className="space-y-3" aria-label="Documentation source">
-      <h2 className="text-[16px] font-semibold text-on-surface">Sources et suite de lecture</h2>
+    <section className="space-y-3" aria-label="Source documentation">
+      <h2 className="text-[16px] font-semibold text-on-surface">Sources &amp; further reading</h2>
       <p className="text-[12px] leading-relaxed text-on-surface-variant">
-        Graphe construit à partir des composants et des séquences documentés, pas d’un enregistrement de production.
-        Les dépôts peuvent évoluer indépendamment : vérifier les contrats du serveur et les capacités exposées avant utilisation.
+        Graph built from documented components and sequences, not a production recording.
+        Repositories evolve independently: verify server contracts and exposed capabilities before use.
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12px]">
         {[
           [HARNESS_ARCHITECTURE, 'Kex-anHarness · Architecture'],
           [HARNESS_CONTROLS, 'Kex-anHarness · Tool controls'],
-          [HARNESS_SKILLS, 'Kex-anHarness · Skills approuvés'],
+          [HARNESS_SKILLS, 'Kex-anHarness · Approved skills'],
           [EXPLORER_MCP, 'KafkaExplorer · MCP'],
-          [EXPLORER_SKILLS, 'KafkaExplorer · Distribution Skills'],
+          [EXPLORER_SKILLS, 'KafkaExplorer · Skills distribution'],
         ].map(([href, label]) => (
           <a key={href} href={href} target="_blank" rel="noreferrer"
             className="text-primary hover:underline inline-flex items-center gap-1">
@@ -658,11 +658,11 @@ const McpGuide: FC = () => {
       </div>
       <div className="flex flex-wrap gap-2 pt-3">
         <Link to="/mcp" className="text-[12px] font-semibold text-primary hover:underline">
-          Retour au catalogue MCP
+          Back to MCP catalog
         </Link>
         <button type="button" className="text-[12px] font-semibold text-on-surface hover:underline"
           onClick={() => void copyText(window.location.href)}>
-          Copier le lien de ce guide
+          Copy guide link
         </button>
       </div>
     </section>
