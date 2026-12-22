@@ -6,9 +6,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import ErrorBanner from '../components/ErrorBanner';
 import {
-  PageHeader, Stat, TrendLine, Badge, Button, EmptyState,
+  PageHeader, TrendLine, Badge, Button, EmptyState, HelpTip,
   Table, TableHead, TableBody, TableRow, Th, Td,
-  Input, Select, StatGridSkeleton, TableSkeleton,
+  Input, Select, TableSkeleton,
   Switch, SortButton,
 } from '../components/ui';
 import Sparkline from '../components/dashboard/Sparkline';
@@ -93,6 +93,7 @@ const Dashboard: React.FC = () => {
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   /** Frozen at click time: silence is only measured for the currently visible page. */
   const [silentSelection, setSilentSelection] = useState<string[]>([]);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const [pageSize, setPageSize] = useState(() => {
     const stored = Number(localStorage.getItem(PAGE_SIZE_KEY));
     return PAGE_SIZES.includes(stored) ? stored : 25;
@@ -487,11 +488,10 @@ const Dashboard: React.FC = () => {
   }, [activityTopics, activityWindow, refreshChoice]);
 
   if (loading) return (
-    <div className="kse-page p-4 md:p-6 space-y-6">
-      <PageHeader title="Dashboard" description="Live overview of your Kafka cluster — topics, throughput and registered Flink tables." />
-      <StatGridSkeleton count={4} />
-      <div className="skeleton-shimmer h-5 w-28" />
-      <TableSkeleton rows={8} columns={5} />
+    <div className="kse-page p-3 md:px-6 md:py-4 space-y-3">
+      <PageHeader title="Dashboard" className="items-center" />
+      <div className="kse-surface h-[68px] skeleton-shimmer" aria-hidden="true" />
+      <TableSkeleton rows={10} columns={5} />
     </div>
   );
   if (!data) return <ErrorBanner message={error ?? 'Failed to load dashboard'} onRetry={() => void fetchData({ showSpinner: true })} />;
@@ -546,17 +546,42 @@ const Dashboard: React.FC = () => {
     ? Math.round((productionSamples[productionSamples.length - 1].sampledAt
       - productionSamples[productionSamples.length - 2].sampledAt) / 1000)
     : null;
+  const emptyTopicCount = data.topics.filter(
+    t => !data.unmeasuredTopics?.includes(t) && (data.topicSizes[t] ?? 0) === 0,
+  ).length;
+  const unmeasuredTopicCount = data.unmeasuredTopics?.length ?? 0;
+  const dltTopicCount = data.topics.filter(isDeadLetterTopic).length;
+  const activeOptionsCount = [hideEmpty, hideDlt, hideInternal, markRetry].filter(Boolean).length;
+  const throughputStatusText = latestRate
+    ? `${latestRate.measuredTopics}/${latestRate.totalTopics} topics · ${Math.round(latestRate.seconds)} s`
+    : productionError ? 'Production rate unavailable'
+    : productionSamples.length >= 2 ? 'Rate unavailable · no comparable topics'
+    : productionSamples.length === 1 && productionSamples[0].totalTopics === 0 ? 'No topics to measure'
+    : 'Measuring produced offsets…';
+  const storedMessagesHint = unmeasuredTopicCount > 0 ? 'Partial (unmeasured topics)' : 'Retained across topics';
+  const flinkTablesHint = data.tables.length > 0 ? 'Registered in catalog' : 'None registered';
+
   const activateQuickFilter = (filter: QuickFilter) => {
+    if (filter !== 'all' && filter === quickFilter) {
+      setSilentSelection([]);
+      setQuickFilter('all');
+      setPage(0);
+      return;
+    }
     if (filter === 'silent' && (!activity || !silentCount)) return;
     setSilentSelection(filter === 'silent' ? silentTopics : []);
     setQuickFilter(filter);
-    setSearchTerm('');
-    // Do not silently hide requested rows with previously enabled exclusion switches.
-    setHideEmpty(false);
-    setHideDlt(false);
-    setHideInternal(false);
+    if (filter !== 'all') {
+      setSearchTerm('');
+      // Do not silently hide requested rows with previously enabled exclusion switches.
+      setHideEmpty(false);
+      setHideDlt(false);
+      setHideInternal(false);
+    }
     setPage(0);
-    document.getElementById('topics')?.scrollIntoView?.({ behavior: 'smooth' });
+    if (filter !== 'all') {
+      document.getElementById('topics')?.scrollIntoView?.({ behavior: 'smooth' });
+    }
   };
 
   function formatRate(value: number) {
@@ -587,10 +612,10 @@ const Dashboard: React.FC = () => {
   const pagerBtn = 'inline-flex items-center justify-center w-8 h-8 rounded-md border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high disabled:opacity-30 disabled:cursor-not-allowed transition-colors';
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="p-3 md:px-6 md:py-4 space-y-3">
       <PageHeader
         title="Dashboard"
-        description="Live overview of your Kafka cluster — topics, throughput and registered Flink tables."
+        className="items-center"
         actions={
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             {/*
@@ -626,190 +651,275 @@ const Dashboard: React.FC = () => {
                   setRefreshChoice(choice);
                   writeRefreshChoice(choice);
                 }}
-                className="h-9 w-auto"
+                className="h-8 w-auto"
               >
                 {REFRESH_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                 <option value={REFRESH_OFF}>Off</option>
               </Select>
             </div>
-            <Button variant="secondary" icon="refresh" onClick={() => void fetchData({ showSpinner: true })}>Refresh</Button>
+            <Button variant="secondary" size="sm" icon="refresh" onClick={() => void fetchData({ showSpinner: true })}>Refresh</Button>
           </div>
         }
       />
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-        {/* Cluster Health and the throughput tile share one row from `sm` up: half the width each
-            on a narrow window, a third each on the desktop row beside the two small counts. Below
-            `lg` the throughput tile used to span the whole row and land under Cluster Health. */}
-        {/*
-          * Cette tuile comptait les jobs Flink, avec l'état du cluster pour seule couleur et pour
-          * seul sous-titre. Le compte est parti avec le tableau « Flink SQL Jobs » — plus rien ne
-          * soumet de job, et ce qu'il affichait en pratique était le nombre de lectures
-          * synchrones déjà terminées que le magasin avait enregistrées au passage. Ce qui reste
-          * est ce que la tuile disait vraiment : le cluster répond, ou non.
-          */}
-        <Stat
-          size="lg" className="sm:col-span-1 lg:col-span-2"
-          label="Cluster Health" icon={data.health ? 'check_circle' : 'error'}
-          tone={data.health ? 'success' : 'error'}
-          value={data.health ? 'Healthy' : 'Degraded'}
-          hint={
-            <span className={`inline-flex items-center gap-1.5 ${data.health ? 'text-success' : 'text-error'}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${data.health ? 'bg-success' : 'bg-error'}`} />
+      {/* Unified Telemetry Strip: one compact plane above the primary Topics view. */}
+      <section aria-label="Cluster overview" className="kse-surface overflow-hidden">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 divide-y sm:divide-y-0 lg:divide-x divide-outline-variant/40">
+          {/* Only the health segment carries a status border accent; counts stay neutral. */}
+          <div className={`kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent lg:col-span-2 border-t-2 ${data.health ? 'border-t-success/70' : 'border-t-error/70 bg-error/5'}`}>
+            <p className="text-[11px] font-medium text-on-surface-variant">Cluster Health</p>
+            <p className="mt-0.5 inline-flex items-center gap-1.5 text-[16px] font-semibold leading-6 text-on-surface">
+              <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${data.health ? 'bg-success' : 'bg-error'}`} />
+              {data.health ? 'Healthy' : 'Degraded'}
+            </p>
+            <p className={`text-[11px] ${data.health ? 'text-success' : 'text-error'}`}>
               {data.health ? 'Broker reachable' : 'Broker unreachable'}
+            </p>
+          </div>
+
+          <div className="kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent col-span-2 sm:col-span-2 lg:col-span-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[11px] font-medium text-on-surface-variant">Message throughput</p>
+              <HelpTip
+                label="About observed message throughput"
+                placement="bottom"
+                content={latestRate
+                  ? `Observed from produced offsets over ${Math.round(latestRate.seconds)} s (${latestRate.measuredTopics}/${latestRate.totalTopics} topics). Distinct from retained stored messages.`
+                  : 'Computed from consecutive latest-offset snapshots (30 s minimum interval). Distinct from retained stored messages.'}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <div className="min-w-0">
+                <p className="text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+                  {latestRate ? <>{formatRate(latestRate.messagesPerSecond)} <span className="text-[12px] font-medium text-on-surface-variant">msg/s</span></> : '—'}
+                </p>
+                <p className="text-[11px] text-on-surface-variant truncate" title={throughputStatusText}>
+                  {throughputStatusText}
+                </p>
+              </div>
+              {latestRate && rateSeries.length >= 2 && (
+                <TrendLine
+                  values={rateSeries}
+                  width={88}
+                  height={26}
+                  label={`Observed produced messages per second across ${rateSeries.length} intervals of this visit`}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent lg:col-span-2">
+            <p className="text-[11px] font-medium text-on-surface-variant">Stored messages</p>
+            <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+              {formatCount(data.totalMessages)}
+            </p>
+            <p className="text-[11px] text-on-surface-variant truncate" title={storedMessagesHint}>
+              {storedMessagesHint}
+            </p>
+          </div>
+
+          <div className="kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent lg:col-span-2">
+            <p className="text-[11px] font-medium text-on-surface-variant">Total Topics</p>
+            <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+              {data.topics.length.toLocaleString()}
+            </p>
+            <p className={`text-[11px] truncate ${topicDiff !== 0 ? 'text-primary' : 'text-on-surface-variant'}`} title={topicTrend}>
+              {topicTrend}
+            </p>
+          </div>
+
+          <div className="kse-stat px-3.5 py-2.5 min-w-0 flex flex-col justify-center bg-transparent lg:col-span-2">
+            <p className="text-[11px] font-medium text-on-surface-variant">Flink Tables</p>
+            <p className="mt-0.5 text-[18px] font-semibold tracking-tight text-on-surface tabular-nums leading-6">
+              {data.tables.length.toLocaleString()}
+            </p>
+            <p className="text-[11px] text-on-surface-variant truncate" title={flinkTablesHint}>
+              {flinkTablesHint}
+            </p>
+          </div>
+        </div>
+
+        {/* Top producers ribbon: shown only once two comparable offset samples exist (0 px while warming up). */}
+        {latestRate && rankedProducers.length > 0 && (
+          <div
+            role="region"
+            aria-label="Top producing topics"
+            className="px-3.5 py-2 border-t border-outline-variant/40 bg-surface-container-low/60 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px]"
+          >
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-on-surface-variant shrink-0">
+              Top msg/s
+              <HelpTip
+                label="About top producing topics"
+                placement="bottom"
+                content={`Ranked by observed offset increases over ${productionWindowSeconds ?? Math.round(latestRate.seconds)} s (${latestRate.measuredTopics}/${latestRate.totalTopics} topics compared), including zero-rate topics. Incomplete or reset topics are excluded; this is not a retained-message ranking.`}
+              />
             </span>
-          }
-        />
-        <Stat
-          className="sm:col-span-1 lg:col-span-2"
-          label="Message throughput" icon="bolt"
-          value={latestRate ? <>{formatRate(latestRate.messagesPerSecond)} <span className="text-[14px] font-medium text-on-surface-variant">msg/s</span></> : '—'}
-          hint={
-            <>
-              <span>{latestRate
-                ? `Observed from produced offsets · ${latestRate.measuredTopics}/${latestRate.totalTopics} topics · ${Math.round(latestRate.seconds)} s`
-                : productionError ? 'Production rate unavailable'
-                : productionSamples.length >= 2 ? 'Rate unavailable · no comparable topics'
-                : productionSamples.length === 1 && productionSamples[0].totalTopics === 0 ? 'No topics to measure'
-                : 'Measuring produced offsets…'}</span>
-              <span className="block">Stored messages: {formatCount(data.totalMessages)}{data.unmeasuredTopics?.length ? ' (partial)' : ''}</span>
-            </>
-          }
-          aside={latestRate && rateSeries.length >= 2
-            ? <TrendLine values={rateSeries} width={100} height={32}
-                label={`Observed produced messages per second across ${rateSeries.length} intervals of this visit`} />
-            : undefined}
-        />
-        <Stat
-          label="Total Topics" icon="format_list_bulleted"
-          value={data.topics.length.toLocaleString()}
-          hint={<span className={topicDiff !== 0 ? 'text-primary' : ''}>{topicTrend}</span>}
-        />
-        <Stat
-          label="Flink Tables" icon="database"
-          value={data.tables.length.toLocaleString()}
-          hint={data.tables.length > 0 ? `${data.tables.length} registered` : 'None registered'}
-        />
-      </div>
-
-      {/* Prioritise actionable signals without treating topic names as proof of an incident. */}
-      <section aria-label="Diagnostic overview" className="kse-surface p-4 md:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-on-surface">Diagnostic overview</h2>
-          <span className="text-xs text-on-surface-variant">Based on the latest dashboard snapshot</span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-          {/* Silent producers, in place of a "Cluster connection" cell that repeated the health tile
-              just above. Counted over the rows whose activity was measured — the column is read for
-              the page shown, not for the cluster — and the cell says so. */}
-          <div className="kse-inset-panel rounded-xl p-3.5">
-            <div className="text-xs text-on-surface-variant">Topics that went silent</div>
-            {!activity ? (
-              <>
-                <div className="font-semibold mt-1 text-outline">—</div>
-                <p className="text-xs mt-1 text-on-surface-variant">{activityWindow ? 'Reading activity…' : 'Activity is off: turn it on below to see them.'}</p>
-              </>
-            ) : (
-              <>
-                <div className={`font-semibold mt-1 tabular-nums ${silentCount ? 'text-warning' : ''}`}>{silentCount.toLocaleString()}</div>
-                <p className="text-xs mt-1 text-on-surface-variant">Among the {measuredActivityCount.toLocaleString()} topic{measuredActivityCount === 1 ? '' : 's'} measured on this page</p>
-                <button type="button" disabled={!silentCount}
-                  className="text-xs text-primary hover:underline mt-1 inline-flex items-center min-h-6 disabled:opacity-50"
-                  onClick={() => activateQuickFilter('silent')}>Show silent topics on this page</button>
-              </>
-            )}
+            <ol className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1" aria-label="Top five topics by observed production rate">
+              {rankedProducers.map(({ topic, messagesPerSecond }, index) => (
+                <li key={topic} className="min-w-0 max-w-full">
+                  <Link
+                    to={`/topic/${encodeURIComponent(topic)}`}
+                    title={`${topic} — ${formatRate(messagesPerSecond)} msg/s`}
+                    className="inline-flex items-center gap-1.5 min-h-6 max-w-[240px] px-2 py-0.5 rounded-md border border-outline-variant/60 bg-surface-container hover:border-primary/50 hover:bg-surface-container-high transition-colors"
+                  >
+                    <span className="text-[10px] font-medium text-outline tabular-nums shrink-0">#{index + 1}</span>
+                    <span className="truncate font-mono text-[12px] text-primary">{topic}</span>
+                    <span className="font-semibold text-[11px] text-on-surface tabular-nums shrink-0">{formatRate(messagesPerSecond)} msg/s</span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+            <span className="text-[11px] text-on-surface-variant tabular-nums shrink-0">
+              {latestRate.measuredTopics}/{latestRate.totalTopics} topics compared{productionWindowSeconds ? ` · ${productionWindowSeconds} s` : ''}
+            </span>
           </div>
-          <div className="rounded-md bg-surface-container p-3">
-            <div className="text-xs text-on-surface-variant">Empty topics</div>
-            <div className="font-semibold mt-1 tabular-nums">{data.topics.filter(t => !data.unmeasuredTopics?.includes(t) && (data.topicSizes[t] ?? 0) === 0).length.toLocaleString()}</div>
-            <button type="button" className="text-xs text-primary hover:underline mt-1 inline-flex items-center min-h-6" onClick={() => activateQuickFilter('empty')}>Show empty topics</button>
-          </div>
-          <div className="rounded-md bg-surface-container p-3">
-            <div className="text-xs text-on-surface-variant">Unmeasured topics</div>
-            <div className="font-semibold mt-1 tabular-nums">{(data.unmeasuredTopics?.length ?? 0).toLocaleString()}</div>
-            <p className="text-xs mt-1 text-on-surface-variant">Counts unknown, not zero</p>
-          </div>
-          <div className="rounded-md bg-surface-container p-3">
-            <div className="text-xs text-on-surface-variant">Dead-letter topics</div>
-            <div className="font-semibold mt-1 tabular-nums">{data.topics.filter(isDeadLetterTopic).length.toLocaleString()}</div>
-            <Link to="/dead-letter" className="text-xs text-primary hover:underline inline-flex items-center min-h-6 mt-1">Open dead-letter explorer</Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Top producers: all comparable topics, not just the paginated activity column. */}
-      <section aria-label="Top producing topics" className="kse-surface p-4 md:p-5 space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-on-surface">Top producing topics</h2>
-          <span className="text-xs text-on-surface-variant">
-            {latestRate && productionWindowSeconds
-              ? `Produced offsets · ${productionWindowSeconds} s · ${latestRate.measuredTopics}/${latestRate.totalTopics} topics compared`
-              : 'Awaiting two comparable production samples'}
-          </span>
-        </div>
-        {latestRate && rankedProducers.length > 0 ? (
-          <ol className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2" aria-label="Top five topics by observed production rate">
-            {rankedProducers.map(({ topic, messagesPerSecond }, index) => (
-              <li key={topic} className="kse-inset-panel rounded-xl p-3 min-w-0">
-                <div className="text-xs text-on-surface-variant">#{index + 1} · observed msg/s</div>
-                <Link to={`/topic/${encodeURIComponent(topic)}`}
-                  className="block truncate font-mono text-sm text-primary hover:underline mt-1"
-                  title={topic}>{topic}</Link>
-                <div className="font-semibold tabular-nums mt-1">{formatRate(messagesPerSecond)} msg/s</div>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-sm text-on-surface-variant" role="status">
-            {productionError ? 'Production measurements unavailable.'
-              : latestRate ? 'No comparable topics.'
-              : 'Ranking available after two valid production samples.'}
-          </p>
         )}
-        <p className="text-xs text-on-surface-variant">Ranked by observed offset increases, including zero-rate topics. Incomplete or reset topics are excluded; this is not a retained-message ranking.</p>
       </section>
 
       {/* Topics */}
-      <section id="topics" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[15px] font-semibold text-on-surface flex items-center gap-2 shrink-0">
-            Topics
-            <span className="text-[12px] font-normal text-on-surface-variant tabular-nums">({filteredTopics.length})</span>
-            {markRetry && (
-              <span className="text-[12px] font-normal text-primary tabular-nums">
-                {retryCount === 0 ? 'no retry topic' : `${retryCount} marked retry`}
-              </span>
-            )}
-          </h2>
-          <div className="flex flex-wrap items-center gap-3 justify-end">
-            <button type="button" onClick={saveTopicView} className="h-9 px-3 rounded-md border border-outline-variant text-xs text-on-surface hover:bg-surface-container-high" title="Save the current topic search and filters in this browser">Save view</button>
-            {savedTopicView && <button type="button" onClick={restoreTopicView} className="h-9 px-3 rounded-md border border-outline-variant text-xs text-primary hover:bg-surface-container-high" title="Restore saved topic search and filters">Restore view</button>}
+      <section id="topics" className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="text-[15px] font-semibold text-on-surface flex items-center gap-1.5 shrink-0">
+              Topics
+              <span className="text-[12px] font-normal text-on-surface-variant tabular-nums">({filteredTopics.length})</span>
+              {markRetry && (
+                <span className="text-[12px] font-normal text-primary tabular-nums">
+                  {retryCount === 0 ? 'no retry topic' : `${retryCount} marked retry`}
+                </span>
+              )}
+            </h2>
 
-            <div className="relative w-full max-w-xs sm:w-64">
-              <span aria-hidden="true" className="material-symbols-outlined text-on-surface-variant text-[18px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+            {/* Diagnostic quick filters integrated directly beside the Topics heading. */}
+            <div role="group" aria-label="Diagnostic filters" className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={quickFilter === 'all'}
+                onClick={() => activateQuickFilter('all')}
+                className={`inline-flex items-center gap-1 min-h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                  quickFilter === 'all'
+                    ? 'border-primary/50 bg-primary/10 text-primary'
+                    : 'border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                All <span className="tabular-nums opacity-80">{data.topics.length.toLocaleString()}</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Show silent topics on this page"
+                aria-pressed={quickFilter === 'silent'}
+                disabled={!activity || !silentCount}
+                onClick={() => activateQuickFilter('silent')}
+                title={activity
+                  ? `Among the ${measuredActivityCount.toLocaleString()} topic${measuredActivityCount === 1 ? '' : 's'} measured on this page`
+                  : activityWindow ? 'Reading activity…' : 'Activity is off: turn it on below to see them.'}
+                className={`inline-flex items-center gap-1 min-h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                  quickFilter === 'silent'
+                    ? 'border-primary/50 bg-primary/10 text-primary'
+                    : activity && silentCount > 0
+                      ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
+                      : 'border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Silent <span className="tabular-nums">{activity ? silentCount.toLocaleString() : '—'}</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Show empty topics"
+                aria-pressed={quickFilter === 'empty'}
+                onClick={() => activateQuickFilter('empty')}
+                className={`inline-flex items-center gap-1 min-h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                  quickFilter === 'empty'
+                    ? 'border-primary/50 bg-primary/10 text-primary'
+                    : 'border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                }`}
+              >
+                Empty <span className="tabular-nums">{emptyTopicCount.toLocaleString()}</span>
+              </button>
+
+              {unmeasuredTopicCount > 0 && (
+                <span className="inline-flex items-center gap-0.5 min-h-7 pl-2.5 pr-1 rounded-full text-[11px] font-medium border border-warning/40 bg-warning/10 text-warning tabular-nums">
+                  Unmeasured {unmeasuredTopicCount.toLocaleString()}
+                  <HelpTip
+                    label="About unmeasured topics"
+                    placement="bottom"
+                    content="Counts unknown, not zero. Retained record lookups failed for these topics."
+                  />
+                </span>
+              )}
+
+              <Link
+                to="/dead-letter"
+                title="Open dead-letter explorer"
+                className="inline-flex items-center gap-1 min-h-7 px-2.5 rounded-full text-[11px] font-medium border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary/40 hover:bg-surface-container-high transition-colors tabular-nums"
+              >
+                DLT {dltTopicCount.toLocaleString()}
+                <span aria-hidden="true" className="material-symbols-outlined text-[13px]">open_in_new</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 justify-end">
+            <button
+              type="button"
+              onClick={saveTopicView}
+              aria-label="Save view"
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-outline-variant text-[11px] font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+              title="Save the current topic search and filters in this browser"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">bookmark_add</span>
+              <span className="hidden sm:inline">Save view</span>
+            </button>
+            {savedTopicView && (
+              <button
+                type="button"
+                onClick={restoreTopicView}
+                aria-label="Restore view"
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-primary/40 bg-primary/5 text-[11px] font-medium text-primary hover:bg-primary/10 transition-colors"
+                title="Restore saved topic search and filters"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">bookmark</span>
+                <span className="hidden sm:inline">Restore</span>
+              </button>
+            )}
+
+            <div className="relative w-full max-w-xs sm:w-56 md:w-64">
+              <span aria-hidden="true" className="material-symbols-outlined text-on-surface-variant text-[17px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
               <Input
-                className="pl-9 pr-8 h-9"
+                className="pl-8 pr-8 h-8 text-[13px]"
                 placeholder="Filter topics…"
                 aria-label="Filter topics"
                 value={searchTerm}
                 onChange={e => handleSearch(e.target.value)}
               />
               {searchTerm && (
-                <button onClick={() => handleSearch('')} aria-label="Clear filter" className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface">
+                <button
+                  type="button"
+                  onClick={() => handleSearch('')}
+                  aria-label="Clear filter"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-6 min-h-6 flex items-center justify-center text-outline hover:text-on-surface rounded"
+                >
                   <span className="material-symbols-outlined text-[16px]">close</span>
                 </button>
               )}
             </div>
 
+            <button
+              type="button"
+              onClick={() => setMobileOptionsOpen(o => !o)}
+              aria-expanded={mobileOptionsOpen}
+              className="sm:hidden inline-flex items-center gap-1 h-8 px-2.5 rounded-md border border-outline-variant text-[11px] font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">tune</span>
+              Options{activeOptionsCount > 0 ? ` (${activeOptionsCount})` : ''}
+            </button>
           </div>
         </div>
 
-        <p className="text-[11px] text-on-surface-variant">State describes retained records and topic category, not broker health. Unreadable counts are marked “Not measured”.</p>
-
-        {/* Display options, on a row of their own: the filter above is what one types into all day,
-            these are what one sets once. Same control height throughout. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2 border-y border-outline-variant/40"
+        {/* Display options, on a row of their own: collapsed behind Options on < sm, always visible on sm+. */}
+        <div className={`${mobileOptionsOpen ? 'flex' : 'hidden'} sm:flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-1.5 border-y border-outline-variant/40`}
           role="group" aria-label="Topic display options">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {/*
@@ -854,7 +964,7 @@ const Dashboard: React.FC = () => {
                   setActivityChoice(choice);
                   writeActivityChoice(choice);
                 }}
-                className="h-9 w-auto"
+                className="h-8 w-auto"
               >
                 {ACTIVITY_WINDOWS.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
                 <option value={ACTIVITY_OFF}>Off</option>
@@ -877,7 +987,7 @@ const Dashboard: React.FC = () => {
                     setActivityScale(scale);
                     writeActivityScale(scale);
                   }}
-                  className="h-9 w-auto"
+                  className="h-8 w-auto"
                 >
                   <option value="linear">Linear</option>
                   <option value="log">Log</option>
@@ -896,7 +1006,7 @@ const Dashboard: React.FC = () => {
                   localStorage.setItem(PAGE_SIZE_KEY, String(size));
                   setPage(0);
                 }}
-                className="h-9 w-auto"
+                className="h-8 w-auto"
               >
                 {PAGE_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
               </Select>
@@ -917,7 +1027,16 @@ const Dashboard: React.FC = () => {
             <tr>
               <Th className="w-1/2"><SortButton k="name" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>Topic Name</SortButton></Th>
               <Th><SortButton k="size" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>Messages</SortButton></Th>
-              <Th><SortButton k="state" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>State</SortButton></Th>
+              <Th>
+                <span className="inline-flex items-center gap-0.5">
+                  <SortButton k="state" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>State</SortButton>
+                  <HelpTip
+                    label="About topic state"
+                    placement="bottom"
+                    content="State describes retained records and topic category, not broker health. Unreadable counts are marked “Not measured”."
+                  />
+                </span>
+              </Th>
               <Th><SortButton k="lastMessage" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort}>Last Message</SortButton></Th>
               {/*
                 * Pas de tri sur cette colonne, et c'est une contrainte, pas un oubli : elle n'est
