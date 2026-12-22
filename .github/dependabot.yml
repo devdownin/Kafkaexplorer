@@ -8,6 +8,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # `init` and `analyze` must be the same version or the analysis is refused outright, so
+      # one pull request per action could never be green: each moved one half of the pair.
+      codeql:
+        patterns:
+          - "github/codeql-action/*"
 
   # The base images of Dockerfile / Dockerfile.release are pinned by digest, which is what
   # makes a given commit build on a given JRE — and which also freezes that JRE's security

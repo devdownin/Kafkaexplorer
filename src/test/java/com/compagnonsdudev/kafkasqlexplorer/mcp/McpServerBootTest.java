@@ -3,9 +3,14 @@
 package com.compagnonsdudev.kafkasqlexplorer.mcp;
 
 import com.compagnonsdudev.kafkasqlexplorer.ExplorerContextTest;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.contract.Coverage;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.contract.Measured;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.contract.ToolResult;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.observability.McpCatalogService;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.observability.McpToolSpecificationPostProcessor;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.observability.ToolDescriptor;
+import com.compagnonsdudev.kafkasqlexplorer.mcp.tools.ConsumerImpactMcpTools;
+import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceTemplateSpecification;
@@ -155,6 +160,32 @@ class McpServerBootTest {
             String schema = String.valueOf(tool.outputSchema());
             fields.forEach(field -> assertThat(schema).describedAs("%s.%s", name, field).contains(field));
         });
+    }
+
+    /**
+     * The SDK validates a structured result against the declared schema before it answers. An
+     * unmeasured value travels as {@code "value": null}, so a schema typed plainly {@code integer}
+     * turned every such answer into "output validation failed" — which no test calling the method
+     * could see.
+     */
+    @Test
+    void a_declared_output_schema_accepts_an_unmeasured_answer_and_still_refuses_a_wrong_type() {
+        Tool tool = toolSpecs.stream().map(SyncToolSpecification::tool)
+                .filter(t -> t.name().equals("kex_catch_up_estimate")).findFirst().orElseThrow();
+        Measured<Double> none = Measured.unmeasured("no earlier reading");
+        var estimate = new ConsumerImpactMcpTools.CatchUpEstimate("orders", "billing", null, Measured.of(15L),
+                none, none, Measured.unmeasured("no earlier reading"), Measured.unmeasured("no earlier reading"),
+                "NOT_ESTIMABLE", "no earlier reading", Measured.unmeasured("no earlier reading"), null, 15, List.of());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> answer = McpJsonDefaults.getMapper().convertValue(
+                ToolResult.complete(estimate, Coverage.exhausted(1, 3)), Map.class);
+
+        var validator = McpJsonDefaults.getSchemaValidator();
+        var response = validator.validate(tool.outputSchema(), answer);
+        assertThat(response.valid()).describedAs(response.errorMessage()).isTrue();
+
+        answer.put("truncated", "no");
+        assertThat(validator.validate(tool.outputSchema(), answer).valid()).isFalse();
     }
 
     @Test

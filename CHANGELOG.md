@@ -20,6 +20,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **MCP tools that declare an output schema answer again.** `kex_catch_up_estimate`,
+  `kex_pending_business_keys`, `kex_consumer_progress`, `kex_cluster_health`, `kex_recent_changes`,
+  `kex_deployment_events` and `kex_dlq_replay` could answer "output validation failed: null found,
+  string expected" instead of their result: the generated schema refused the nulls that an
+  unmeasured value and an open window carry on purpose. Their schemas now accept null.
+
 - **Compact UX across Dashboard, Topic Explorer, Dead Letter and Header.** Topic names on the
   Dashboard are now 1-click links with hover/focus quick actions (copy name via `copyText`, open
   in SQL Editor) and a `/` keyboard shortcut to focus the topic filter (`Escape` clears it).
