@@ -72,7 +72,8 @@ public class McpToolSpecificationPostProcessor implements BeanPostProcessor {
         removed = all.stream().map(spec -> spec.tool().name())
                 .filter(name -> !allowed.permits(name)).toList();
 
-        List<SyncToolSpecification> instrumented = permitted.stream().map(wrapper::wrap).toList();
+        List<SyncToolSpecification> instrumented = permitted.stream()
+                .map(NullTolerantOutputSchema::apply).map(wrapper::wrap).toList();
         wrapped += instrumented.size();
         log.info("MCP: {} tool(s) instrumented — calls recorded, refusals carry their JSON-RPC "
                 + "code, output ceiling enforced", instrumented.size());

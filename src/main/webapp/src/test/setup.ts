@@ -42,24 +42,25 @@ if (!('ResizeObserver' in globalThis)) {
   globalThis.ResizeObserver = ResizeObserverStub;
 }
 
-// Troisième API absente de jsdom, et la plus trompeuse des trois : `matchMedia`. Tout écran qui
-// choisit sa mise en page au seuil desktop (`useIsDesktop`) plante sur un `is not a function`
-// avant d'avoir rendu quoi que ce soit. Le bouchon répond **false** — jsdom n'a aucune mise en
-// page, donc aucune largeur à interroger, et « pas desktop » est la seule réponse honnête : c'est
-// la disposition étroite qui est alors testée, et une page qui ne tient pas dans cette
-// disposition-là doit échouer ici plutôt que sur l'écran de quelqu'un.
-if (!window.matchMedia) {
-  window.matchMedia = (query: string): MediaQueryList => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  });
-}
+// Troisième API, et la plus trompeuse des trois : `matchMedia`. Le bouchon répond **false** — jsdom
+// n'a aucune mise en page, donc « pas desktop » est la seule réponse honnête : c'est la disposition
+// étroite qui est alors testée, et une page qui ne tient pas dans cette disposition-là doit échouer
+// ici plutôt que sur l'écran de quelqu'un.
+//
+// Posé sans condition, là où les deux autres ne comblent qu'une absence : depuis jsdom 31.3
+// l'API existe et évalue la requête contre sa fenêtre fictive de 1024 px, soit exactement le seuil
+// desktop. Un « seulement s'il manque » faisait donc basculer toute la suite dans l'autre
+// disposition, et 26 tests échouaient sur une simple montée de version de l'environnement.
+window.matchMedia = (query: string): MediaQueryList => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
 
 // La locale par défaut du poste ne décide pas du verdict d'un test.
 //

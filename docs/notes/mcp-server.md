@@ -794,6 +794,12 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
 
 - **All of them declare an output schema** (`generateOutputSchema = true`), derived from the records,
   so a field added to a record is a field the schema carries; `McpServerBootTest` checks it.
+  **And that schema is widened to accept null** (`NullTolerantOutputSchema`, applied by
+  `McpToolSpecificationPostProcessor`). The SDK validates each structured result against the declared
+  schema before answering, and the generator types a boxed component as plainly `string` or
+  `integer`: every answer holding an unmeasured value, or a coverage with no window, came back as an
+  error. No test here saw it, since they call the methods and not the server; Kex-anHarness's live
+  contract did, on 2.26.0. `McpServerBootTest` now validates a real answer against the schema.
 
 ## `kex_schema_drift`: a drift is a comparison, so the reference comes from the caller
 
