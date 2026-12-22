@@ -19,6 +19,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { setCatalog } from '../catalogStore';
+import * as clipboard from '../clipboard';
 import Dashboard from './Dashboard';
 import { ToastProvider } from '../components/Toast';
 import { ConfirmProvider } from '../components/ui';
@@ -137,6 +138,8 @@ describe('Dashboard layout', () => {
     expect(tile('Cluster Health')?.className).toContain('border-t-success');
     expect(tile('Total Topics')?.className).not.toContain('border-t-primary');
     expect(tile('Message throughput')?.className).not.toContain('border-t-primary');
+    expect(tile('Stored messages')?.className).not.toContain('border-t-primary');
+    expect(tile('Flink Tables')?.className).not.toContain('border-t-primary');
   });
 });
 
@@ -157,8 +160,17 @@ describe('Dashboard honest operational states', () => {
     expect(within(first!).getByText('Not measured')).toBeInTheDocument();
     expect(within(second!).getByText('Empty')).toBeInTheDocument();
     expect(within(third!).getByText('Has records')).toBeInTheDocument();
-    expect(screen.getByText('Counts unknown, not zero')).toBeInTheDocument();
-    expect(screen.getByText('Empty topics').closest('div')?.parentElement).toHaveTextContent('1');
+    expect(screen.getByText(/Unmeasured 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Counts unknown, not zero/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show empty topics' })).toHaveTextContent('1');
+  });
+
+  it('hides the unmeasured pill when all topics are measured and puts state help in the column header', async () => {
+    stubApi();
+    renderPage();
+    await screen.findByText(topics[0]);
+    expect(screen.queryByText(/Unmeasured/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'About topic state' })).toBeInTheDocument();
   });
 
   it('computes produced msg/s from two observed offset snapshots and states partial coverage', async () => {
@@ -185,7 +197,7 @@ describe('Dashboard honest operational states', () => {
       window.dispatchEvent(new Event('focus'));
       await waitFor(() => expect(tile).toHaveTextContent('10 msg/s'));
       expect(tile).toHaveTextContent('1/30 topics');
-      expect(tile).toHaveTextContent('Stored messages: 46.5K');
+      expect(screen.getByText('Stored messages').closest('.kse-stat')).toHaveTextContent('46.5K');
     } finally {
       dateSpy.mockRestore();
     }
@@ -252,12 +264,14 @@ describe('Dashboard top producers and quick diagnostics', () => {
         return Promise.resolve({ data: {} });
       });
       renderPage();
-      const section = await screen.findByRole('region', { name: 'Top producing topics' });
+      await screen.findByText(topics[0]);
       await waitFor(() => expect(requests).toBe(1));
-      expect(within(section).getByText('Ranking available after two valid production samples.')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Top producing topics' })).toBeNull();
+      expect(screen.getByText('Measuring produced offsets…')).toBeInTheDocument();
       clock += 30_000;
       window.dispatchEvent(new Event('focus'));
-      await waitFor(() => expect(within(section).getByText('20 msg/s')).toBeInTheDocument());
+      const section = await screen.findByRole('region', { name: 'Top producing topics' });
+      expect(within(section).getByText('20 msg/s')).toBeInTheDocument();
       const links = within(section).getAllByRole('link');
       expect(links[0]).toHaveTextContent(topics[29]);
       expect(links[0]).toHaveAttribute('href', `/topic/${topics[29]}`);
@@ -287,6 +301,13 @@ describe('Dashboard top producers and quick diagnostics', () => {
     expect(within(table).queryByText(topics[2])).toBeNull();
     expect(screen.getByText('1 matching topic')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear quick filter' }));
+    expect(within(table).getByText(topics[1])).toBeInTheDocument();
+    // Clicking an active diagnostic pill again toggles it back off.
+    const emptyPill = screen.getByRole('button', { name: 'Show empty topics' });
+    await user.click(emptyPill);
+    expect(emptyPill).toHaveAttribute('aria-pressed', 'true');
+    await user.click(emptyPill);
+    expect(emptyPill).toHaveAttribute('aria-pressed', 'false');
     expect(within(table).getByText(topics[1])).toBeInTheDocument();
   });
 
@@ -761,6 +782,63 @@ describe('Dashboard dead-letter rule', () => {
       expect(screen.getByText('internal.audit.history')).toBeInTheDocument();
     } finally {
       setCatalog([], [], '');
+    }
+  });
+});
+
+describe('Dashboard quick actions and keyboard shortcuts', () => {
+  it('opens a topic in one click from its name link and exposes a SQL shortcut', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderPage();
+
+    const link = await screen.findByRole('link', { name: topics[0] });
+    expect(link).toHaveAttribute('href', `/topic/${encodeURIComponent(topics[0])}`);
+
+    const sqlLink = screen.getByRole('link', { name: `Query ${topics[0]} in SQL Editor` });
+    expect(sqlLink).toHaveAttribute(
+      'href',
+      `/query?sql=${encodeURIComponent(`SELECT * FROM "${topics[0]}" LIMIT 50`)}`,
+    );
+
+    await user.click(link);
+    expect(await screen.findByText(`landed on /topic/${topics[0]}`)).toBeInTheDocument();
+  });
+
+  it('focuses the topic filter on "/" and clears it on Escape', async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderPage();
+
+    const input = await screen.findByLabelText('Filter topics');
+    expect(document.activeElement).not.toBe(input);
+
+    await user.keyboard('/');
+    expect(document.activeElement).toBe(input);
+
+    await user.type(input, 'topic.01');
+    expect(input).toHaveValue('topic.01');
+    expect(screen.getByText('demo.topic.01')).toBeInTheDocument();
+    expect(screen.queryByText('demo.topic.00')).toBeNull();
+
+    await user.keyboard('{Escape}');
+    expect(input).toHaveValue('');
+    expect(screen.getByText('demo.topic.00')).toBeInTheDocument();
+  });
+
+  it('copies the topic name from the row quick action', async () => {
+    const user = userEvent.setup();
+    const copySpy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true);
+    try {
+      stubApi();
+      renderPage();
+
+      const copyBtn = await screen.findByRole('button', { name: `Copy ${topics[0]}` });
+      await user.click(copyBtn);
+      expect(copySpy).toHaveBeenCalledWith(topics[0]);
+      await waitFor(() => expect(copyBtn).toHaveAttribute('title', 'Copied!'));
+    } finally {
+      copySpy.mockRestore();
     }
   });
 });

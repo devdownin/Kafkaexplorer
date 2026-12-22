@@ -63,20 +63,20 @@ describe('les avertissements de fenêtre', () => {
     const caveat = windowCaveat(
       window_({ droppedFromRing: 5, oldestCallAt: '2026-09-07T14:02:31.000Z' }),
     );
-    expect(caveat).toMatch(/commence à \d{2}:\d{2}/);
+    expect(caveat).toMatch(/starts at \d{2}:\d{2}/);
   });
 
   it('signale séparément que rien ne survit à un redémarrage', () => {
     // Deux faits distincts : « il reste de la place » et « rien n'est persisté » sont vrais
     // indépendamment l'un de l'autre.
-    expect(historyNotice(window_({ auditPersisted: false }))).toContain("topic d'audit");
+    expect(historyNotice(window_({ auditPersisted: false }))).toContain('audit topic');
     expect(historyNotice(window_({ auditPersisted: true }))).toBeNull();
   });
 });
 
 describe('les valeurs mesurées', () => {
-  it("rend « non mesuré » plutôt qu'un zéro", () => {
-    expect(formatMeasured(unmeasured('cet outil ne compte pas de records'), 'ms')).toBe('non mesuré');
+  it("rend « not measured » plutôt qu'un zéro", () => {
+    expect(formatMeasured(unmeasured('this tool does not count records'), 'ms')).toBe('not measured');
     expect(formatMeasured(measured(0), 'ms')).toBe('0 ms');
   });
 
@@ -93,7 +93,7 @@ describe('la colonne couverture', () => {
     const label = coverageLabel(call({ partialCoverage: true, stopReason: 'TIME_BUDGET' }));
     expect(label.icon).toBe('⚠');
     expect(label.title).toContain('TIME_BUDGET');
-    expect(label.title).toContain("n'existe pas");
+    expect(label.title).toContain('does not exist');
   });
 
   it('marque une passe complète', () => {
@@ -107,8 +107,8 @@ describe('la colonne couverture', () => {
 
 describe('le verdict', () => {
   it('porte le code JSON-RPC, qui est ce qui désigne le réglage', () => {
-    expect(outcomeLabel(call({ outcome: 'DENIED', jsonRpcErrorCode: -32041 }))).toBe('refusé -32041');
-    expect(outcomeLabel(call({ truncated: true }))).toBe('OK (tronqué)');
+    expect(outcomeLabel(call({ outcome: 'DENIED', jsonRpcErrorCode: -32041 }))).toBe('denied -32041');
+    expect(outcomeLabel(call({ truncated: true }))).toBe('OK (truncated)');
     expect(outcomeLabel(call())).toBe('OK');
   });
 });
@@ -162,14 +162,14 @@ describe('le tri du catalogue', () => {
 
 describe('les octets', () => {
   it('rend les plafonds dans leur unité', () => {
-    expect(formatBytes(512)).toBe('512 o');
-    expect(formatBytes(1_048_576)).toBe('1.0 Mio');
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(1_048_576)).toBe('1.0 MiB');
   });
 });
 
 describe('overrideBanner / describeOverride / overrideAge', () => {
   const override = (over: Partial<McpOverrideView> = {}): McpOverrideView => ({
-    kind: 'TOOL', target: 'kex_sql_query', actor: 'alice', reason: 'une boucle folle',
+    kind: 'TOOL', target: 'kex_sql_query', actor: 'alice', reason: 'runaway loop',
     since: '2026-09-08T05:00:00Z', ageMs: 120_000, ...over,
   });
 
@@ -181,34 +181,34 @@ describe('overrideBanner / describeOverride / overrideAge', () => {
     const [line] = overrideBanner([override()])!;
     expect(line).toContain('kex_sql_query');
     expect(line).toContain('alice');
-    expect(line).toContain('depuis 2 min');
-    expect(line).toContain('boucle folle');
+    expect(line).toContain('2 min ago');
+    expect(line).toContain('runaway loop');
   });
 
   it('dit le verrou global sans cible', () => {
     const [line] = overrideBanner([override({ kind: 'READONLY', target: null })])!;
-    expect(line).toContain('lecture seule');
+    expect(line).toContain('read-only');
     expect(line).not.toContain('null');
   });
 
   it('dit la quarantaine par identité', () => {
     const [line] = overrideBanner([override({ kind: 'QUARANTINE', target: 'agent-7' })])!;
     expect(line).toContain('agent-7');
-    expect(line).toContain('quarantaine');
+    expect(line).toContain('quarantined');
   });
 
   it("remplace un auteur ou une raison absents plutôt que d'afficher un vide", () => {
     // Une colonne vide se lit comme un défaut de la page, pas comme une question à poser.
     const [line] = overrideBanner([override({ actor: null, reason: null })])!;
-    expect(line).toContain('non nommé');
-    expect(line).toContain('sans raison');
+    expect(line).toContain('unnamed operator');
+    expect(line).toContain('no reason');
   });
 
   it('échelonne l’âge : une dérogation vieille d’un jour se lit d’un coup d’œil', () => {
-    expect(overrideAge(30_000)).toBe("à l'instant");
-    expect(overrideAge(45 * 60_000)).toBe('depuis 45 min');
-    expect(overrideAge(5 * 3_600_000)).toBe('depuis 5 h');
-    expect(overrideAge(50 * 3_600_000)).toBe('depuis 2 j');
+    expect(overrideAge(30_000)).toBe('just now');
+    expect(overrideAge(45 * 60_000)).toBe('45 min ago');
+    expect(overrideAge(5 * 3_600_000)).toBe('5 h ago');
+    expect(overrideAge(50 * 3_600_000)).toBe('2 d ago');
   });
 });
 
@@ -221,25 +221,25 @@ describe('replaySummary', () => {
   it("distingue une piste vide d'une fenêtre vide", () => {
     // Deux conclusions opposées tirées de la même liste vide.
     const summary = replaySummary(replay({ calls: [], topicExists: false, recordsScanned: 0 }));
-    expect(summary).toContain('piste vide');
-    expect(summary).not.toContain('appel(s)');
+    expect(summary).toContain('empty trail');
+    expect(summary).not.toContain('call(s)');
   });
 
   it("dit que l'absence en est une quand le balayage a atteint le début de la fenêtre", () => {
-    expect(replaySummary(replay())).toContain('une absence en est bien une');
+    expect(replaySummary(replay())).toContain('real absence');
   });
 
   it("dit que l'absence ne prouve rien quand la rétention a mordu dans la fenêtre", () => {
     // Sans cette phrase, l'écran laisse choisir la lecture rassurante.
     const summary = replaySummary(replay({ scanReachedWindowStart: false }));
-    expect(summary).toContain("n'a PAS atteint");
-    expect(summary).toContain('ne prouve rien');
+    expect(summary).toContain('did NOT reach');
+    expect(summary).toContain('proves nothing');
   });
 
   it('compte ce qui a été trouvé et ce qui a été lu, qui ne sont pas le même nombre', () => {
     const summary = replaySummary(replay({ calls: [{ a: 1 }, { b: 2 }], recordsScanned: 40 }));
-    expect(summary).toContain('2 appel(s)');
-    expect(summary).toContain('40 enregistrement(s)');
+    expect(summary).toContain('2 call(s)');
+    expect(summary).toContain('40 record(s)');
   });
 });
 
@@ -247,18 +247,18 @@ describe('explainDenial', () => {
   it('traduit un code KIP-1318 et dit où se règle ce qui l\'a produit', () => {
     // « -32041 · garde SCOPE » ne répond à la question de la carte que pour qui connaît la table.
     const why = explainDenial(-32041, 'SCOPE')!;
-    expect(why.sentence).toContain('portée');
+    expect(why.sentence).toContain('scope');
     expect(why.setting).toContain('allowed-topic-prefixes');
   });
 
   it('distingue les deux causes qui partagent -32044, qui se règlent à deux endroits', () => {
-    expect(explainDenial(-32044, 'DENY_LIST')!.setting).toContain('commutateur');
+    expect(explainDenial(-32044, 'DENY_LIST')!.setting).toContain('switch');
     expect(explainDenial(-32044, 'POLICY')!.setting).toContain('allow-runtime-toggle');
   });
 
   it('dit qu’une dépendance absente n’est pas une garde à desserrer', () => {
     const why = explainDenial(-32043, null)!;
-    expect(why.sentence).toContain("n'est pas une garde");
+    expect(why.sentence).toContain('not a guard');
     expect(why.setting).toBeNull();
   });
 

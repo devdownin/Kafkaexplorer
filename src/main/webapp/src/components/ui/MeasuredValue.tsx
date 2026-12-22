@@ -28,7 +28,7 @@ export interface MeasuredValueProps {
 export const MeasuredValue: FC<MeasuredValueProps> = ({
   value,
   unit,
-  format = (n) => n.toLocaleString('fr-FR'),
+  format = (n) => n.toLocaleString('en-US'),
   className,
 }) => {
   if (value.measured && value.value !== null) {
@@ -40,8 +40,8 @@ export const MeasuredValue: FC<MeasuredValueProps> = ({
     );
   }
   return (
-    <Tooltip content={value.reason ?? 'aucune raison fournie par le serveur'}>
-      <span className={`italic text-on-surface-variant ${className ?? ''}`}>non mesuré</span>
+    <Tooltip content={value.reason ?? 'no reason provided by the server'}>
+      <span className={`italic text-on-surface-variant ${className ?? ''}`}>not measured</span>
     </Tooltip>
   );
 };

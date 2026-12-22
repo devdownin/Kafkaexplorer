@@ -19,79 +19,80 @@ const renderGuide = (url = '/mcp/guide') => render(
   </MemoryRouter>,
 );
 
-describe('Guide pédagogique MCP', () => {
-  it('explique les quatre primitives et présente le graphe comme une référence, pas une trace live', () => {
+describe('MCP practical guide', () => {
+  it('explains the four primitives and labels the graph as a reference, not a live trace', () => {
     renderGuide();
     for (const title of ['Skill', 'Tool', 'Resource', 'Prompt']) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     }
-    expect(screen.getByText('Référence, pas trace live')).toBeInTheDocument();
-    expect(screen.getByText(/n'est pas calculé à partir d'un run/)).toBeInTheDocument();
+    expect(screen.getByText('Reference, not live trace')).toBeInTheDocument();
+    expect(screen.getByText(/not derived from a live run/)).toBeInTheDocument();
   });
 
-  it('change de scénario et expose les responsabilités, sources et garde-fous du nœud choisi', async () => {
+  it('switches scenarios and exposes responsibilities, sources, and guardrails for the selected node', async () => {
     const user = userEvent.setup();
     renderGuide();
-    await user.click(screen.getByRole('button', { name: 'Analyse de forecast' }));
-    expect(screen.getByRole('button', { name: 'Analyse de forecast' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Étape 6 : kex_forecast_/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Forecast analysis' }));
+    expect(screen.getByRole('button', { name: 'Forecast analysis' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Step 6: kex_forecast_/ })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: /Étape 7 : ForecastPilot/ }));
-    expect(screen.getByText(/KafkaExplorer fournit l’historique/)).toBeInTheDocument();
-    expect(screen.getByText(/Les horizons, révisions du modèle/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Suivant' }));
-    expect(screen.getByRole('button', { name: /Étape 8 : Historique ≠ futur/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: /Step 7: ForecastPilot/ }));
+    expect(screen.getByText(/KafkaExplorer returns history/)).toBeInTheDocument();
+    expect(screen.getByText(/Horizons, model revisions/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('button', { name: /Step 8: History ≠ future/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('distingue le skill interne à Kex de sa distribution par ressources MCP', async () => {
+  it('distinguishes Kex internal skills from KafkaExplorer MCP resource distribution', async () => {
     const user = userEvent.setup();
     renderGuide();
-    await user.click(screen.getByRole('button', { name: 'Découverte d’un Skill' }));
-    expect(screen.getByText(/deux mécanismes distincts/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Étape 3 : Skills de Kex/ }));
-    expect(screen.getByText(/Les skills Kex PENDING ne sont pas injectés/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Étape 6 : kex:\/\/skills/ }));
-    expect(screen.getByText(/n’annonce pas l’extension native skills\/list/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skill discovery' }));
+    expect(screen.getByText(/two distinct mechanisms/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Step 3: Kex skills/ }));
+    expect(screen.getByText(/PENDING Kex skills are not injected/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Step 6: kex:\/\/skills/ }));
+    expect(screen.getByText(/does not advertise the native skills\/list/)).toBeInTheDocument();
   });
-  it('restaure un parcours partagé, son nœud et un focus depuis les paramètres URL', async () => {
+
+  it('restores a shared scenario, step, and lens from URL parameters', async () => {
     const user = userEvent.setup();
     renderGuide('/mcp/guide?scenario=skill&step=evidence&focus=evidence');
-    expect(screen.getByRole('button', { name: 'Découverte d’un Skill' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Étape 8 : Manifeste vérifié/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Preuves' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'Gouvernance' }));
-    expect(screen.getByRole('button', { name: /Étape 4 : Revue & droits/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Skill discovery' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Step 8: Verified manifest/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Evidence' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Governance' }));
+    expect(screen.getByRole('button', { name: /Step 4: Review & permissions/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('guide-url')).toHaveTextContent('focus=guard');
     expect(screen.getByTestId('guide-url')).toHaveTextContent('step=policy');
   });
 
-  it('donne accès aux neuf étapes par la piste rapide et distingue le retour des preuves', async () => {
+  it('exposes all nine steps via the quick rail and separates return evidence from requests', async () => {
     const user = userEvent.setup();
     renderGuide('/mcp/guide?scenario=forecast&step=evidence&focus=evidence');
-    const rail = screen.getByRole('group', { name: 'Accès rapide aux étapes' });
-    const selectedRailStep = within(rail).getByRole('button', { name: /08.*Historique ≠ futur/ });
+    const rail = screen.getByRole('group', { name: 'Quick step access' });
+    const selectedRailStep = within(rail).getByRole('button', { name: /08.*History ≠ future/ });
     expect(selectedRailStep).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByText(/Retour et restitution/)).toBeInTheDocument();
+    expect(screen.getByText(/Return and evidence/)).toBeInTheDocument();
     await user.click(within(rail).getByRole('button', { name: /04.*Tool controls/ }));
     expect(screen.getByTestId('guide-url')).toHaveTextContent('step=policy');
-    expect(screen.getByText(/Demande et invocation/)).toBeInTheDocument();
+    expect(screen.getByText(/Request and invocation/)).toBeInTheDocument();
   });
 
-  it('reste lisible en liste sur mobile et navigable au clavier sur le graphe', async () => {
+  it('remains readable as a list on mobile and keyboard-navigable on the graph', async () => {
     const user = userEvent.setup();
     renderGuide();
-    await user.click(screen.getByRole('button', { name: /Choisir le point 7 : Trace & Kafka/ }));
-    expect(screen.getByRole('button', { name: /Étape 7 : Trace & Kafka/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: /Select point 7: Trace & Kafka/ }));
+    expect(screen.getByRole('button', { name: /Step 7: Trace & Kafka/ })).toHaveAttribute('aria-pressed', 'true');
 
-    const server = screen.getByRole('button', { name: /Étape 6 : kex_trace_key/ });
+    const server = screen.getByRole('button', { name: /Step 6: kex_trace_key/ });
     server.focus();
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('button', { name: /Étape 7 : Trace & Kafka/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /Step 7: Trace & Kafka/ })).toHaveFocus();
     await user.keyboard('{Home}');
-    expect(screen.getByRole('button', { name: /Étape 1 : Question métier/ })).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Zoom arrière' }));
-    expect(screen.getByLabelText('Zoom actuel')).toHaveTextContent('75%');
-    await user.click(screen.getByRole('button', { name: 'Réinitialiser le zoom' }));
-    expect(screen.getByLabelText('Zoom actuel')).toHaveTextContent('100%');
+    expect(screen.getByRole('button', { name: /Step 1: Business question/ })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(screen.getByLabelText('Current zoom')).toHaveTextContent('75%');
+    await user.click(screen.getByRole('button', { name: 'Reset zoom' }));
+    expect(screen.getByLabelText('Current zoom')).toHaveTextContent('100%');
   });
 });

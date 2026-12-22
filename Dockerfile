@@ -61,6 +61,9 @@ WORKDIR /app
 # `package` below runs online and simply fetches whatever was missed. A cache-warming
 # step must never be able to fail a build.
 COPY pom.xml ./
+# Six retries on a 429 or 503 instead of three: Maven Central rate-limits shared runners, and a
+# cold build that exhausted the default failed here on a pom it had not even read yet.
+COPY .mvn/maven.config ./.mvn/maven.config
 RUN mvn -B -Dmaven.repo.local=/app/.m2repo -P '!build-frontend' dependency:go-offline || true
 
 # Copier les sources backend
