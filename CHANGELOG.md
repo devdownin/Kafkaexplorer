@@ -20,6 +20,17 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Compact UX across Dashboard, Topic Explorer, Dead Letter and Header.** Topic names on the
+  Dashboard are now 1-click links with hover/focus quick actions (copy name via `copyText`, open
+  in SQL Editor) and a `/` keyboard shortcut to focus the topic filter (`Escape` clears it).
+  Topic Explorer replaces its two top stat cards with a single compact header carrying inline
+  partition and message counts; the Header breadcrumb now shows `Dashboard / <topic>` with a
+  filterable topic switcher fed from `catalogStore`. Dead Letter adopts the same flat telemetry
+  strip with explicitly labelled `Auto-refresh` and `Window` controls and a methodology `HelpTip`.
+  The primary sidebar drops the duplicate `MCP Guide` entry (still linked from `MCP` and `⌘K`),
+  gives `Topic hierarchy` its own `lan` icon distinct from `Lineage`, and the Header drops the
+  duplicate `Settings` and `Help` buttons already pinned in the sidebar.
+
 - **`kex_schema_drift`.** Compares the fields a caller expects for one topic with those inferred
   from a sample, exactly as `kex_infer_schema` infers them, and lists the fields not seen in the
   sample, the fields not expected and the fields seen with another type. A field not seen is never

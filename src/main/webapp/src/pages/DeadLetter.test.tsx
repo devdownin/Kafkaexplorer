@@ -351,4 +351,15 @@ describe('DeadLetter', () => {
       expect(screen.getByText('3 topic(s) beyond the first 100 were not measured.')).toBeInTheDocument(),
     );
   });
+
+  it('renders a compact telemetry strip with labelled refresh/window controls and methodology HelpTip', async () => {
+    stubApi();
+    await renderPage();
+
+    await waitFor(() => expect(screen.getByText('orders.DLQ')).toBeInTheDocument());
+    expect(screen.getByRole('region', { name: 'Dead letter overview' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Auto-refresh')).toBeInTheDocument();
+    expect(screen.getByLabelText('Window')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'About curves and source pairing' })).toBeInTheDocument();
+  });
 });

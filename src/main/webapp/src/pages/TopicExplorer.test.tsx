@@ -299,4 +299,14 @@ describe('Topic Explorer page', () => {
     await user.click(dataRow);
     expect(await screen.findByText(/depth 4/i)).toBeInTheDocument();
   });
+
+  it('shows inline partition and message counts in a compact header without Stat cards', async () => {
+    await renderAt('');
+    await waitFor(() => expect(screen.getByText(TOPIC)).toBeInTheDocument());
+
+    expect(screen.getByRole('link', { name: 'Back to Dashboard' })).toHaveAttribute('href', '/');
+    expect(screen.getByText('3 partitions')).toBeInTheDocument();
+    expect(screen.getByText('~120 messages')).toBeInTheDocument();
+    expect(document.querySelector('.kse-stat')).toBeNull();
+  });
 });

@@ -8,7 +8,7 @@ import Editor from '../components/ThemedEditor';
 import '../monaco-setup';
 import { useToast } from '../components/Toast';
 import ErrorBanner from '../components/ErrorBanner';
-import { Button, Badge, Stat, EmptyState, ErrorPanel, StatGridSkeleton, TableSkeleton, Table, useVirtualRows } from '../components/ui';
+import { Button, Badge, EmptyState, ErrorPanel, TableSkeleton, Table, useVirtualRows } from '../components/ui';
 import { buildTraceLinkForKey } from './streamFlowLogic';
 import { isDeadLetterTopic } from './topicKinds';
 import TopicSearchPanel, { FIELD_IDS } from '../components/topic/TopicSearchPanel';
@@ -1044,49 +1044,61 @@ const TopicExplorer: React.FC = () => {
     [displayedMessages, selectedRank]);
 
   if (loading && !data) return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
-      <div className="skeleton-shimmer h-8 w-72" />
-      <StatGridSkeleton count={3} columns="grid-cols-1 sm:grid-cols-3" />
+    <div className="p-3 md:px-6 md:py-4 max-w-7xl mx-auto space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="skeleton-shimmer h-7 w-72" />
+        <div className="skeleton-shimmer h-8 w-40" />
+      </div>
       <TableSkeleton rows={6} columns={2} />
     </div>
   );
   if (!data) return <ErrorBanner message="Failed to load topic" onRetry={fetchTopicDetails} />;
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3">
-        <Link to="/" className="flex items-center gap-1 text-[12px] font-medium text-on-surface-variant hover:text-on-surface transition-colors w-fit">
-          <span className="material-symbols-outlined text-[16px]">chevron_left</span> Dashboard
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <h1 className="text-2xl font-semibold font-mono tracking-tight text-on-surface truncate">{data.topic.name}</h1>
-            {isDeadLetterTopic(data.topic.name) && (
-              <Badge tone="warning">Dead Letter Topic</Badge>
-            )}
-            <Badge tone="primary">{data.format}</Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              to={`/flow-studio?view=aqueduct&topics=${encodeURIComponent(data.topic.name)}`}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
-              title="Inspect live partition flow and backpressure in Flow Studio"
-            >
-              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
-              Live flow
-            </Link>
-            <Button variant="primary" icon="terminal" onClick={openInEditor}>
-              {selectedFields.length > 0 ? `Select ${selectedFields.length} field${selectedFields.length > 1 ? 's' : ''}` : 'Query this topic'}
-            </Button>
-          </div>
+    <div className="p-3 md:px-6 md:py-4 max-w-7xl mx-auto space-y-3">
+      {/* Compact Header with inline topic metadata */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+          <Link
+            to="/"
+            aria-label="Back to Dashboard"
+            title="Back to Dashboard"
+            className="inline-flex items-center justify-center min-w-7 min-h-7 rounded-md border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors shrink-0"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_back</span>
+          </Link>
+          <h1
+            className="text-xl sm:text-2xl font-semibold font-mono tracking-tight text-on-surface truncate"
+            title={data.topic.name}
+          >
+            {data.topic.name}
+          </h1>
+          {isDeadLetterTopic(data.topic.name) && (
+            <Badge tone="warning">Dead Letter Topic</Badge>
+          )}
+          <Badge tone="primary">{data.format}</Badge>
+          <span className="inline-flex items-center gap-2 text-[12px] text-on-surface-variant tabular-nums">
+            <span aria-hidden="true" className="text-outline-variant">·</span>
+            <span>{data.topic.partitions} partition{data.topic.partitions === 1 ? '' : 's'}</span>
+            <span aria-hidden="true" className="text-outline-variant">·</span>
+            <span title="Approximate retained messages across partitions">
+              ~{data.topic.estimatedSize.toLocaleString()} messages
+            </span>
+          </span>
         </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Stat label="Partitions" icon="device_hub" value={data.topic.partitions} />
-        <Stat label="Messages (approx)" icon="bolt" tone="primary" value={data.topic.estimatedSize.toLocaleString()} />
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            to={`/flow-studio?view=aqueduct&topics=${encodeURIComponent(data.topic.name)}`}
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
+            title="Inspect live partition flow and backpressure in Flow Studio"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
+            Live flow
+          </Link>
+          <Button variant="primary" size="sm" icon="terminal" onClick={openInEditor}>
+            {selectedFields.length > 0 ? `Select ${selectedFields.length} field${selectedFields.length > 1 ? 's' : ''}` : 'Query this topic'}
+          </Button>
+        </div>
       </div>
 
       {/* Tabs */}

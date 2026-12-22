@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Kafka Explorer Contributors
 
-import type { FC } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { resolvePageName } from '../navigation';
+import { useCatalog } from '../catalogStore';
 import { Switch } from './ui/Switch';
 import { connectionLabel, connectionTitle, connectionTone, type Health } from './connectionStatus';
 
@@ -38,7 +39,8 @@ interface HeaderProps {
 
 /**
  * En-tête d'application : fil d'Ariane (cluster / page), état de connexion,
- * déclencheur de la palette de commandes (⌘K), aide et réglages.
+ * déclencheur de la palette de commandes (⌘K) et bascule de thème.
+ * (Aide et réglages restent épinglés en bas de la barre latérale.)
  *
  * La pastille dit à quoi on est connecté, donc elle ne doit rien affirmer qu'elle n'ait vérifié.
  * Le libellé est un nom d'affichage — il valait « KRAFT 4.2 » par défaut, soit une version de
@@ -49,8 +51,57 @@ interface HeaderProps {
 const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick, isHealthy, clusterName, bootstrapServers, theme, onThemeToggle, scrolled = false }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { topics } = useCatalog();
   const pageName = resolvePageName(location.pathname);
   const tone = connectionTone({ isHealthy });
+
+  const currentTopic = useMemo(() => {
+    const match = location.pathname.match(/^\/topic\/(.+)$/);
+    if (!match) return null;
+    try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  }, [location.pathname]);
+
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [topicFilter, setTopicFilter] = useState('');
+  const switcherRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+
+  const filteredTopics = useMemo(() => {
+    const needle = topicFilter.trim().toLowerCase();
+    return (needle ? topics.filter(t => t.toLowerCase().includes(needle)) : topics).slice(0, 50);
+  }, [topics, topicFilter]);
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+    const frame = requestAnimationFrame(() => filterInputRef.current?.focus());
+    const onPointerDown = (event: PointerEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
+        setSwitcherOpen(false);
+        setTopicFilter('');
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSwitcherOpen(false);
+        setTopicFilter('');
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [switcherOpen]);
+
+  const selectTopic = (topic: string) => {
+    setSwitcherOpen(false);
+    setTopicFilter('');
+    navigate(`/topic/${encodeURIComponent(topic)}`);
+  };
 
   return (
     <header className={`kse-header ${scrolled ? 'kse-header-scrolled' : ''} flex justify-between items-center gap-3 px-4 md:px-6 h-14 shrink-0 sticky top-3 z-30 mx-3 md:mx-4 mt-3 mb-2`}>
@@ -77,9 +128,86 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick, isHealthy, cluste
           </span>
         </span>
 
-        <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-2 min-w-0">
-          <span aria-hidden="true" className="text-outline-variant text-[13px]">/</span>
-          <span className="text-[13px] font-medium text-on-surface truncate">{pageName || 'Dashboard'}</span>
+        <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1.5 min-w-0">
+          {currentTopic ? (
+            <>
+              <span aria-hidden="true" className="text-outline-variant text-[13px]">/</span>
+              <Link
+                to="/"
+                className="text-[13px] text-on-surface-variant hover:text-on-surface transition-colors shrink-0 inline-flex items-center min-h-6"
+              >
+                Dashboard
+              </Link>
+              <span aria-hidden="true" className="text-outline-variant text-[13px]">/</span>
+              <div ref={switcherRef} className="relative min-w-0">
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  onClick={() => setSwitcherOpen(o => !o)}
+                  aria-haspopup="listbox"
+                  aria-expanded={switcherOpen}
+                  aria-label="Switch topic"
+                  title={currentTopic}
+                  className="inline-flex items-center gap-1 min-h-7 max-w-[260px] lg:max-w-[340px] px-2 rounded-md text-[13px] font-mono font-medium text-on-surface hover:bg-surface-container-high transition-colors"
+                >
+                  <span className="truncate">{currentTopic}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">unfold_more</span>
+                </button>
+                {switcherOpen && (
+                  <div className="kse-float absolute left-0 top-full mt-1.5 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-outline-variant/60 p-2">
+                    <input
+                      ref={filterInputRef}
+                      type="search"
+                      value={topicFilter}
+                      onChange={e => setTopicFilter(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && filteredTopics.length > 0) {
+                          e.preventDefault();
+                          selectTopic(filteredTopics[0]);
+                        }
+                      }}
+                      aria-label="Filter topics to switch"
+                      placeholder="Switch to topic…"
+                      className="kse-input w-full h-8 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-[12px] text-on-surface placeholder:text-outline focus:outline-hidden focus:border-primary/60"
+                    />
+                    <div role="listbox" aria-label="Topics" className="max-h-64 overflow-y-auto mt-1.5 space-y-0.5">
+                      {topics.length === 0 ? (
+                        <p className="px-2 py-2 text-[12px] text-on-surface-variant">No topics loaded yet.</p>
+                      ) : filteredTopics.length === 0 ? (
+                        <p className="px-2 py-2 text-[12px] text-on-surface-variant">No matching topics.</p>
+                      ) : (
+                        filteredTopics.map(topic => (
+                          <button
+                            key={topic}
+                            type="button"
+                            role="option"
+                            aria-selected={topic === currentTopic}
+                            title={topic}
+                            onClick={() => selectTopic(topic)}
+                            className={`w-full text-left flex items-center justify-between gap-2 min-h-7 px-2 py-1 rounded-md font-mono text-[12px] transition-colors ${
+                              topic === currentTopic
+                                ? 'bg-primary/10 text-primary font-medium'
+                                : 'text-on-surface hover:bg-surface-container-high'
+                            }`}
+                          >
+                            <span className="truncate">{topic}</span>
+                            {topic === currentTopic && (
+                              <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-primary shrink-0">check</span>
+                            )}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true" className="text-outline-variant text-[13px]">/</span>
+              <span className="text-[13px] font-medium text-on-surface truncate">{pageName || 'Dashboard'}</span>
+            </>
+          )}
         </nav>
       </div>
 
@@ -110,22 +238,6 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick, isHealthy, cluste
             aria-label="Dark mode"
           />
         </div>
-        <button
-          onClick={() => navigate('/help')}
-          className="kse-header-action p-2 text-on-surface-variant hover:text-on-surface"
-          title="Help"
-          aria-label="Help"
-        >
-          <span aria-hidden="true" className="material-symbols-outlined text-[19px]">help</span>
-        </button>
-        <button
-          onClick={() => navigate('/config')}
-          className="p-1.5 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
-          title="Settings"
-          aria-label="Settings"
-        >
-          <span aria-hidden="true" className="material-symbols-outlined text-[19px]">settings</span>
-        </button>
       </div>
     </header>
   );
