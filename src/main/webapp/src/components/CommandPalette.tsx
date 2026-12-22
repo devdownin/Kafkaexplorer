@@ -116,6 +116,15 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
         keywords: 'flow studio 3d loom ribbon ordering rebalance compaction',
         run: () => go('/flow-studio?view=loom'),
       },
+      {
+        id: 'page-/mcp/guide',
+        label: 'MCP Guide',
+        hint: 'MCP',
+        icon: 'menu_book',
+        group: 'Pages',
+        keywords: 'mcp guide documentation tools prompts skills',
+        run: () => go('/mcp/guide'),
+      },
     ];
     const typed = query.trim();
     // Ce que l'opérateur tape dans la palette est très souvent un identifiant — une commande, une

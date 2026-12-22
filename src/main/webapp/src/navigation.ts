@@ -20,7 +20,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { name: 'Dashboard',      icon: 'dashboard',       path: '/' },
 
-  { name: 'Topic hierarchy', icon: 'account_tree',    path: '/topics/hierarchy', group: 'Explore' },
+  { name: 'Topic hierarchy', icon: 'lan',             path: '/topics/hierarchy', group: 'Explore' },
   { name: 'Schema Registry', icon: 'data_object', path: '/schema-registry', group: 'Explore' },
   { name: 'SQL Editor',     icon: 'terminal',        path: '/query',          group: 'Explore' },
   { name: 'Compare',        icon: 'compare_arrows',  path: '/compare',        group: 'Explore' },
@@ -33,7 +33,6 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'Dead Letter',    icon: 'report',          path: '/dead-letter',    group: 'Observe' },
   { name: 'Cluster',        icon: 'hub',             path: '/cluster',        group: 'Observe' },
   { name: 'MCP',            icon: 'smart_toy',       path: '/mcp',            group: 'Observe' },
-  { name: 'MCP Guide',      icon: 'menu_book',      path: '/mcp/guide',      group: 'Observe' },
 
   { name: 'Lineage',        icon: 'account_tree',    path: '/lineage',        group: 'Analyze' },
   { name: 'Data Model',     icon: 'schema',          path: '/data-model',     group: 'Analyze' },
@@ -51,6 +50,7 @@ export const NAV_BY_PATH: Record<string, NavItem> = Object.fromEntries(
 /** Résout le titre de page depuis un pathname (gère les routes dynamiques). */
 export function resolvePageName(pathname: string): string {
   if (NAV_BY_PATH[pathname]) return NAV_BY_PATH[pathname].name;
+  if (pathname === '/mcp/guide') return 'MCP Guide';
   if (pathname.startsWith('/topic/')) return 'Topic Explorer';
   if (pathname.startsWith('/metrics/')) return 'Metrics Guide';
   return '';

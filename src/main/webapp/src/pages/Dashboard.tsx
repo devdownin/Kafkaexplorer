@@ -21,6 +21,7 @@ import {
 } from './topicActivity';
 import { isRetryTopic, isDeadLetterTopic, deadLetterLabel } from './topicKinds';
 import { isInternalTopic } from '../internalTopics';
+import { copyText } from '../clipboard';
 import { useCatalog } from '../catalogStore';
 import {
   REFRESH_OPTIONS, REFRESH_OFF, readRefreshChoice, writeRefreshChoice,
@@ -94,6 +95,9 @@ const Dashboard: React.FC = () => {
   /** Frozen at click time: silence is only measured for the currently visible page. */
   const [silentSelection, setSilentSelection] = useState<string[]>([]);
   const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+  const [copiedTopic, setCopiedTopic] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [pageSize, setPageSize] = useState(() => {
     const stored = Number(localStorage.getItem(PAGE_SIZE_KEY));
     return PAGE_SIZES.includes(stored) ? stored : 25;
@@ -354,6 +358,41 @@ const Dashboard: React.FC = () => {
       document.removeEventListener('visibilitychange', tick);
     };
   }, []);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active instanceof HTMLInputElement
+        || active instanceof HTMLTextAreaElement
+        || active instanceof HTMLSelectElement
+        || active?.isContentEditable
+        || document.querySelector('[role="dialog"]')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleCopyTopic = async (topic: string) => {
+    const ok = await copyText(topic);
+    if (!ok) return;
+    setCopiedTopic(topic);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedTopic(prev => (prev === topic ? null : prev));
+    }, 1500);
+  };
 
   /*
    * Filtre, tri et pagination sont remontés au-dessus des retours anticipés — les hooks doivent
@@ -888,13 +927,20 @@ const Dashboard: React.FC = () => {
             <div className="relative w-full max-w-xs sm:w-56 md:w-64">
               <span aria-hidden="true" className="material-symbols-outlined text-on-surface-variant text-[17px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
               <Input
+                ref={searchInputRef}
                 className="pl-8 pr-8 h-8 text-[13px]"
                 placeholder="Filter topics…"
                 aria-label="Filter topics"
                 value={searchTerm}
                 onChange={e => handleSearch(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Escape' && searchTerm) {
+                    e.preventDefault();
+                    handleSearch('');
+                  }
+                }}
               />
-              {searchTerm && (
+              {searchTerm ? (
                 <button
                   type="button"
                   onClick={() => handleSearch('')}
@@ -903,6 +949,13 @@ const Dashboard: React.FC = () => {
                 >
                   <span className="material-symbols-outlined text-[16px]">close</span>
                 </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="hidden sm:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 h-5 min-w-5 px-1 text-[10px] text-outline border border-outline-variant rounded pointer-events-none"
+                >
+                  /
+                </kbd>
               )}
             </div>
 
@@ -1063,9 +1116,16 @@ const Dashboard: React.FC = () => {
               <TableRow
                 key={topic}
                 className="group cursor-pointer"
-                onDoubleClick={() => navigate(`/topic/${topic}`)}
+                onDoubleClick={() => navigate(`/topic/${encodeURIComponent(topic)}`)}
               >
-                <Td className="font-mono font-medium text-on-surface">{topic}</Td>
+                <Td className="font-mono font-medium text-on-surface">
+                  <Link
+                    to={`/topic/${encodeURIComponent(topic)}`}
+                    className="inline-flex items-center min-h-6 text-on-surface hover:text-primary hover:underline underline-offset-2 transition-colors"
+                  >
+                    {topic}
+                  </Link>
+                </Td>
                 <Td className="text-on-surface-variant tabular-nums" title={data.unmeasuredTopics?.includes(topic) ? 'Message count could not be measured' : undefined}>
                   {data.unmeasuredTopics?.includes(topic) ? '—' : (data.topicSizes[topic] ?? 0).toLocaleString()}
                 </Td>
@@ -1089,12 +1149,43 @@ const Dashboard: React.FC = () => {
                   </Td>
                 )}
                 <Td className="text-right">
-                  {/* 24 x 24 : le lien ne porte qu'une icône, il se rendait à 19 x 19, et il y en a un par
-                      ligne — vingt-cinq sur une page par défaut, soit le plus gros groupe de cibles
-                      sous le plancher de WCAG 2.5.8 de cet écran. La cible grandit, pas le glyphe. */}
-                  <Link to={`/topic/${topic}`} className="inline-flex items-center justify-center min-w-6 min-h-6 rounded text-on-surface-variant hover:text-primary transition-colors" title="Explore topic" aria-label={`Explore ${topic}`}>
-                    <span className="material-symbols-outlined text-[19px]">visibility</span>
-                  </Link>
+                  {/* 24 x 24 par contrôle : WCAG 2.5.8 sur les trois actions rapides de ligne. */}
+                  <div className="inline-flex items-center justify-end gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyTopic(topic)}
+                      title={copiedTopic === topic ? 'Copied!' : 'Copy topic name'}
+                      aria-label={`Copy ${topic}`}
+                      className={`inline-flex items-center justify-center min-w-6 min-h-6 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-opacity duration-150 ${
+                        copiedTopic === topic
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`material-symbols-outlined text-[16px] ${copiedTopic === topic ? 'text-success' : ''}`}
+                      >
+                        {copiedTopic === topic ? 'check' : 'content_copy'}
+                      </span>
+                    </button>
+                    <Link
+                      to={`/query?sql=${encodeURIComponent(`SELECT * FROM "${topic}" LIMIT 50`)}`}
+                      title="Query in SQL Editor"
+                      aria-label={`Query ${topic} in SQL Editor`}
+                      className="inline-flex items-center justify-center min-w-6 min-h-6 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container-high opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity duration-150"
+                    >
+                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">terminal</span>
+                    </Link>
+                    <Link
+                      to={`/topic/${encodeURIComponent(topic)}`}
+                      className="inline-flex items-center justify-center min-w-6 min-h-6 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-colors"
+                      title="Explore topic"
+                      aria-label={`Explore ${topic}`}
+                    >
+                      <span aria-hidden="true" className="material-symbols-outlined text-[19px]">visibility</span>
+                    </Link>
+                  </div>
                 </Td>
               </TableRow>
             ))}
