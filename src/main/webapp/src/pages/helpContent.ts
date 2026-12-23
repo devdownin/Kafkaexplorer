@@ -506,7 +506,7 @@ export const ERROR_GUIDE: ErrorGuideEntry[] = [
     fix: 'There is no way round it — by design. An INSERT INTO pipeline belongs in a Flink job of your own.',
   },
   {
-    message: 'Sort on a non-time-attribute field is not supported',
+    message: 'Streaming ORDER BY requires the primary sort key to be a time attribute in ascending order',
     meaning: 'An unbounded ORDER BY. A stream has no last row, so it cannot be sorted whole.',
     fix: 'Add a LIMIT — the same query then runs — or sort on the time attribute the table declares.',
   },

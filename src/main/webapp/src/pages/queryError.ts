@@ -125,7 +125,7 @@ export function describeQueryError(rawInput: string | null | undefined): QueryEr
   // ── Ce que le planner *streaming* ne sait pas construire ────────────────
   // Du SQL valide qui n'a pas de sens sur un flux. Ces deux-là remontent désormais à l'appelant
   // au lieu de se replier sur le lecteur direct — et arrivaient donc en titre brut.
-  if (/sort on a non-time-attribute field is not supported/i.test(unwrapped)) {
+  if (/sort on a non-time-attribute field is not supported|streaming order by (?:requires the primary sort key|on time attribute)/i.test(unwrapped)) {
     return {
       title: 'ORDER BY needs a bound on a stream',
       hint: 'A stream has no last row, so it cannot be sorted whole. Add a LIMIT, or sort on the time attribute the table declares.',

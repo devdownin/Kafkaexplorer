@@ -114,6 +114,9 @@ public final class SqlErrorClassifier {
             // vraie raison dans les warnings. C'est la substitution que ce classifieur existe pour
             // empêcher : l'avis d'un autre moteur sur une requête qu'il n'a jamais su exécuter.
             + "|sort on a non-time-attribute field is not supported"
+            // La même faute, telle que Flink 2.4 la dit : une clé de tri qui n'est pas un attribut
+            // temporel, ou un attribut temporel trié en ordre décroissant.
+            + "|streaming order by (?:requires the primary sort key|on time attribute)"
             // Un OVER en temps événement sur une colonne qui n'est pas un attribut temporel. La
             // *fenêtre* TVF est traitée à part (voir `mentionsATimeAttribute`) parce que le
             // lecteur direct sait vraiment en calculer une ; un OVER, non — il l'ignorerait en

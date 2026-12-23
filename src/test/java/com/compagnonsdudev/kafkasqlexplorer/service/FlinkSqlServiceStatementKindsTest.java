@@ -18,6 +18,8 @@ import org.junit.jupiter.api.TestInstance;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -209,28 +211,36 @@ class FlinkSqlServiceStatementKindsTest {
      * Ce que le mode streaming ne sait pas construire revient à l'appelant, avec la phrase du
      * planner — pas repliée sur un lecteur qui répondrait autre chose.
      *
-     * <p>C'est le défaut que cette énumération a trouvé. Un {@code ORDER BY} non borné et un
-     * {@code EXISTS} corrélé sont du SQL valide qui n'a pas de sens sur un flux ; classés en panne
-     * moteur, ils tombaient sur le lecteur direct, qui ne connaît que des topics Kafka et
-     * répondait <em>« Table 'k_orders' not found. No matching Kafka topic exists. »</em> — sur une
-     * table parfaitement présente au catalogue — pendant que la vraie raison finissait dans les
+     * <p>C'est le défaut que cette énumération a trouvé. Un {@code ORDER BY} non borné est
+     * du SQL valide qui n'a pas de sens sur un flux ; classé en panne moteur, il tombait sur le
+     * lecteur direct, qui ne connaît que des topics Kafka et répondait
+     * <em>« Table 'k_orders' not found. No matching Kafka topic exists. »</em> — sur une table parfaitement présente au catalogue — pendant que la vraie raison finissait dans les
      * warnings, où rien ne la lit.
      */
     @Test
     void whatTheStreamingPlannerCannotBuildComesBackWithItsOwnReason() {
         QueryResult sorted = run("SELECT order_id FROM k_orders ORDER BY order_id");
         assertNotNull(sorted.error());
-        assertTrue(sorted.error().toLowerCase(Locale.ROOT).contains("sort on a non-time-attribute"),
+        assertTrue(sorted.error().toLowerCase(Locale.ROOT).contains("streaming order by requires the primary sort key"),
                 "le refus doit être celui du planner : " + sorted.error());
         assertFalse(sorted.error().contains("not found"),
                 "et surtout pas l'avis du lecteur direct sur une table qui existe : " + sorted.error());
 
+        QueryResult descending = run("SELECT id FROM k_events ORDER BY ts DESC");
+        assertNotNull(descending.error());
+        assertTrue(descending.error().toLowerCase(Locale.ROOT).contains("descending order"), descending.error());
+        assertFalse(descending.error().contains("not found"), descending.error());
+    }
+
+    /** Refusé jusqu'à Flink 2.3 (« unexpected correlate variable »), exécuté par le planner depuis 2.4. */
+    @Test
+    void aCorrelatedExistsIsPlannedAndFilters() {
         QueryResult correlated = run("SELECT order_id FROM k_orders o WHERE EXISTS ("
-                + "SELECT 1 FROM k_customers c WHERE c.customer_id = o.customer_id)");
-        assertNotNull(correlated.error());
-        assertTrue(correlated.error().toLowerCase(Locale.ROOT).contains("correlate variable"),
-                correlated.error());
-        assertFalse(correlated.error().contains("not found"), correlated.error());
+                + "SELECT 1 FROM k_customers c WHERE c.customer_id = o.customer_id AND c.name = 'Alice')");
+        assertNull(correlated.error(), correlated.error());
+        assertEquals("FLINK", String.valueOf(correlated.engine()));
+        assertEquals(Set.of("ORD-1", "ORD-3"), correlated.rows().stream()
+                .map(r -> String.valueOf(r.get("order_id"))).collect(Collectors.toSet()));
     }
 
     // ── EXPLAIN, dans ses trois formes ────────────────────────────────────────────────

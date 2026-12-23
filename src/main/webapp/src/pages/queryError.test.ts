@@ -147,9 +147,13 @@ describe('describeQueryError', () => {
    * correct actionnable existe, et ces familles-là n'y étaient pas.
    */
   describe('what the streaming planner refuses to build', () => {
-    it('reads an unbounded ORDER BY as a bound to add, not as an engine fault', () => {
-      const info = describeQueryError(
-        'Sort on a non-time-attribute field is not supported.');
+    it.each([
+      'Sort on a non-time-attribute field is not supported.',
+      // Flink 2.4 a reformulé ce refus, et en a donné un second au tri décroissant.
+      "Streaming ORDER BY requires the primary sort key to be a time attribute in ascending order, but 'amount' is DOUBLE.",
+      "Streaming ORDER BY on time attribute 'ts' must be sorted in ascending order; descending order is not supported.",
+    ])('reads an unbounded ORDER BY as a bound to add, not as an engine fault: %s', (message) => {
+      const info = describeQueryError(message);
       expect(info.title).toMatch(/ORDER BY/);
       expect(info.hint).toMatch(/LIMIT/);
     });
