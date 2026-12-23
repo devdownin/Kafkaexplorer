@@ -15,24 +15,18 @@ Open **Observe → Strata 3D** (route `/strata`) to inspect up to 48 Kafka topic
 
 See the [Strata 3D operator guide](STRATA-3D.md) and the [technical audit](notes/strata-3d-audit.md). These features are present in the source tree; a tagged Docker image must be published before claiming availability in a particular image tag.
 
-## Flow Studio 3D — live streaming visualizers
+## Topography — live throughput and lag
 
-Open **Observe → Flow Studio** (route `/flow-studio`) to watch real-time Kafka throughput, consumer lag, rebalancing, DLQ spillover, and log compaction across three hot-swappable WebGL2 views fed by one read-only SSE telemetry stream (`/api/flow-telemetry/stream`, plus a built-in deterministic **Simulator** toggle):
+Open **Observe → Topography** (route `/topography`; `/flow-studio` redirects to it) to see what the last two minutes looked like, topic by topic. It is fed by one read-only SSE stream (`/api/flow-telemetry/stream`), or by the built-in **Simulator** (Display menu).
 
-- **Aqueduc Bioluminescent** (`?view=aqueduct`): translucent glass channels per topic/partition with GPU-instanced bioluminescent flow particles shifting from cyan to amber/incandescent orange under consumer backpressure, rotating consumer-group turbines, lateral crimson DLQ spillways, and phantom ISR conduits.
+![Topography: throughput ridges per partition, two of them turning amber as their consumers fall behind](img/topography.png)
 
-![Flow Studio 3D — Aqueduc Bioluminescent: translucent Fresnel glass topic channels, crimson DLQ spillways, consumer turbines, live KPIs and backpressure legend](img/flow-studio-aqueduct.png)
-
-- **Topographie Thermique** (`?view=topography`): single-draw-call 3D Joy Plot ridge map backed by a 128×512 GPU `DataTexture` ring buffer (altitude = throughput, thermal neon hue = consumer lag), temporal crosshair, dynamic-sort history preservation, automatic 1-ridge-per-topic aggregation above 256 partitions with click-to-expand, double-click drill-down into Aqueduct, and automatic 2D Canvas fallback with topic labels when WebGL2 is unavailable or lost.
-
-![Flow Studio 3D — Topographie Thermique: neon Joy Plot throughput ridges coloured by consumer lag with 3D topic labels and thermal legend](img/flow-studio-topography.png)
-
-- **Métier à Tisser Temporel** (`?view=loom`): vibrating partition warp threads reacting to lag and consumer-group `REBALANCING` shockwaves, Focus Rebalance filter, animated consumer heddle frames, ingestion shuttles, and a rotating compaction cloth beam.
-
-![Flow Studio 3D — Métier à Tisser Temporel: vibrating warp threads, rebalancing shockwave, consumer heddle frames, ingestion shuttles and rotating compaction beam](img/flow-studio-loom.png)
-
-- **Interactive HUD, Table View & Inspector**: collapsible context-aware chromatic legends per view, clickable real-time **Hotspots** pill (`DLQ`, under-replicated partitions, `REBALANCING`, high lag) with one-click topic isolation, streamlined **Display** popover (smooth interpolated camera presets + reset, ridge grouping, Perf Mode, Simulator), synchronous accessible **Table** view (`T`) with CSV copy, fullscreen NOC wallboard mode (`F`), keyboard shortcuts (`1`/`2`/`3`, `Space`, `R`, `T`, `F`, `?`, `Esc`), `prefers-reduced-motion` support, 3D selection highlight, and a live-synced Inspector drawer carrying rolling 30-tick SVG sparklines (ingestion & consumer lag) plus shareable URL copy.
-- Direct **Live flow** entry links are available from Topic Explorer, Dead Letter, and Strata 3D.
+- **Reading it.** Time runs left to right, and each ridge is a topic, named on its left with its current rate on its right. The height is the throughput, on one scale shared by every ridge so that heights compare; the legend says what full height is worth. **Display › Height scale** switches to a logarithmic one when a busy topic flattens the others.
+- **Colour means one thing: how far behind the consumers are.** A ridge stays slate while they keep up, turns amber at 30 seconds and red at two minutes, the limits the hotspots use (5,000 and 20,000 offsets when a partition has no rate to turn offsets into time). An under-replicated partition or a DLQ that is receiving is written beside the ridge (`ISR`, `DLQ`).
+- **One ridge per topic above 24 partitions**, one per partition below. Double-click a ridge, or use **Show partitions** in the inspector, to open that topic among the others. At most 24 ridges are drawn (12 to 128 with Display): everything in trouble first, then the busiest, and the header says how many of how many.
+- **Investigating.** Hover for the figures at an instant, click for the inspector, pause and scrub to replay, sort by lag or by rate, and open the **Hotspots** list or the **Table** (`T`, with CSV copy). A gap in a ridge is a moment nobody measured, not a rate of zero.
+- **Showing it.** Fullscreen (`F`), PNG or JSON export, shareable URL (`?topics=a,b`), and a 2D drawing of the same ridges when WebGL2 is unavailable.
+- **Live flow** links lead here from Topic Explorer and Dead Letter.
 
 ## Schema Registry Explorer — optional schema contracts
 

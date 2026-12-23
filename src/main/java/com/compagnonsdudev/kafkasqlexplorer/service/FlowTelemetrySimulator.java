@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Deterministic mock telemetry generator for Flow Studio (`?mock=true`), enabling GPU visualizer
+ * Deterministic mock telemetry generator for the Topography page (`?mock=true`), enabling GPU visualizer
  * development, demos, and load testing without requiring live traffic on the target Kafka cluster.
  */
 @Component
@@ -21,11 +21,13 @@ public class FlowTelemetrySimulator {
     private record Spec(String name, String dlq, String cleanup, long retentionMs, int partitions,
                         double baseRate, String group, double lagFactor) {}
 
+    // accounts.ledger falls minutes behind and catches up: without one such topic the demo never
+    // showed what a late consumer looks like.
     private static final List<Spec> SPECS = List.of(
             new Spec("payment.transactions", "payment.transactions.dlq", "delete", 604_800_000L, 6, 3800, "fraud-detection", 1.0),
             new Spec("orders.lifecycle", "orders.lifecycle.dlq", "compact", 2_592_000_000L, 6, 2400, "fulfillment-engine", 0.55),
             new Spec("telemetry.sensor.ingest", null, "delete", 86_400_000L, 8, 6200, "iot-aggregator", 0.35),
-            new Spec("accounts.ledger", null, "compact", -1L, 4, 1500, "billing-engine", 0.8),
+            new Spec("accounts.ledger", null, "compact", -1L, 4, 1500, "billing-engine", 5.0),
             new Spec("clickstream.events", "clickstream.events.dlt", "delete", 259_200_000L, 6, 4800, "analytics-sink", 0.45),
             new Spec("shipping.dispatches", null, "compact", 1_209_600_000L, 4, 1100, "carrier-router", 0.25)
     );

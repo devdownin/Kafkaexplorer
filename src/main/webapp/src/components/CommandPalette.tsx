@@ -12,7 +12,7 @@ const RECENT_TOPICS_KEY = 'commandPalette.recentTopics';
 const MAX_RECENT_TOPICS = 6;
 
 const PAGE_KEYWORDS: Partial<Record<string, string>> = {
-  '/flow-studio': '3d aqueduct topography loom joy plot backpressure dlq replay snapshot visualizer',
+  '/topography': 'flow studio 3d thermal ridge joy plot throughput lag partitions live replay snapshot visualizer',
   '/strata': '3d topology cluster topics strata visualizer',
 };
 
@@ -89,33 +89,6 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
         keywords: PAGE_KEYWORDS[item.path],
         run: () => go(item.path),
       })),
-      {
-        id: 'view-flow-aqueduct',
-        label: 'Bioluminescent Aqueduct',
-        hint: 'Flow Studio',
-        icon: 'water',
-        group: 'Pages',
-        keywords: 'flow studio 3d aqueduct backpressure dlq particles',
-        run: () => go('/flow-studio?view=aqueduct'),
-      },
-      {
-        id: 'view-flow-topography',
-        label: 'Thermal Topography',
-        hint: 'Flow Studio',
-        icon: 'terrain',
-        group: 'Pages',
-        keywords: 'flow studio 3d topography joy plot heatmap lag partitions',
-        run: () => go('/flow-studio?view=topography'),
-      },
-      {
-        id: 'view-flow-loom',
-        label: 'Temporal Loom',
-        hint: 'Flow Studio',
-        icon: 'waves',
-        group: 'Pages',
-        keywords: 'flow studio 3d loom ribbon ordering rebalance compaction',
-        run: () => go('/flow-studio?view=loom'),
-      },
       {
         id: 'page-/mcp/guide',
         label: 'MCP Guide',

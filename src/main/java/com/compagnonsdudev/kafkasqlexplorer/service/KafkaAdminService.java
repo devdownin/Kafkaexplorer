@@ -1350,7 +1350,7 @@ public class KafkaAdminService {
     /**
      * Several topics' configurations in one describe-configs call. A topic whose configuration
      * could not be read is absent rather than mapped to an empty one, so a caller can tell the two
-     * apart. Flow Studio's topology used to ask {@link #getTopicConfigs(String)} once per topic, in
+     * apart. The Topography page used to ask {@link #getTopicConfigs(String)} once per topic, in
      * series, on its poller thread: seventy-nine round trips for the demo cluster.
      */
     public Map<String, Map<String, String>> getTopicConfigs(List<String> names) {

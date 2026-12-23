@@ -106,6 +106,23 @@ class FlowTelemetryServiceTest {
     }
 
     @Test
+    void heatIsReadFromTheDelayAndFromOffsetsOnlyWithoutOne() {
+        // 40 000 offsets are four seconds on a fast topic; 5 000 are the warning limit without a rate.
+        assertEquals(0.03, heatOf(40_000L, 4_000L), 0.001);
+        assertEquals(1.0, heatOf(10L, 500_000L), 0.001);
+        assertEquals(0.25, heatOf(5_000L, null), 0.001);
+    }
+
+    private static double heatOf(long lagOffsets, Long lagDelayMs) {
+        var consumer = new FlowTelemetryTick.ConsumerTelemetry("g", lagOffsets, lagDelayMs, 0, "STABLE", "HEALTHY");
+        var partition = new FlowTelemetryTick.PartitionTelemetry(0, 1, 3, 3, 100, false, List.of(consumer));
+        var topic = new FlowTelemetryTick.TopicTelemetry("t", null, 0, "delete", List.of(partition));
+        var tick = new FlowTelemetryTick(1L, false,
+                new FlowTelemetryTick.ClusterSnapshot(100, 1, 1, false), List.of(topic));
+        return FlowTelemetryService.toCompactTick(tick, 120).metrics().lagHeatIndex()[0];
+    }
+
+    @Test
     void simulatorProvidesTopologyAndHistoryForMockMode() {
         FlowTopology topo = service.getTopology(true, Set.of());
         assertTrue(topo.simulated());

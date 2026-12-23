@@ -6,98 +6,59 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Badge, Button, GlassPopover } from '../components/ui';
 import { copyText } from '../clipboard';
 import {
-  ChromaticLegend,
+  RidgeLegend,
   FlowDataTable,
   HotspotsPopover,
   MiniSparkline,
   ShortcutsHelpPopover,
   TimeScrubberBar,
-} from '../components/flow/FlowStudioOverlays';
+} from '../components/topography/TopographyOverlays';
 import type {
   CameraMode,
   CompactTopographyTick,
   FlowTelemetryTick,
   FlowTopology,
   HoveredEntity,
-  IKafkaVisualizerRenderer,
+  ITopographyRenderer,
+  RidgeSummary,
   ScaleMode,
   SelectedEntity,
   TopographyAggregateMode,
+  TopographyOptions,
   TopographySort,
-  VisualizerKind,
 } from '../visualizers/types';
 import {
   buildFlowSnapshotJson,
-  buildFlowStudioQuery,
+  buildTopographyQuery,
   detectFlowHotspots,
   flattenTelemetryRows,
   formatRate,
   historyUpTo,
-  rankTopologyByActivity,
-  readFlowStudioQuery,
+  mergeHistory,
+  readTopographyQuery,
   refreshSelectedEntity,
   summarizeClusterTick,
+  TOPOGRAPHY_AGGREGATE_THRESHOLD,
 } from '../visualizers/visualizerLogic';
 import { FlowTelemetryClient, type StreamStatus } from '../visualizers/telemetryClient';
 import { isWebGL2Available } from '../visualizers/webglSupport';
-import { AqueductRenderer } from '../visualizers/aqueduct/AqueductRenderer';
-import { ThermalTopographyRenderer } from '../visualizers/topography/ThermalTopographyRenderer';
-import { Topography2DFallback } from '../visualizers/topography/Topography2DFallback';
-import { TemporalLoomRenderer } from '../visualizers/loom/TemporalLoomRenderer';
+import { RIDGE_COLUMNS, RIDGE_ROWS_MAX } from '../visualizers/topography/RidgeField';
+import { RidgeRenderer } from '../visualizers/topography/RidgeRenderer';
+import { Ridge2DFallback } from '../visualizers/topography/Ridge2DFallback';
 
 /** How many ticks the replay scrubber keeps (two minutes at the default 1 s poll). */
-const REPLAY_TICKS = 120;
-/** Topics Aqueduct and Loom draw at once; the topic filter accepts the same number. */
-const MAX_SCENE_TOPICS = 6;
-/** How long a topic ranking holds before the scene may be rebuilt around a new one. */
-const RANK_HOLD_MS = 30_000;
+const REPLAY_TICKS = RIDGE_COLUMNS;
+/** Topics the filter accepts: as many as the page draws by default. */
+const MAX_FILTER_TOPICS = 24;
 /** No tick for this long while live: the stream is stale. Three default poll intervals and some. */
 const STALE_AFTER_MS = 5_000;
-/** Below this frame rate the HUD shows it; above, it is noise. */
-const LOW_FPS = 30;
 /** Hotspots the popover lists; the pill counts all of them. */
 const HOTSPOTS_LISTED = 12;
 
-const VIEW_META: Record<VisualizerKind, { label: string; short: string; icon: string; subtitle: string }> = {
-  aqueduct: {
-    label: 'Bioluminescent Aqueduct',
-    short: 'Aqueduct',
-    icon: 'water',
-    subtitle: 'Per-partition flow, backpressure and DLQ spillways',
-  },
-  topography: {
-    label: 'Thermal Topography',
-    short: 'Topography',
-    icon: 'terrain',
-    subtitle: 'Every partition over time (joy plot)',
-  },
-  loom: {
-    label: 'Temporal Loom',
-    short: 'Loom',
-    icon: 'waves',
-    subtitle: 'Ordering, lag vibration, rebalancing and compaction',
-  },
-};
-
-function createRenderer(view: VisualizerKind, webgl2: boolean): IKafkaVisualizerRenderer {
-  if (!webgl2) return new Topography2DFallback();
-  if (view === 'topography') return new ThermalTopographyRenderer();
-  if (view === 'loom') return new TemporalLoomRenderer();
-  return new AqueductRenderer();
-}
-
-/** What the scene is built from: topics, their partition counts and their DLQs, in no order. */
-function topologyShape(topology: FlowTopology): string {
-  return topology.topics
-    .map(t => `${t.name}:${t.partitions.length}:${t.dlqTopic ?? ''}`)
-    .sort()
-    .join('|');
-}
-
-const FlowStudio: React.FC = () => {
+const Topography: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const initial = useMemo(() => readFlowStudioQuery(location.search), [location.search]);
+  const initial = useMemo(() => readTopographyQuery(location.search), [location.search]);
 
   const prefersReducedMotion = useMemo(
     () => typeof window !== 'undefined'
@@ -106,24 +67,23 @@ const FlowStudio: React.FC = () => {
     [],
   );
 
-  const [view, setView] = useState<VisualizerKind>(initial.view);
   const [selectedTopics, setSelectedTopics] = useState<string[]>(initial.topics);
   const [mockMode, setMockMode] = useState<boolean>(initial.mock);
   const [paused, setPaused] = useState(prefersReducedMotion);
-  const [performanceMode, setPerformanceMode] = useState(prefersReducedMotion);
-  const [cameraMode, setCameraMode] = useState<CameraMode>('ISOMETRIC');
+  const [cameraMode, setCameraMode] = useState<CameraMode>('FRONT');
   const [topographySort, setTopographySort] = useState<TopographySort>('topic');
   const [topographyAggregate, setTopographyAggregate] = useState<TopographyAggregateMode>('auto');
   const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
-  const [scaleMode, setScaleMode] = useState<ScaleMode>('log');
-  const [focusRebalance, setFocusRebalance] = useState(false);
+  const [scaleMode, setScaleMode] = useState<ScaleMode>('linear');
+  const [maxRidges, setMaxRidges] = useState(() => (window.innerWidth < 640 ? 12 : 24));
+  const [topInset, setTopInset] = useState(56);
+  const [ridges, setRidges] = useState<RidgeSummary | null>(null);
 
   const [status, setStatus] = useState<StreamStatus>('connecting');
   const [streamError, setStreamError] = useState<string | null>(null);
   const [topology, setTopology] = useState<FlowTopology | null>(null);
   const [latestTick, setLatestTick] = useState<FlowTelemetryTick | null>(null);
   const [tickRing, setTickRing] = useState<FlowTelemetryTick[]>([]);
-  const [fps, setFps] = useState<number>(60);
   const [selected, setSelected] = useState<SelectedEntity | null>(null);
   const [hovered, setHovered] = useState<HoveredEntity | null>(null);
   const [openMenu, setOpenMenu] = useState<'none' | 'topics' | 'display' | 'hotspots' | 'help' | 'snapshot'>('none');
@@ -141,32 +101,25 @@ const FlowStudio: React.FC = () => {
   const effectiveWebgl2 = webgl2 && !webglLost;
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
-  const rendererRef = useRef<IKafkaVisualizerRenderer | null>(null);
+  const rendererRef = useRef<ITopographyRenderer | null>(null);
   const historyRef = useRef<CompactTopographyTick[]>([]);
-  const topologyRef = useRef<FlowTopology | null>(null);
   // Every tick received, paused or not. `tickRing` is what the scrubber shows and stays frozen
   // while paused: an absolute index into a ring that kept sliding moved the replayed instant
   // forward one tick per second under a cursor that had not moved.
   const liveRingRef = useRef<FlowTelemetryTick[]>([]);
   const pausedRef = useRef(paused);
   useEffect(() => { pausedRef.current = paused; }, [paused]);
-  // The topology as the scene receives it: ranked by activity when no topic is chosen. The
-  // ranking holds for RANK_HOLD_MS so a scene is not rebuilt every time two topics trade places.
-  const rankedAtRef = useRef(0);
-  const selectedTopicsRef = useRef(selectedTopics);
-  useEffect(() => { selectedTopicsRef.current = selectedTopics; }, [selectedTopics]);
-
-  // Sync URL query params so views and filters are shareable
+  // Sync URL query params so filters are shareable
   useEffect(() => {
-    const nextSearch = buildFlowStudioQuery(view, selectedTopics, mockMode);
+    const nextSearch = buildTopographyQuery(selectedTopics, mockMode);
     if (nextSearch !== location.search) {
       navigate({ search: nextSearch }, { replace: true });
     }
-  }, [view, selectedTopics, mockMode, location.search, navigate]);
+  }, [selectedTopics, mockMode, location.search, navigate]);
 
-  const drillDownToAqueduct = useCallback((topic: string) => {
-    setSelectedTopics([topic]);
-    setView('aqueduct');
+  /** Shows a topic partition by partition among the others, or folds it back into one ridge. */
+  const toggleTopicPartitions = useCallback((topic: string) => {
+    setExpandedTopic(previous => (previous === topic ? null : topic));
   }, []);
 
   /** Leaves replay: the scene, the HUD and the scrubber jump to what arrived while paused. */
@@ -174,16 +127,11 @@ const FlowStudio: React.FC = () => {
     const live = liveRingRef.current;
     setTickRing(live);
     const last = live[live.length - 1];
-    if (last) {
-      setLatestTick(last);
-      rendererRef.current?.pushTelemetryTick(last);
-    }
-    if (historyRef.current.length > 0) rendererRef.current?.pushHistory?.(historyRef.current);
+    if (last) setLatestTick(last);
+    if (historyRef.current.length > 0) rendererRef.current?.setHistory(historyRef.current);
   }, []);
 
-  const recenterCamera = useCallback(() => {
-    rendererRef.current?.setCameraMode(cameraMode);
-  }, [cameraMode]);
+  const recenterCamera = useCallback(() => rendererRef.current?.resetCamera(), []);
 
   const toggleWallboard = useCallback(() => {
     setWallboard(prev => {
@@ -224,7 +172,7 @@ const FlowStudio: React.FC = () => {
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
 
-  // Keyboard shortcuts: 1/2/3 switch view, Space pause, R recenter, F fullscreen, ? help, Esc close
+  // Keyboard shortcuts: Space pause, R recenter, F fullscreen, ? help, Esc close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -242,10 +190,7 @@ const FlowStudio: React.FC = () => {
         return;
       }
 
-      if (e.key === '1') { setView('aqueduct'); setSelected(null); }
-      else if (e.key === '2') { setView('topography'); setSelected(null); }
-      else if (e.key === '3') { setView('loom'); setSelected(null); }
-      else if (e.key === ' ') {
+      if (e.key === ' ') {
         e.preventDefault();
         if (pausedRef.current) {
           setReplayIndex(null);
@@ -271,38 +216,35 @@ const FlowStudio: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [recenterCamera, toggleWallboard, catchUpToLive]);
 
-  // Mount & hot-swap the active IKafkaVisualizerRenderer
+  const options = useMemo<TopographyOptions>(() => ({
+    sort: topographySort,
+    scaleMode,
+    aggregate: topographyAggregate,
+    expandedTopic,
+    maxRidges,
+    cameraMode,
+    topInset,
+    selectedTopic: selected?.topic ?? null,
+    selectedPartitionId: selected?.partitionId ?? null,
+  }), [topographySort, scaleMode, topographyAggregate, expandedTopic, maxRidges, cameraMode, topInset, selected]);
+  const optionsRef = useRef(options);
+  const hudRef = useRef<HTMLDivElement>(null);
+
+  // Mount the scene, or its 2D fallback when WebGL2 is missing or its context was lost
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
 
-    const renderer = createRenderer(view, effectiveWebgl2);
+    const renderer: ITopographyRenderer = effectiveWebgl2 ? new RidgeRenderer() : new Ridge2DFallback();
     rendererRef.current = renderer;
     renderer.mount(host);
-    renderer.setOptions({
-      performanceMode,
-      paused,
-      cameraMode,
-      topographySort,
-      topographyAggregate,
-      expandedTopic,
-      scaleMode,
-      focusRebalance,
-      maxTopics: MAX_SCENE_TOPICS,
-    });
-    renderer.onSelectEntity(entity => {
-      setSelected(entity);
-      if (view === 'topography' && entity?.aggregated) {
-        setExpandedTopic(prev => (prev === entity.topic ? null : entity.topic));
-      }
-    });
-    renderer.onHoverEntity?.(hover => setHovered(hover));
-    renderer.onDrillDownTopic?.(drillDownToAqueduct);
-    renderer.onFpsSample?.(sample => setFps(prev => (Math.abs(prev - sample) >= 2 ? sample : prev)));
+    renderer.setOptions(optionsRef.current);
+    renderer.onSelectEntity(setSelected);
+    renderer.onHoverEntity(setHovered);
+    renderer.onToggleTopic(toggleTopicPartitions);
+    renderer.onRidges(setRidges);
     renderer.onContextLost?.(() => setWebglLost(true));
-
-    if (topologyRef.current) renderer.updateTopology(topologyRef.current);
-    if (historyRef.current.length > 0) renderer.pushHistory?.(historyRef.current);
+    if (historyRef.current.length > 0) renderer.setHistory(historyRef.current);
 
     const observer = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(() => renderer.resize(host.clientWidth, host.clientHeight))
@@ -314,25 +256,22 @@ const FlowStudio: React.FC = () => {
       renderer.dispose();
       rendererRef.current = null;
     };
-    // Renderer lifecycle only recreates when view or WebGL2 capability changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, effectiveWebgl2, drillDownToAqueduct]);
+  }, [effectiveWebgl2, toggleTopicPartitions]);
+
+  // The controls wrap on a narrow window: the scene starts under them, however many rows they take
+  useEffect(() => {
+    const hud = hudRef.current;
+    if (!hud || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setTopInset(hud.offsetTop + hud.offsetHeight));
+    observer.observe(hud);
+    return () => observer.disconnect();
+  }, []);
 
   // Push option updates into the live renderer without recreating the WebGL context
   useEffect(() => {
-    rendererRef.current?.setOptions({
-      performanceMode,
-      paused,
-      cameraMode,
-      topographySort,
-      topographyAggregate,
-      expandedTopic,
-      scaleMode,
-      focusRebalance,
-      selectedTopic: selected?.topic ?? null,
-      selectedPartitionId: selected?.partitionId ?? null,
-    });
-  }, [performanceMode, paused, cameraMode, topographySort, topographyAggregate, expandedTopic, scaleMode, focusRebalance, selected]);
+    optionsRef.current = options;
+    rendererRef.current?.setOptions(options);
+  }, [options]);
 
   // Manage shared SSE telemetry stream
   const topicsKey = selectedTopics.join(',');
@@ -342,42 +281,36 @@ const FlowStudio: React.FC = () => {
         setStatus(next);
         setStreamError(err ?? null);
       },
-      onTopology: topo => {
-        setTopology(topo);
-        // A periodic re-read that changed nothing must not rebuild the scene (and reset its
-        // particles and its camera); only a new topic, partition or DLQ does.
-        const previous = topologyRef.current;
-        if (previous && topologyShape(previous) === topologyShape(topo)) return;
-        topologyRef.current = topo;
-        rankedAtRef.current = 0;
-        rendererRef.current?.updateTopology(topo);
-      },
+      onTopology: setTopology,
       onHistory: history => {
-        historyRef.current = history;
-        rendererRef.current?.pushHistory?.(history);
+        historyRef.current = mergeHistory(history, historyRef.current).slice(-REPLAY_TICKS);
+        if (!pausedRef.current || liveRingRef.current.length === 0) {
+          rendererRef.current?.setHistory(historyRef.current);
+        }
       },
       onTick: (tick, compact) => {
         liveRingRef.current = [...liveRingRef.current.slice(-(REPLAY_TICKS - 1)), tick];
-        historyRef.current = [...historyRef.current.slice(-(REPLAY_TICKS - 1)), compact];
+        // A first sample has no rate, two being needed for one: it is not a column of zeros.
+        // Nor is the tick the history already ends with, which the stream repeats on connection.
+        const newest = historyRef.current[historyRef.current.length - 1]?.timestamp ?? -Infinity;
+        const measured = tick.coverage?.ratesMeasured !== false && tick.timestamp > newest;
+        if (measured) historyRef.current = [...historyRef.current.slice(-(REPLAY_TICKS - 1)), compact];
         // While paused the scene shows the replayed instant: a live tick would overwrite it.
         if (pausedRef.current) return;
-        const topo = topologyRef.current;
-        if (topo && selectedTopicsRef.current.length === 0 && tick.timestamp - rankedAtRef.current >= RANK_HOLD_MS) {
-          rankedAtRef.current = tick.timestamp;
-          const ranked = rankTopologyByActivity(topo, tick);
-          const shownBefore = topo.topics.slice(0, MAX_SCENE_TOPICS).map(t => t.name).join('\n');
-          const shownAfter = ranked.topics.slice(0, MAX_SCENE_TOPICS).map(t => t.name).join('\n');
-          topologyRef.current = ranked;
-          if (shownAfter !== shownBefore) rendererRef.current?.updateTopology(ranked);
-        }
         setLatestTick(tick);
         setLastTickAt(Date.now());
         setTickRing(liveRingRef.current);
-        rendererRef.current?.pushTelemetryTick(tick, compact);
+        if (measured) rendererRef.current?.pushTick(compact);
       },
     });
     client.start();
-    return () => client.stop();
+    return () => {
+      client.stop();
+      // Another filter or source is another history: ridges of both on one axis would be a lie.
+      historyRef.current = [];
+      liveRingRef.current = [];
+      rendererRef.current?.setHistory([]);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mockMode, topicsKey]);
 
@@ -453,12 +386,9 @@ const FlowStudio: React.FC = () => {
     setPaused(true);
     setReplayIndex(clamped);
     const targetTick = tickRing[clamped];
-    if (targetTick) {
-      rendererRef.current?.pushTelemetryTick(targetTick);
-    }
     if (targetTick && historyRef.current.length > 0) {
       // Matched by time, not by distance from the end: the history keeps growing while paused.
-      rendererRef.current?.pushHistory?.(historyUpTo(historyRef.current, targetTick.timestamp));
+      rendererRef.current?.setHistory(historyUpTo(historyRef.current, targetTick.timestamp));
     }
   }, [tickRing]);
 
@@ -482,22 +412,22 @@ const FlowStudio: React.FC = () => {
     const dataUrl = rendererRef.current?.captureDataUrl?.();
     if (!dataUrl) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    triggerDownload(`flow-studio-${view}-${stamp}.png`, dataUrl);
+    triggerDownload(`topography-${stamp}.png`, dataUrl);
     setOpenMenu('none');
   };
 
   const handleExportJson = () => {
-    const snapshot = buildFlowSnapshotJson(view, topology, displayTick, hotspots);
+    const snapshot = buildFlowSnapshotJson(topology, displayTick, hotspots);
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    triggerDownload(`flow-studio-${view}-${stamp}.json`, url);
+    triggerDownload(`topography-${stamp}.json`, url);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setOpenMenu('none');
   };
 
   const toggleTopic = (name: string) => {
-    setSelectedTopics(prev => (prev.includes(name) ? prev.filter(t => t !== name) : [...prev, name].slice(0, MAX_SCENE_TOPICS)));
+    setSelectedTopics(prev => (prev.includes(name) ? prev.filter(t => t !== name) : [...prev, name].slice(0, MAX_FILTER_TOPICS)));
   };
 
   const handleCopyShareLink = async () => {
@@ -514,61 +444,20 @@ const FlowStudio: React.FC = () => {
       // in the light theme its outline buttons drew rgb(28,41,58) on #050810, about 1.4:1.
       className={`kse-force-dark ${wallboard ? 'fixed inset-0 z-50 flex overflow-hidden bg-[#050810]' : 'bg-[#050810]'}`}
     >
-      {/* Main 3D / 2D Canvas */}
+      {/* The scene */}
       <main className="flex-1 relative overflow-hidden">
         <div
           ref={canvasHostRef}
           onPointerDown={() => setOpenMenu('none')}
-          className="w-full h-full"
+          className="relative w-full h-full"
           // A canvas says nothing to a screen reader: this names what it shows and where the
           // same figures can be read. An aria-label on a role-less div is ignored altogether.
           role="img"
-          aria-label={`${VIEW_META[view].label}: ${summary.throughput}, ${hotspots.length} hotspot${hotspots.length === 1 ? '' : 's'}. Press T for the table of every partition.`}
+          aria-label={`Topography, throughput and lag over time: ${summary.throughput}, ${hotspots.length} hotspot${hotspots.length === 1 ? '' : 's'}. Press T for the table of every partition.`}
         />
 
         {/* Top floating HUD bar */}
-        <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
-          {/* View switcher */}
-          <div role="tablist" aria-label="Visualization mode"
-            onKeyDown={e => {
-              if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-              e.preventDefault();
-              const kinds = Object.keys(VIEW_META) as VisualizerKind[];
-              const next = kinds[(kinds.indexOf(view) + (e.key === 'ArrowRight' ? 1 : kinds.length - 1)) % kinds.length];
-              setView(next);
-              setSelected(null);
-              (e.currentTarget.querySelector(`[data-view="${next}"]`) as HTMLElement | null)?.focus();
-            }}
-            className="pointer-events-auto inline-flex items-center bg-surface-container/90 backdrop-blur-md border border-outline-variant/70 rounded-full p-0.5 shadow-xl">
-            {(Object.keys(VIEW_META) as VisualizerKind[]).map(kind => {
-              const active = view === kind;
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  role="tab"
-                  data-view={kind}
-                  aria-label={VIEW_META[kind].label}
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  title={VIEW_META[kind].subtitle}
-                  onClick={() => { setView(kind); setSelected(null); }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                    active
-                      ? 'bg-primary text-on-primary shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
-                    {VIEW_META[kind].icon}
-                  </span>
-                  <span className="hidden md:inline">{VIEW_META[kind].label}</span>
-                  <span className="md:hidden">{VIEW_META[kind].short}</span>
-                </button>
-              );
-            })}
-          </div>
-
+        <div ref={hudRef} className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
           {/* Cluster KPI pill */}
           <div className="pointer-events-auto flex items-center gap-2.5 bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 px-3 py-1.5 rounded-full text-xs">
             <span className={`w-2 h-2 rounded-full ${
@@ -576,32 +465,19 @@ const FlowStudio: React.FC = () => {
             }`} />
             <span className="font-mono text-primary font-semibold tabular-nums">{summary.throughput}</span>
             <span className="text-outline">·</span>
-            <span className="text-on-surface-variant tabular-nums">{summary.partitions ?? '—'} partitions</span>
-            {view !== 'topography' && availableTopics.length > MAX_SCENE_TOPICS && (
-              <>
-                <span className="text-outline">·</span>
-                <span
-                  className="text-on-surface-variant tabular-nums"
-                  title={selectedTopics.length > 0
-                    ? 'Topics chosen in the filter'
-                    : 'The most active topics are drawn; choose others with Topics'}
-                >
-                  {Math.min(MAX_SCENE_TOPICS, selectedTopics.length || MAX_SCENE_TOPICS)}/{availableTopics.length} topics
+            {!ridges || ridges.shown >= ridges.total ? (
+              <span className="text-on-surface-variant tabular-nums">{summary.partitions ?? '—'} partitions</span>
+            ) : (
+                <span className="text-on-surface-variant tabular-nums"
+                  title="Drawn: whatever is in trouble, then the busiest. Choose others with Topics, or draw more with Display.">
+                  {ridges.shown} of {ridges.total} {ridges.aggregated ? 'topics' : 'partitions'}
                 </span>
-              </>
-            )}
-            {/* A debugging figure: shown only when it is a problem worth knowing about. */}
-            {fps < LOW_FPS && (
-              <>
-                <span className="text-outline">·</span>
-                <span className="text-warning font-mono tabular-nums" title="Low frame rate: Display › Perf Mode turns the bloom off">{fps} FPS</span>
-              </>
             )}
             {summary.rebalancing && <Badge tone="warning">Rebalancing</Badge>}
             {webglLost ? (
-              <Badge tone="warning">WebGL lost · 2D Fallback</Badge>
+              <Badge tone="warning">WebGL lost · 2D fallback</Badge>
             ) : !effectiveWebgl2 && (
-              <Badge tone="neutral">2D Fallback</Badge>
+              <Badge tone="neutral">2D fallback</Badge>
             )}
             {mockMode && <Badge tone="primary">Demo</Badge>}
             {staleSeconds !== null && (
@@ -661,30 +537,16 @@ const FlowStudio: React.FC = () => {
               <span className="hidden sm:inline">{paused ? 'Resume' : 'Pause'}</span>
             </Button>
 
-            {view === 'topography' && (
-              <>
-                <select
-                  aria-label="Sort ridges by"
-                  value={topographySort}
-                  onChange={e => setTopographySort(e.target.value as TopographySort)}
-                  className="kse-input kse-select h-8 px-2 rounded-md border border-outline-variant bg-surface-container/90 text-xs text-on-surface"
-                >
-                  <option value="topic">Sort: Topic</option>
-                  <option value="lag">Sort: Lag ↓</option>
-                  <option value="throughput">Sort: Throughput ↓</option>
-                </select>
-                <Button size="sm" variant="outline" onClick={() => setScaleMode(s => (s === 'log' ? 'linear' : 'log'))}>
-                  Scale: {scaleMode === 'log' ? 'Log' : 'Linear'}
-                </Button>
-              </>
-            )}
-
-            {view === 'loom' && (
-              <Button size="sm" variant={focusRebalance ? 'primary' : 'outline'}
-                onClick={() => setFocusRebalance(f => !f)}>
-                Focus Rebalance
-              </Button>
-            )}
+            <select
+              aria-label="Sort ridges by"
+              value={topographySort}
+              onChange={e => setTopographySort(e.target.value as TopographySort)}
+              className="kse-input kse-select h-8 px-2 rounded-md border border-outline-variant bg-surface-container/90 text-xs text-on-surface"
+            >
+              <option value="topic">Sort: Topic</option>
+              <option value="lag">Sort: Most lag</option>
+              <option value="throughput">Sort: Busiest</option>
+            </select>
 
             <Button size="sm" variant={openMenu === 'topics' ? 'primary' : 'outline'} icon="filter_list"
               aria-expanded={openMenu === 'topics'}
@@ -704,12 +566,11 @@ const FlowStudio: React.FC = () => {
               title="Toggle live telemetry table (T)"
               aria-label="Table"
               aria-pressed={tableOpen}
-              onClick={() => setTableOpen(o => !o)}>
-              <span className="hidden sm:inline">Table</span>
-            </Button>
+              onClick={() => setTableOpen(o => !o)}
+            />
 
             <Button size="sm" variant={openMenu === 'snapshot' ? 'primary' : 'outline'} icon="photo_camera"
-              title="Export 3D PNG or allowlisted JSON snapshot (no payloads)"
+              title="Export a PNG or an allowlisted JSON snapshot (no payloads)"
               aria-label="Export snapshot"
               onClick={() => setOpenMenu(m => (m === 'snapshot' ? 'none' : 'snapshot'))}
             />
@@ -728,7 +589,6 @@ const FlowStudio: React.FC = () => {
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-outline-variant bg-surface-container/90 text-xs font-medium text-on-surface hover:border-primary/60 hover:text-primary transition-colors"
             >
               <span aria-hidden="true" className="material-symbols-outlined text-[15px]">view_in_ar</span>
-              <span className="hidden lg:inline">Strata 3D</span>
             </Link>
 
             <Button size="sm" variant={openMenu === 'help' ? 'primary' : 'outline'}
@@ -757,7 +617,7 @@ const FlowStudio: React.FC = () => {
             className="absolute top-16 right-3 z-30 w-72 max-w-[calc(100vw-1.5rem)] max-h-80 overflow-y-auto custom-scrollbar bg-surface-container/95 backdrop-blur-md border border-outline-variant rounded-xl shadow-2xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Filter topics (max {MAX_SCENE_TOPICS})
+                Filter topics (max {MAX_FILTER_TOPICS})
               </span>
               {selectedTopics.length > 0 && (
                 <button type="button" onClick={() => setSelectedTopics([])}
@@ -776,9 +636,9 @@ const FlowStudio: React.FC = () => {
                 className="kse-input h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
               />
             )}
-            {selectedTopics.length >= MAX_SCENE_TOPICS && (
+            {selectedTopics.length >= MAX_FILTER_TOPICS && (
               <p role="status" className="text-[11px] text-warning">
-                {MAX_SCENE_TOPICS} topics chosen, the most a scene draws: untick one to choose another.
+                {MAX_FILTER_TOPICS} topics chosen, the most this filter takes: untick one to choose another.
               </p>
             )}
             {availableTopics.length === 0 ? (
@@ -790,7 +650,7 @@ const FlowStudio: React.FC = () => {
                   return (
                     <label key={name} className="flex items-center gap-2 text-xs font-mono text-on-surface-variant hover:text-on-surface cursor-pointer">
                       <input type="checkbox" checked={checked} onChange={() => toggleTopic(name)}
-                        disabled={!checked && selectedTopics.length >= MAX_SCENE_TOPICS} />
+                        disabled={!checked && selectedTopics.length >= MAX_FILTER_TOPICS} />
                       <span className="truncate">{name}</span>
                     </label>
                   );
@@ -800,7 +660,7 @@ const FlowStudio: React.FC = () => {
           </div>
         )}
 
-        {/* Display settings popover (Camera, Grouping, Perf Mode, Simulator) */}
+        {/* Display settings popover (camera, ridges, height scale, simulator) */}
         {openMenu === 'display' && (
           <div
             role="dialog"
@@ -829,9 +689,8 @@ const FlowStudio: React.FC = () => {
                     onChange={e => setCameraMode(e.target.value as CameraMode)}
                     className="kse-input kse-select h-8 flex-1 px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
                   >
-                    <option value="ISOMETRIC">Isometric</option>
-                    <option value="FREE">Perspective</option>
-                    <option value="TOP_DOWN">Top-Down</option>
+                    <option value="FRONT">Front</option>
+                    <option value="ANGLED">Angled</option>
                   </select>
                   <Button size="sm" variant="outline" onClick={recenterCamera} title="Recenter camera (R)">
                     Reset
@@ -840,31 +699,52 @@ const FlowStudio: React.FC = () => {
               </div>
             )}
 
-            {view === 'topography' && (
-              <div className="space-y-1">
-                <label htmlFor="flow-ridge-group" className="text-[11px] text-on-surface-variant">Ridge grouping</label>
-                <select
-                  id="flow-ridge-group"
-                  aria-label="Ridge grouping"
-                  value={topographyAggregate}
-                  onChange={e => {
-                    setTopographyAggregate(e.target.value as TopographyAggregateMode);
-                    setExpandedTopic(null);
-                  }}
-                  className="kse-input kse-select h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
-                >
-                  <option value="auto">Auto (&gt;256 partitions)</option>
-                  <option value="topic">Group by topic</option>
-                  <option value="partition">All partitions</option>
-                </select>
-              </div>
-            )}
+            <div className="space-y-1">
+              <label htmlFor="topography-group" className="text-[11px] text-on-surface-variant">One ridge per</label>
+              <select
+                id="topography-group"
+                value={topographyAggregate}
+                onChange={e => {
+                  setTopographyAggregate(e.target.value as TopographyAggregateMode);
+                  setExpandedTopic(null);
+                }}
+                className="kse-input kse-select h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
+              >
+                <option value="auto">Auto (topic above {TOPOGRAPHY_AGGREGATE_THRESHOLD} partitions)</option>
+                <option value="topic">Topic</option>
+                <option value="partition">Partition</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="topography-max" className="text-[11px] text-on-surface-variant">Ridges drawn at most</label>
+              <select
+                id="topography-max"
+                value={maxRidges}
+                onChange={e => setMaxRidges(Number(e.target.value))}
+                className="kse-input kse-select h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
+              >
+                <option value={12}>12</option>
+                <option value={24}>24</option>
+                <option value={48}>48</option>
+                <option value={RIDGE_ROWS_MAX}>{RIDGE_ROWS_MAX}</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="topography-scale" className="text-[11px] text-on-surface-variant">Height scale</label>
+              <select
+                id="topography-scale"
+                value={scaleMode}
+                onChange={e => setScaleMode(e.target.value as ScaleMode)}
+                className="kse-input kse-select h-8 w-full px-2 rounded-md border border-outline-variant bg-background-dark text-xs text-on-surface"
+              >
+                <option value="linear">Linear (compare volumes)</option>
+                <option value="log">Logarithmic (see quiet topics)</option>
+              </select>
+            </div>
 
             <div className="pt-2 border-t border-outline-variant/40 flex flex-col gap-2">
-              <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span className="text-on-surface-variant">Perf Mode (no Bloom)</span>
-                <input type="checkbox" checked={performanceMode} onChange={() => setPerformanceMode(p => !p)} />
-              </label>
               <label className="flex items-center justify-between gap-2 cursor-pointer">
                 <span className="text-on-surface-variant">Simulator mode (demo)</span>
                 <input type="checkbox" checked={mockMode} onChange={() => setMockMode(m => !m)} />
@@ -895,7 +775,7 @@ const FlowStudio: React.FC = () => {
             </p>
             <div className="flex flex-col gap-1.5 pt-1">
               <Button size="sm" variant="outline" icon="image" onClick={handleExportPng}>
-                Export PNG (3D canvas)
+                Export PNG
               </Button>
               <Button size="sm" variant="outline" icon="data_object" onClick={handleExportJson}>
                 Export JSON (KPIs &amp; hotspots)
@@ -937,10 +817,11 @@ const FlowStudio: React.FC = () => {
           </div>
         )}
 
-        {/* Context-aware chromatic legend at bottom-left */}
+        {/* Legend at bottom-left */}
         {!tableOpen && (
-          <ChromaticLegend
-            view={view}
+          <RidgeLegend
+            ceiling={ridges?.ceiling ?? null}
+            scaleMode={scaleMode}
             collapsed={legendCollapsed}
             onToggle={() => setLegendCollapsed(c => !c)}
           />
@@ -979,7 +860,7 @@ const FlowStudio: React.FC = () => {
             }}
             className="rounded-xl px-3 py-2 text-xs max-w-[260px]"
           >
-            <p className="font-mono font-semibold text-on-surface truncate">
+            <p className="font-mono font-semibold text-on-surface break-words">
               {hovered.entity.topic}
               {hovered.entity.aggregated
                 ? ' (all partitions)'
@@ -1011,13 +892,13 @@ const FlowStudio: React.FC = () => {
           <div className="p-4 border-b border-outline-variant/60 flex items-start justify-between gap-2">
             <div className="min-w-0">
               <Badge tone={liveSelected.kind === 'dlq' ? 'error' : liveSelected.kind === 'consumer' ? 'warning' : 'primary'}>
-                {liveSelected.kind}
+                {liveSelected.aggregated ? 'topic' : liveSelected.kind}
               </Badge>
               <h2 className="mt-1.5 text-sm font-bold font-mono text-on-surface break-all">
                 {liveSelected.kind === 'dlq' && liveSelected.dlqTopic ? liveSelected.dlqTopic : liveSelected.topic}
               </h2>
               {liveSelected.aggregated ? (
-                <p className="text-[11px] text-warning font-mono">Aggregated topic ridge (click to toggle partitions)</p>
+                <p className="text-[11px] text-warning font-mono">All partitions of the topic</p>
               ) : liveSelected.partitionId !== undefined && (
                 <p className="text-[11px] text-on-surface-variant font-mono">Partition #{liveSelected.partitionId}</p>
               )}
@@ -1034,13 +915,13 @@ const FlowStudio: React.FC = () => {
               <MiniSparkline
                 label="Ingestion (30 ticks)"
                 values={selectedSeries.rates}
-                stroke="#00f0ff"
+                stroke="#7d93b5"
                 currentText={liveSelected.producerRateMsgPerSec !== undefined ? formatRate(liveSelected.producerRateMsgPerSec) : '—'}
               />
               <MiniSparkline
                 label="Consumer lag (30 ticks)"
                 values={selectedSeries.lags}
-                stroke="#ff9900"
+                stroke="#f0a63a"
                 currentText={liveSelected.lagOffsets !== undefined ? `${liveSelected.lagOffsets.toLocaleString()} offsets` : '—'}
               />
             </div>
@@ -1088,9 +969,10 @@ const FlowStudio: React.FC = () => {
                   {copiedLink ? 'Copied' : 'Link'}
                 </Button>
               </div>
-              {view !== 'aqueduct' && (
-                <Button size="sm" variant="primary" icon="water" onClick={() => drillDownToAqueduct(liveSelected.topic)}>
-                  Inspect in Aqueduct
+              {ridges?.aggregated && (
+                <Button size="sm" variant="primary" icon={expandedTopic === liveSelected.topic ? 'unfold_less' : 'unfold_more'}
+                  onClick={() => toggleTopicPartitions(liveSelected.topic)}>
+                  {expandedTopic === liveSelected.topic ? 'Fold partitions' : 'Show partitions'}
                 </Button>
               )}
               <Link
@@ -1120,4 +1002,4 @@ const FlowStudio: React.FC = () => {
   );
 };
 
-export default FlowStudio;
+export default Topography;

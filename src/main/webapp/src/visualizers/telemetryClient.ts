@@ -18,7 +18,7 @@ export interface TelemetryStreamCallbacks {
 }
 
 /**
- * Manages the Flow Studio SSE connection (`/api/flow-telemetry/stream`) plus initial
+ * Manages the Topography page's SSE connection (`/api/flow-telemetry/stream`) plus initial
  * topology and ring-buffer history fetches with clean teardown and exponential backoff.
  */
 export class FlowTelemetryClient {
@@ -68,8 +68,7 @@ export class FlowTelemetryClient {
 
     this.connectSse();
     // The topology was read once per page: a topic or a partition added later never appeared
-    // until a reload. Re-read on the server's own cache period; the page rebuilds the scene only
-    // when the shape actually changed.
+    // until a reload. Re-read on the server's own cache period.
     this.topologyTimer = window.setInterval(() => {
       if (this.closed) return;
       axios.get<FlowTopology>(`/api/flow-telemetry/topology${this.buildParams()}`, { signal: this.abortController?.signal })

@@ -1,6 +1,6 @@
 /* Spatial material tokens. RGB channels power Tailwind opacity modifiers. */
 :root[data-theme="dark"],
-/* A surface that is dark whatever the theme (Flow Studio's WebGL canvas) re-declares the dark
+/* A surface that is dark whatever the theme (Topography's WebGL canvas) re-declares the dark
    tokens for its own subtree, so controls drawn over it keep their contrast in the light theme. */
 .kse-force-dark {
   color-scheme: dark;

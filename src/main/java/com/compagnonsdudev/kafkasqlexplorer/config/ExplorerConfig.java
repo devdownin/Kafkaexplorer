@@ -888,7 +888,7 @@ public class ExplorerConfig {
         this.flinkTableStorePath = flinkTableStorePath;
     }
 
-    // ── Real-time 3D Flow Studio telemetry ────────────────────────────────────
+    // ── Topography page live telemetry ────────────────────────────────────────
     private long flowTelemetryPollIntervalMs = 1000L;
     private int flowTelemetryHistoryTicks = 120;
     private int flowTelemetryMaxPartitions = 512;

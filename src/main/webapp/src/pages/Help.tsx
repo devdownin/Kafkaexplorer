@@ -167,7 +167,7 @@ const QUICK_LINKS = [
   { label: 'Topic hierarchy', path: '/topics/hierarchy', icon: 'account_tree' },
   { label: 'Stream Flow', path: '/stream-flow', icon: 'waves' },
   { label: 'Strata 3D', path: '/strata', icon: 'view_in_ar' },
-  { label: 'Flow Studio', path: '/flow-studio', icon: 'water' },
+  { label: 'Topography', path: '/topography', icon: 'terrain' },
   { label: 'Lineage Graph', path: '/lineage', icon: 'account_tree' },
   { label: 'Metrics', path: '/metrics', icon: 'monitoring' },
   { label: 'Audit', path: '/audit', icon: 'fact_check' },
@@ -668,27 +668,14 @@ GROUP BY window_start, window_end`}
               <span className="material-symbols-outlined text-primary text-[18px]">view_in_ar</span>
               &ldquo;How is traffic flowing right now?&rdquo; —{' '}
               <Link to="/strata" className="text-primary hover:underline">Strata 3D</Link> &amp;{' '}
-              <Link to="/flow-studio" className="text-primary hover:underline">Flow Studio</Link>
+              <Link to="/topography" className="text-primary hover:underline">Topography</Link>
             </h3>
             <p className="text-[12px] text-on-surface leading-relaxed">
               <Link to="/strata" className="text-primary hover:underline">Strata 3D</Link> maps cluster-wide topic
-              topology, activity rings and consumer groups. <Link to="/flow-studio" className="text-primary hover:underline">Flow Studio</Link>{' '}
-              adds three real-time partition visualizers:
+              topology, activity rings and consumer groups. <Link to="/topography" className="text-primary hover:underline">Topography</Link>{' '}
+              draws the last two minutes as ridges, one per topic: the height is the throughput, and a ridge
+              only leaves its slate colour when its consumers fall behind. Double-click a ridge to see its partitions.
             </p>
-            <ul className="space-y-1.5 text-[12px] text-on-surface-variant leading-relaxed">
-              <li>
-                <Link to="/flow-studio?view=aqueduct" className="text-primary font-medium hover:underline">Bioluminescent Aqueduct</Link>
-                {' '}— per-partition flow, backpressure congestion and DLQ spillways.
-              </li>
-              <li>
-                <Link to="/flow-studio?view=topography" className="text-primary font-medium hover:underline">Thermal Topography</Link>
-                {' '}— multi-partition joy plot over time for macro throughput and lag spikes.
-              </li>
-              <li>
-                <Link to="/flow-studio?view=loom" className="text-primary font-medium hover:underline">Temporal Loom</Link>
-                {' '}— ordering ribbons, lag vibration, consumer rebalancing and log compaction.
-              </li>
-            </ul>
           </Card>
         </div>
       </section>

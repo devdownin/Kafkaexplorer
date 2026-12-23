@@ -129,8 +129,8 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
-  // Flow Studio SSE stream: emit one deterministic tick frame and close so Playwright reaches
-  // `networkidle` cleanly while hydrating particles, ridges, threads, KPIs and hotspots.
+  // Topography SSE stream: emit one deterministic tick frame and close so Playwright reaches
+  // `networkidle` cleanly while hydrating ridges, KPIs and hotspots.
   if (pathname === '/api/flow-telemetry/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
     res.write(`event: tick\ndata: ${JSON.stringify(F.flowTelemetryStreamPayload)}\n\n`);
