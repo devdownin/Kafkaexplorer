@@ -42,7 +42,7 @@ C4Container
         Container(web_ui, "Web UI", "React 19, Tailwind CSS, Monaco Editor", "Visualizes topics, query results, and lineage graphs.")
         Container(spring_app, "Spring Boot Application", "Java 21 target / Java 25 Docker runtime, Spring Boot 4.2", "Handles business logic, security, and integration.")
         Container(mcp, "MCP server", "Spring AI 2.1, in-process, MCP 2025-11-25 and 2026-07-28 on /mcp", "Exposes the analysis layer to agents. Same services, same budgets, same caches.")
-        Container(flink_engine, "Embedded Flink Engine", "Apache Flink 2.3", "Executes SQL queries against Kafka topics.")
+        Container(flink_engine, "Embedded Flink Engine", "Apache Flink 2.4", "Executes SQL queries against Kafka topics.")
     }
 
     System_Ext(kafka, "Kafka Cluster", "Maintains topics and message streams.")
