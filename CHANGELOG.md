@@ -485,6 +485,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restores filters, zoom, deep links, copy actions and accessible mobile navigation;
   a PR preflight guard catches missing DOM controls or script inclusion.
 
+## [2.32.0] — 2026-12-23
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.32.0).
+
 ## [2.31.0] — 2026-12-22
 
 See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.31.0).
@@ -3595,7 +3599,8 @@ a release builds anything.
 | [`0.0.2`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.2) | 2026-03-12 | Audit services and demo scripts |
 | [`0.0.1`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.1) | 2026-03-10 | Initial pre-release |
 
-[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.31.0...HEAD
+[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.32.0...HEAD
+[2.32.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.26.0...v2.30.0
 [2.26.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.25.0...v2.26.0

@@ -4,7 +4,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.2.1</version>
 		<relativePath/>
 	</parent>
 	<groupId>com.compagnonsdudev</groupId>
@@ -21,7 +21,7 @@
 	</licenses>
 	<properties>
 		<java.version>21</java.version>
-		<flink.version>2.3.1</flink.version>
+		<flink.version>2.4.0</flink.version>
 		<kafka.version>4.4.0</kafka.version>
 		<confluent.version>8.3.1</confluent.version>
 		<!--
@@ -44,11 +44,11 @@
 		<test.excluded.groups>llm-eval,mcp-agent-eval,assistant-eval</test.excluded.groups>
 		<test.groups />
 		<!--
-			Spring AI 2.0.1 is built against Spring Boot 4.1.1 — the exact parent version above.
+			Spring AI 2.1.1 is built against Spring Boot 4.2.1 — the exact parent version above.
 			Pinned rather than taken from a BOM: one artifact is imported, so a BOM would add an
 			import block whose only job is to restate this number.
 		-->
-		<spring-ai.version>2.1.0</spring-ai.version>
+		<spring-ai.version>2.1.1</spring-ai.version>
 	</properties>
 	<repositories>
 		<repository>

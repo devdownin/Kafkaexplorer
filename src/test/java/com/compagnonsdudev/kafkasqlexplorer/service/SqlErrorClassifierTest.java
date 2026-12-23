@@ -86,6 +86,12 @@ class SqlErrorClassifierTest {
     void whatTheStreamingPlannerCannotBuildIsAUserError() {
         assertTrue(SqlErrorClassifier.classify(
             "Sort on a non-time-attribute field is not supported.").isUserError());
+        // Flink 2.4 a reformulé ce refus, et en a donné un second au tri décroissant.
+        assertTrue(SqlErrorClassifier.classify(
+            "Cannot generate a valid execution plan for the given query: Streaming ORDER BY requires the primary "
+                + "sort key to be a time attribute in ascending order, but 'amount' is DOUBLE.").isUserError());
+        assertTrue(SqlErrorClassifier.classify(
+            "Streaming ORDER BY on time attribute 'ts' must be sorted in ascending order; descending order is not supported.").isUserError());
         assertTrue(SqlErrorClassifier.classify(
             "unexpected correlate variable $cor1 in the plan").isUserError());
     }

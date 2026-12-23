@@ -282,7 +282,7 @@ Vulnerability reports: **[SECURITY.md](https://github.com/devdownin/Kafkaexplore
 
 ## 📦 What is inside
 
-A single Spring Boot 4.1 JAR embedding **Apache Flink 2.3** as the SQL engine, with a
+A single Spring Boot 4.2 JAR embedding **Apache Flink 2.4** as the SQL engine, with a
 React 19 + Tailwind frontend served from the same port. Kafka clients 4.3.
 
 The JAR is unpacked into Spring Boot's four standard layers (dependencies →
