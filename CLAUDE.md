@@ -170,9 +170,9 @@ the seeders' entrypoints also strip `\r`, so a CRLF checkout does not break the 
 ### Stack
 
 - **Backend**: Spring Boot 4.2.x, **Java 21 target** (`java.version` in pom.xml;
-  `requireJavaVersion` accepts JDK 21 or newer). Docker builds with JDK 26 and runs on JRE 25, embedded Apache Flink 2.3.x (`flink.version`).
+  `requireJavaVersion` accepts JDK 21 or newer). Docker builds with JDK 26 and runs on JRE 25, embedded Apache Flink 2.4.x (`flink.version`).
   Kafka connector `flink-connector-kafka:5.0.0-2.2` — the suffix names the **Flink minor the
-  connector was built against**, not a range, and no `-2.3` build is published yet. Check Maven
+  connector was built against**, not a range, and `5.0.0-2.2` runs on 2.4. `5.1.0-2.3` exists, no `-2.4` build does yet. Check Maven
   Central before assuming a bump exists.
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Monaco Editor.
 - **Kafka**: `kafka-clients` 4.4.0 (`kafka.version` override in pom.xml, which wins over Spring
