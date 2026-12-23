@@ -22,13 +22,16 @@ import org.apache.flink.table.api.bridge.java.StreamTableEnvironment;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -50,6 +53,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -127,11 +131,12 @@ class KafkaClusterIntegrationTest {
         Properties adminProps = new Properties();
         adminProps.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         try (Admin admin = Admin.create(adminProps)) {
-            admin.createTopics(List.of(
+            createTopicsAndAwaitLeaders(admin,
+                new NewTopic(TOPIC, 1, (short) 1),
                 new NewTopic(TRIMMED_TOPIC, TRIMMED_PARTITIONS, (short) 1),
-                new NewTopic(SINK_TOPIC, 1, (short) 1))).all().get();
+                new NewTopic(SINK_TOPIC, 1, (short) 1));
 
-            try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+            try (KafkaProducer<String, String> producer = new CheckedProducer(props)) {
                 for (int i = 0; i < 3; i++) {
                     producer.send(new ProducerRecord<>(TOPIC, "key-" + i, "{\"id\": " + i + ", \"status\": \"NEW\"}"));
                 }
@@ -529,9 +534,9 @@ class KafkaClusterIntegrationTest {
         producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         try (Admin admin = Admin.create(adminProps)) {
-            admin.createTopics(List.of(new NewTopic(topic, partitions, (short) 1))).all().get();
+            createTopicsAndAwaitLeaders(admin, new NewTopic(topic, partitions, (short) 1));
         }
-        try (KafkaProducer<String, String> producer = new KafkaProducer<>(producerProps)) {
+        try (KafkaProducer<String, String> producer = new CheckedProducer(producerProps)) {
             for (int partition = 0; partition < partitions; partition++) {
                 producer.send(new ProducerRecord<>(topic, partition, null,
                     "{\"id\":\"" + partition + "-keep\",\"status\":\"KEEP\"}"));
@@ -786,7 +791,66 @@ class KafkaClusterIntegrationTest {
         Properties props = new Properties();
         props.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         try (Admin admin = Admin.create(props)) {
-            admin.createTopics(List.of(topics)).all().get();
+            createTopicsAndAwaitLeaders(admin, topics);
+        }
+    }
+
+    /**
+     * Creates topics and returns once every partition's leader serves requests.
+     *
+     * <p>{@code createTopics} completes before the broker has taken leadership of each partition.
+     * A producer that starts there gets {@code NOT_LEADER_OR_FOLLOWER}, and with several batches in
+     * flight it was seen to end in {@code OUT_OF_ORDER_SEQUENCE_NUMBER} until the delivery timeout,
+     * losing the batch: 336 records missing out of 39 000, which failed the v2.33.0 release build on
+     * a commit CI had just passed. {@code listOffsets} is answered by the leader and retried until
+     * there is one, so it is the wait itself rather than a guess at its length.
+     */
+    private static void createTopicsAndAwaitLeaders(Admin admin, NewTopic... topics) throws Exception {
+        admin.createTopics(List.of(topics)).all().get();
+        Map<TopicPartition, OffsetSpec> latest = new java.util.HashMap<>();
+        for (NewTopic topic : topics) {
+            for (int partition = 0; partition < topic.numPartitions(); partition++) {
+                latest.put(new TopicPartition(topic.name(), partition), OffsetSpec.latest());
+            }
+        }
+        admin.listOffsets(latest).all().get();
+    }
+
+    /**
+     * A producer whose {@link #flush()} fails when a record was not written.
+     *
+     * <p>{@link KafkaProducer#flush()} only waits: a send that failed is reported by its future
+     * alone, so a fixture that ignores it goes on with fewer records than it wrote and the failure
+     * surfaces later, as a wrong count blamed on the code under test.
+     */
+    private static final class CheckedProducer extends KafkaProducer<String, String> {
+        private final List<Future<RecordMetadata>> pending = new java.util.ArrayList<>();
+
+        CheckedProducer(Properties props) {
+            super(props);
+        }
+
+        @Override
+        public Future<RecordMetadata> send(ProducerRecord<String, String> record, Callback callback) {
+            Future<RecordMetadata> sent = super.send(record, callback);
+            pending.add(sent);
+            return sent;
+        }
+
+        @Override
+        public void flush() {
+            super.flush();
+            for (Future<RecordMetadata> sent : pending) {
+                try {
+                    sent.get();
+                } catch (java.util.concurrent.ExecutionException e) {
+                    throw new AssertionError("a fixture record was not written", e.getCause());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("interrupted while writing the fixture", e);
+                }
+            }
+            pending.clear();
         }
     }
 
@@ -795,7 +859,7 @@ class KafkaClusterIntegrationTest {
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
-        return new KafkaProducer<>(props);
+        return new CheckedProducer(props);
     }
 
     private static String boundedProbeDdl(String table, String topic, String columns,
@@ -1096,7 +1160,7 @@ class KafkaClusterIntegrationTest {
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.LINGER_MS_CONFIG, "20");
         long base = System.currentTimeMillis() - 3_600_000L;
-        try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+        try (KafkaProducer<String, String> producer = new CheckedProducer(props)) {
             for (int i = 0; i < 20_000; i++) {
                 String status = i % 3 == 0 ? "NEW" : "PAID";
                 String at = java.time.Instant.ofEpochMilli(base + i * 100L).toString();
