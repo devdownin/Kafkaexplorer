@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 /**
- * Shared, on-demand metadata telemetry collector for the 3D Flow Studio visualizers.
+ * Shared, on-demand metadata telemetry collector for the Topography page.
  *
  * <p>Never consumes message payloads. Polling starts only when at least one subscriber is active
  * and stops automatically when the last subscriber disconnects, keeping idle broker impact at zero.
@@ -30,7 +30,9 @@ public class FlowTelemetryService {
     private static final Logger log = LoggerFactory.getLogger(FlowTelemetryService.class);
     private static final long TOPOLOGY_TTL_MS = 30_000L;
     private static final double LOG_THROUGHPUT_CEILING = Math.log1p(50_000.0);
-    private static final double CRITICAL_LAG_OFFSETS = 25_000.0;
+    /** The heat index is 1 at these limits, and 0.25 at the page's warning ones (30 s, 5 000). */
+    private static final double CRITICAL_LAG_DELAY_MS = 120_000.0;
+    private static final double CRITICAL_LAG_OFFSETS = 20_000.0;
     private static final int MAX_GROUPS_PER_POLL = 64;
     /**
      * How long a group listing and its members are reused. Positions are read every tick; which
@@ -448,6 +450,23 @@ public class FlowTelemetryService {
         }
     }
 
+    /**
+     * How far behind a partition is, in [0, 1]: by time when a rate makes it known, by offsets
+     * otherwise. {@code lagHeat} in {@code visualizerLogic.ts} is the same rule for live ticks;
+     * edit the two together, or a ridge changes colour where the history meets the stream.
+     */
+    private static double lagHeat(List<FlowTelemetryTick.ConsumerTelemetry> consumers, long maxLag) {
+        OptionalLong delay = consumers.stream()
+                .map(FlowTelemetryTick.ConsumerTelemetry::lagDelayMs)
+                .filter(Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .max();
+        double heat = delay.isPresent()
+                ? delay.getAsLong() / CRITICAL_LAG_DELAY_MS
+                : maxLag / CRITICAL_LAG_OFFSETS;
+        return Math.min(1.0, Math.max(0.0, heat));
+    }
+
     public static CompactTopographyTick toCompactTick(FlowTelemetryTick tick, int windowTicks) {
         List<String> index = new ArrayList<>();
         List<Double> norm = new ArrayList<>();
@@ -468,7 +487,7 @@ public class FlowTelemetryService {
                         .mapToLong(FlowTelemetryTick.ConsumerTelemetry::lagOffsets)
                         .max().orElse(0L);
                 rawLag.add(maxLag);
-                heat.add(round2(Math.min(1.0, maxLag / CRITICAL_LAG_OFFSETS)));
+                heat.add(round2(lagHeat(p.consumers(), maxLag)));
                 urp.add(p.isrCount() < p.replicaCount() ? 1 : 0);
                 dlq.add(topic.dlqRateMsgPerSec() > 0.0 ? 1 : 0);
             }

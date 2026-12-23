@@ -1376,9 +1376,9 @@ export default function Strata3D() {
           </button>
           <button type="button" className="rounded-lg border border-outline-variant px-3 py-2 text-xs text-on-surface"
             onClick={() => setRefresh(value => value + 1)}>Refresh</button>
-          <Link to="/flow-studio?view=topography"
+          <Link to="/topography"
             className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-3 py-2 text-xs text-primary hover:border-primary">
-            Flow Studio
+            Topography
           </Link>
         </div>
       </header>

@@ -110,13 +110,10 @@ describe('Help', () => {
     expect(screen.getByText('SELECT * FROM orders_v2_raw')).toBeInTheDocument();
   });
 
-  it('links to Strata 3D and all three Flow Studio views', () => {
+  it('links to Strata 3D and Topography', () => {
     renderPage();
     const hrefs = screen.getAllByRole('link').map(link => link.getAttribute('href'));
     expect(hrefs).toContain('/strata');
-    expect(hrefs).toContain('/flow-studio');
-    expect(hrefs).toContain('/flow-studio?view=aqueduct');
-    expect(hrefs).toContain('/flow-studio?view=topography');
-    expect(hrefs).toContain('/flow-studio?view=loom');
+    expect(hrefs).toContain('/topography');
   });
 });

@@ -1,5 +1,9 @@
 # Flow Studio 3D — audit UI, UX, utilisabilité et performances
 
+> **Depuis cette revue.** Les vues Aqueduc et Métier ont été supprimées et Flow Studio est devenu
+> **Topography** (`/topography`). Les constats qui les concernent sont sans objet ; le reste décrit
+> l'état au 15 décembre 2026.
+
 **Date de revue :** 15 décembre 2026
 **Périmètre :** route `/flow-studio` telle que livrée par les PR #774 à #781 (2.20 → 2.23) :
 `pages/FlowStudio.tsx`, `components/flow/FlowStudioOverlays.tsx`, les trois moteurs de

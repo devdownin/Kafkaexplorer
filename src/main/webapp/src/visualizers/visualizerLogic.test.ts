@@ -3,61 +3,50 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  AdaptiveFpsGovernor,
   aggregateCompactTickByTopic,
-  bioluminescentColorHex,
   buildFlowSnapshotJson,
-  buildFlowStudioQuery,
   buildSparklinePath,
+  buildTopographyQuery,
   compactFromTick,
-  computeBackpressure,
   detectFlowHotspots,
   flattenTelemetryRows,
   flowRowsToCsv,
+  heatColorCss,
+  HEAT_COLORS,
   historyUpTo,
-  rankTopologyByActivity,
-  normalizeThroughput,
-  readFlowStudioQuery,
+  lagHeat,
+  mergeHistory,
+  readTopographyQuery,
   refreshSelectedEntity,
-  selectTopTopics,
   sortTopographyRows,
   summarizeClusterTick,
-  thermalColorRgb,
 } from './visualizerLogic';
-import type { CompactTopographyTick, FlowTelemetryTick, FlowTopology, TopicTelemetry } from './types';
+import type { CompactTopographyTick, FlowTelemetryTick } from './types';
 
 describe('visualizerLogic', () => {
-  it('round-trips view, topics, and mock flag through URL query', () => {
-    const q = buildFlowStudioQuery('topography', ['payment.transactions', 'orders.lifecycle'], true);
-    expect(readFlowStudioQuery(q)).toEqual({
-      view: 'topography',
-      topics: ['payment.transactions', 'orders.lifecycle'],
-      mock: true,
-    });
-    expect(readFlowStudioQuery('')).toEqual({ view: 'aqueduct', topics: [], mock: false });
+  it('round-trips topics and the simulator flag through the URL', () => {
+    const q = buildTopographyQuery(['payment.transactions', 'orders.lifecycle'], true);
+    expect(readTopographyQuery(q)).toEqual({ topics: ['payment.transactions', 'orders.lifecycle'], mock: true });
+    expect(readTopographyQuery('')).toEqual({ topics: [], mock: false });
+    expect(buildTopographyQuery([], false)).toBe('');
   });
 
-  it('normalizes throughput logarithmically and linearly within [0, 1]', () => {
-    expect(normalizeThroughput(0, 'log')).toBe(0);
-    expect(normalizeThroughput(500, 'log')).toBeGreaterThan(0.5);
-    expect(normalizeThroughput(1_000_000, 'log')).toBe(1);
-    expect(normalizeThroughput(5_000, 'linear', 10_000)).toBeCloseTo(0.5);
-    expect(computeBackpressure(12_500, 25_000)).toBeCloseTo(0.5);
-    expect(computeBackpressure(99_000, 25_000)).toBe(1);
+  it('judges a lag by the time it takes to catch up, as the hotspots do, and by offsets only without one', () => {
+    const lag = (lagOffsets: number, lagDelayMs: number | null) => ({ lagOffsets, lagDelayMs });
+    // 40 000 offsets are four seconds on a fast topic: not a red ridge.
+    expect(lagHeat([lag(40_000, 4_000)])).toBeLessThan(0.05);
+    expect(lagHeat([lag(10, 30_000)])).toBe(0.25);
+    expect(lagHeat([lag(10, 1_000), lag(10, 500_000)])).toBe(1);
+    expect(lagHeat([lag(5_000, null)])).toBe(0.25);
+    expect(lagHeat([])).toBe(0);
+    expect(heatColorCss(0.2)).toBe(HEAT_COLORS.calm);
+    expect(heatColorCss(1)).toBe('rgb(255, 90, 77)');
   });
 
-  it('selects Top-N most active topics and respects explicit selection', () => {
-    const mk = (name: string, rate: number, lag: number): TopicTelemetry => ({
-      name, dlqTopic: null, dlqRateMsgPerSec: 0, cleanupPolicy: 'delete',
-      partitions: [{
-        id: 0, leaderBrokerId: 1, isrCount: 3, replicaCount: 3,
-        producerRateMsgPerSec: rate, compactionActive: false,
-        consumers: [{ groupId: 'g', lagOffsets: lag, lagDelayMs: 0, consumeRateMsgPerSec: rate, state: 'STABLE', status: 'HEALTHY' }],
-      }],
-    });
-    const list = [mk('quiet', 10, 0), mk('hot', 9000, 100), mk('laggy', 500, 50_000)];
-    expect(selectTopTopics(list, 2).map(t => t.name)).toEqual(['hot', 'laggy']);
-    expect(selectTopTopics(list, 2, ['quiet']).map(t => t.name)).toEqual(['quiet']);
+  it('keeps the ticks received while the stored history was on its way', () => {
+    const at = (timestamp: number) => ({ timestamp } as CompactTopographyTick);
+    expect(mergeHistory([at(1), at(2)], [at(2), at(3)]).map(t => t.timestamp)).toEqual([1, 2, 3]);
+    expect(mergeHistory([], [at(3)]).map(t => t.timestamp)).toEqual([3]);
   });
 
   it('sorts topography rows by topic, lag, or throughput', () => {
@@ -95,22 +84,11 @@ describe('visualizerLogic', () => {
     expect(agg.metrics.throughputRawMsgSec).toEqual([350, 1000]);
     expect(agg.metrics.lagRawOffsets).toEqual([20_000, 500]);
     expect(agg.metrics.isUnderReplicated).toEqual([1, 0]);
+    expect(agg.metrics.lagHeatIndex).toEqual([0.8, 0.3]);
 
     const expanded = aggregateCompactTickByTopic(tick, 'orders');
     expect(expanded.partitionIndex).toEqual(['orders:0', 'orders:1', 'payments:*']);
     expect(expanded.metrics.throughputRawMsgSec).toEqual([100, 250, 1000]);
-  });
-
-  it('produces valid thermal and bioluminescent colors and throttles FPS below 45 for 3s', () => {
-    expect(thermalColorRgb(0)).toEqual([0, 102, 255]);
-    expect(thermalColorRgb(1)).toEqual([255, 0, 102]);
-    expect(bioluminescentColorHex(0)).toBe('#00f0ff');
-    expect(bioluminescentColorHex(1)).toBe('#ff3300');
-
-    const gov = new AdaptiveFpsGovernor();
-    expect(gov.sample(40, 1.5)).toBe(1.0);
-    expect(gov.sample(40, 1.6)).toBeCloseTo(0.65);
-    expect(gov.sample(60, 1.0)).toBeCloseTo(0.65);
   });
 
   it('detects and ranks DLQ, URP, rebalance, and high-lag hotspots', () => {
@@ -201,8 +179,7 @@ describe('visualizerLogic', () => {
     expect(csv).toContain('topic,partition,rate_msg_sec,lag_offsets,isr,replicas,state,dlq_rate_msg_sec');
     expect(csv).toContain('payments,0,900,4200,2,3,STABLE,7');
 
-    const snap = buildFlowSnapshotJson('aqueduct', null, tick, detectFlowHotspots(tick));
-    expect(snap.view).toBe('aqueduct');
+    const snap = buildFlowSnapshotJson(null, tick, detectFlowHotspots(tick));
     expect(snap.cluster.throughputMsgPerSec).toBe(1500);
     expect(snap.topics[0].partitions[0].maxLagOffsets).toBe(4200);
     expect(snap.hotspots.some(h => h.category === 'dlq')).toBe(true);
@@ -242,29 +219,6 @@ describe('visualizerLogic', () => {
     expect(historyUpTo(history, 10)).toHaveLength(1);
   });
 
-  it('ranks the topology most active first instead of alphabetically', () => {
-    const part = (rate: number, lag = 0) => ({
-      id: 0, leaderBrokerId: 1, isrCount: 1, replicaCount: 1, producerRateMsgPerSec: rate, compactionActive: false,
-      consumers: [{ groupId: 'g', lagOffsets: lag, lagDelayMs: null, consumeRateMsgPerSec: rate, state: 'STABLE', status: 'HEALTHY' }],
-    });
-    const topic = (name: string, rate: number) => ({
-      name, dlqTopic: null, dlqRateMsgPerSec: 0, cleanupPolicy: 'delete', partitions: [part(rate)],
-    });
-    const topology = {
-      timestamp: 0, activeBrokers: 1, totalPartitions: 4, simulated: false,
-      topics: ['a', 'b', 'c', 'd'].map(name => ({
-        name, dlqTopic: null, cleanupPolicy: 'delete', retentionMs: null,
-        partitions: [{ id: 0, leaderBrokerId: 1, replicaCount: 1, isrCount: 1 }],
-      })),
-    } as FlowTopology;
-    const tick = {
-      timestamp: 1, simulated: false,
-      cluster: { throughputMsgPerSec: 0, activeBrokers: 1, totalPartitions: 4, rebalancingActive: false },
-      topics: [topic('a', 1), topic('b', 900), topic('c', 50)],
-    } as FlowTelemetryTick;
-    expect(rankTopologyByActivity(topology, tick).topics.map(t => t.name)).toEqual(['b', 'c', 'a', 'd']);
-  });
-
   it('says a rate was not measured instead of showing 0 msg/s', () => {
     expect(summarizeClusterTick(null)).toMatchObject({ throughput: '— msg/s', partitions: null });
     const first = {
@@ -274,18 +228,5 @@ describe('visualizerLogic', () => {
     } as FlowTelemetryTick;
     expect(summarizeClusterTick(first).throughput).toBe('— msg/s');
     expect(summarizeClusterTick({ ...first, coverage: { ...first.coverage!, ratesMeasured: true } }).throughput).toBe('0 msg/s');
-  });
-
-  it('gives the particle budget back once the frame rate holds again', () => {
-    const gov = new AdaptiveFpsGovernor();
-    gov.sample(30, 3);
-    const cut = gov.scale;
-    expect(cut).toBeLessThan(1);
-    gov.sample(60, 2.5);
-    expect(gov.scale).toBe(cut);
-    gov.sample(60, 2.5);
-    expect(gov.scale).toBeGreaterThan(cut);
-    for (let i = 0; i < 20; i++) gov.sample(60, 5);
-    expect(gov.scale).toBe(1);
   });
 });

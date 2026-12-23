@@ -441,11 +441,11 @@ const DeadLetter: React.FC = () => {
               Refresh
             </Button>
             <Link
-              to="/flow-studio?view=aqueduct"
+              to="/topography"
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
-              title="Open Bioluminescent Aqueduct to monitor live DLQ spillways"
+              title="See live throughput and lag; topics whose DLQ is receiving are marked"
             >
-              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">terrain</span>
               Live flow
             </Link>
           </div>

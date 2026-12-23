@@ -20,6 +20,16 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Flow Studio is now Topography, and only that.** The Aqueduct and Loom views are removed and the
+  page moves to `/topography`; `/flow-studio` links still work and keep their topics. The remaining
+  view is redrawn to be read: seen from the front, time running left to right, one ridge per topic
+  above 24 partitions, names and rates written beside each ridge without overlapping, and at most 24
+  ridges with whatever is in trouble always among them. Heights share one stated scale. Colour now
+  means one thing, how late the consumers are, with the limits the hotspots use (30 s, 2 min): a fast
+  topic a few seconds behind no longer turns red. The glow is gone, the page draws only when
+  something changes, a moment nobody measured is a gap rather than a zero, and the tooltip no longer
+  shows replica counts it had not read.
+
 - **MCP tools that declare an output schema answer again.** `kex_catch_up_estimate`,
   `kex_pending_business_keys`, `kex_consumer_progress`, `kex_cluster_health`, `kex_recent_changes`,
   `kex_deployment_events` and `kex_dlq_replay` could answer "output validation failed: null found,

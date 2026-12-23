@@ -4,38 +4,33 @@
 import React, { useMemo, useState } from 'react';
 import { Badge, Button } from '../ui';
 import { copyText } from '../../clipboard';
-import type { FlowTelemetryTick, SelectedEntity, VisualizerKind } from '../../visualizers/types';
+import type { FlowTelemetryTick, ScaleMode, SelectedEntity } from '../../visualizers/types';
 import { SortButton } from '../ui/SortButton';
 import {
-  DEFAULT_CRITICAL_LAG,
+  HEAT_COLORS,
+  LAG_CRITICAL_DELAY_MS,
+  LAG_WARNING_DELAY_MS,
   buildSparklinePath,
   flowRowsToCsv,
+  formatDelay,
   formatRate,
   type FlowHotspot,
   type FlowTableRow,
 } from '../../visualizers/visualizerLogic';
 
-/** The lag at which every colour scale saturates (`computeBackpressure`, the heat index). */
-const CRITICAL_LAG_LABEL = `${DEFAULT_CRITICAL_LAG / 1000}k`;
-
-const LEGEND_TITLE: Record<VisualizerKind, { label: string; aria: string }> = {
-  aqueduct: { label: 'Backpressure', aria: 'Aqueduct color legend' },
-  topography: { label: 'Lag heat', aria: 'Thermal topography color legend' },
-  loom: { label: 'Loom', aria: 'Temporal loom legend' },
-};
-
-/** Context-aware, collapsible chromatic legend rendered in the bottom-left HUD corner. */
-export const ChromaticLegend: React.FC<{
-  view: VisualizerKind;
+/** How to read a ridge: what its height is worth, and what its colour says. */
+export const RidgeLegend: React.FC<{
+  /** The rate drawn at full height, once something is drawn. */
+  ceiling: number | null;
+  scaleMode: ScaleMode;
   collapsed?: boolean;
   onToggle?: () => void;
-}> = React.memo(({ view, collapsed = false, onToggle }) => {
-  const meta = LEGEND_TITLE[view];
+}> = React.memo(({ ceiling, scaleMode, collapsed = false, onToggle }) => {
   if (collapsed) {
     return (
       <button
         type="button"
-        aria-label={meta.aria}
+        aria-label="Topography legend"
         aria-expanded={false}
         onClick={onToggle}
         className="absolute bottom-4 left-4 z-10 inline-flex items-center gap-1.5 bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-full px-3 py-1.5 text-[11px] font-medium text-on-surface-variant hover:text-on-surface shadow-lg"
@@ -48,85 +43,38 @@ export const ChromaticLegend: React.FC<{
 
   return (
     <div
-      aria-label={meta.aria}
-      className="absolute bottom-4 left-4 z-10 bg-surface-container/85 backdrop-blur-md border border-outline-variant/60 rounded-xl px-3.5 py-2.5 text-[11px] text-on-surface-variant shadow-lg space-y-1.5 max-w-[calc(100vw-2rem)] sm:max-w-md"
+      role="group"
+      aria-label="Topography legend"
+      className="absolute bottom-3 left-4 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-on-surface-variant max-w-[calc(100vw-2rem)]"
     >
-      <div className="flex items-center gap-2">
-        <span className="font-semibold text-on-surface">{meta.label}</span>
-        {view === 'aqueduct' && (
-          <>
-            <span className="text-[10px]">lag 0</span>
-            <div
-              className="h-2 w-28 rounded-full"
-              style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #ff9900 50%, #ff3300 100%)' }}
-            />
-            <span className="text-[10px]">{CRITICAL_LAG_LABEL} offsets</span>
-          </>
-        )}
-        {view === 'topography' && (
-          <>
-            <span className="text-[10px]">lag 0</span>
-            <div
-              className="h-2 w-28 rounded-full"
-              style={{ background: 'linear-gradient(90deg, #0066ff 0%, #00f0ff 33%, #9900ff 66%, #ff0066 100%)' }}
-            />
-            <span className="text-[10px]">{CRITICAL_LAG_LABEL} offsets</span>
-          </>
-        )}
-        {view === 'loom' && (
-          <>
-            <span className="text-[10px]">topic colour</span>
-            <div
-              className="h-2 w-24 rounded-full"
-              style={{ background: 'linear-gradient(90deg, #00f0ff 0%, #ff9900 100%)' }}
-            />
-            <span className="text-[10px]">lag {CRITICAL_LAG_LABEL}</span>
-          </>
-        )}
-        {onToggle && (
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label="Collapse legend"
-            aria-expanded={true}
-            className="ml-auto text-on-surface-variant hover:text-on-surface"
-          >
-            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">expand_more</span>
-          </button>
-        )}
-      </div>
-
-      {view === 'aqueduct' && (
-        <div className="flex flex-wrap items-center gap-3 text-[10px]">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#ff0044]" /> DLQ spillway
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#00aaff]" /> ISR complete
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#ff9900]" /> Under-replicated
-          </span>
-        </div>
-      )}
-      {view === 'topography' && (
-        <div className="text-[10px]">
-          Height = msg/s · Click an aggregated ridge to expand · Double-click → Aqueduct
-        </div>
-      )}
-      {view === 'loom' && (
-        <div className="flex flex-wrap items-center gap-3 text-[10px]">
-          <span>Vibration = lag</span>
-          <span>·</span>
-          <span>White wave = rebalancing</span>
-          <span>·</span>
-          <span>Cylinder = compaction</span>
-        </div>
+      <span>
+        Height: throughput{ceiling !== null && `, full height ${formatRate(ceiling)}`}{scaleMode === 'log' && ' (log)'}
+      </span>
+      {([
+        ['calm', 'keeping up'],
+        ['warning', `${formatDelay(LAG_WARNING_DELAY_MS)} behind`],
+        ['critical', `${formatDelay(LAG_CRITICAL_DELAY_MS)} or more`],
+      ] as const).map(([tone, label]) => (
+        <span key={tone} className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: HEAT_COLORS[tone] }} />
+          {label}
+        </span>
+      ))}
+      {onToggle && (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label="Collapse legend"
+          aria-expanded={true}
+          className="inline-flex h-6 w-6 items-center justify-center text-on-surface-variant hover:text-on-surface"
+        >
+          <span aria-hidden="true" className="material-symbols-outlined text-[15px]">expand_more</span>
+        </button>
       )}
     </div>
   );
 });
-ChromaticLegend.displayName = 'ChromaticLegend';
+RidgeLegend.displayName = 'RidgeLegend';
 
 /** Clickable real-time anomaly list (DLQ, URP, Rebalancing, High Lag). */
 export const HotspotsPopover: React.FC<{
@@ -213,7 +161,6 @@ export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.mem
     </div>
     <dl className="space-y-1.5 text-[11px]">
       {[
-        ['1 / 2 / 3', 'Aqueduct / Topography / Loom'],
         ['Space', 'Pause / resume the stream'],
         ['R', 'Recenter the camera'],
         ['T', 'Open / close the table'],
@@ -228,7 +175,7 @@ export const ShortcutsHelpPopover: React.FC<{ onClose: () => void }> = React.mem
       ))}
     </dl>
     <p className="pt-2 border-t border-outline-variant/40 text-[10px] text-on-surface-variant">
-      Mouse: drag = orbit · wheel = zoom · click = inspect · double-click (Topography) = open in Aqueduct.
+      Mouse: drag = orbit · wheel = zoom · click = inspect · double-click = show or fold a topic's partitions.
     </p>
   </div>
 ));

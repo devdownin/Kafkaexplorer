@@ -4,6 +4,7 @@
 import { lazy, Suspense } from 'react';
 import type { FC } from 'react';
 import { createBrowserRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
+import FlowStudioRedirect from './components/FlowStudioRedirect';
 import Layout from './components/Layout';
 import GlobalErrorReporter from './components/GlobalErrorReporter';
 import RouteError from './components/RouteError';
@@ -20,7 +21,7 @@ const SchemaRegistryExplorer = lazy(() => import('./pages/SchemaRegistryExplorer
 const Compare = lazy(() => import('./pages/Compare'));
 const Lineage = lazy(() => import('./pages/Lineage'));
 const Strata3D = lazy(() => import('./pages/Strata3D'));
-const FlowStudio = lazy(() => import('./pages/FlowStudio'));
+const Topography = lazy(() => import('./pages/Topography'));
 const Metrics = lazy(() => import('./pages/Metrics'));
 const Audit = lazy(() => import('./pages/Audit'));
 const DeadLetter = lazy(() => import('./pages/DeadLetter'));
@@ -93,7 +94,8 @@ const router = createBrowserRouter([
       { path: '/compare', element: <Compare /> },
       { path: '/lineage', element: <Lineage /> },
       { path: '/strata', element: <Strata3D /> },
-      { path: '/flow-studio', element: <FlowStudio /> },
+      { path: '/topography', element: <Topography /> },
+      { path: '/flow-studio', element: <FlowStudioRedirect /> },
       { path: '/metrics', element: <Metrics /> },
       { path: '/metrics/help', element: <MetricsHelp /> },
       { path: '/audit', element: <Audit /> },

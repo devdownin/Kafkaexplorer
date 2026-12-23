@@ -187,23 +187,13 @@ const SCREENS = [
     element: 'section[aria-label="3D topic visualization"]',
   },
   {
-    name: 'flow-studio-aqueduct',
-    url: '/flow-studio?view=aqueduct',
-    settle: async page => settleFlowStudio(page),
-  },
-  {
-    name: 'flow-studio-topography',
-    url: '/flow-studio?view=topography',
-    settle: async page => settleFlowStudio(page),
-  },
-  {
-    name: 'flow-studio-loom',
-    url: '/flow-studio?view=loom',
-    settle: async page => settleFlowStudio(page),
+    name: 'topography',
+    url: '/topography',
+    settle: async page => settleTopography(page),
   },
 ];
 
-async function settleFlowStudio(page) {
+async function settleTopography(page) {
   await page.getByText(/msg\/s/).first().waitFor({ timeout: 15_000 });
   await page.waitForTimeout(900);
   const pauseBtn = page.getByRole('button', { name: /^Pause$/i });

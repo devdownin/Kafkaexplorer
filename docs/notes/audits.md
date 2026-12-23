@@ -662,4 +662,5 @@ and the global `Space` shortcut swallows keyboard activation of every button on 
 replay moves nothing in Aqueduct and Loom, the replay index drifts once the 120-tick ring is full,
 the views draw the first topics alphabetically while `selectTopTopics` is never called, and the
 server-side truncations (512 partitions, `groupSnapshot` truncated or failed) are silent and render as
-zero lag. Measured: JS main-thread cost stays under 2 % at 512 partitions, a tick weighs ≈ 250 kB.
+zero lag. Two of the three views it reviews (Aqueduct and Loom) have since been removed, and the third became
+Topography (`docs/notes/frontend.md`). Measured: JS main-thread cost stays under 2 % at 512 partitions, a tick weighs ≈ 250 kB.

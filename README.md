@@ -53,14 +53,8 @@ Built for data engineers, architects and anyone who has ever asked *"what's actu
 **Kafka Strata 3D** — topics as columns coloured by family, a pipeline laid out along its stages, the links its names suggest.
 ![Kafka Strata 3D in pipeline lanes](docs/img/strata.png)
 
-**Flow Studio 3D — Aqueduc Bioluminescent** — real-time glass topic channels, consumer backpressure, rotating turbines, and crimson DLQ spillways.
-![Flow Studio 3D — Aqueduc Bioluminescent](docs/img/flow-studio-aqueduct.png)
-
-**Flow Studio 3D — Topographie Thermique** — single-draw-call 3D Joy Plot ridge map (altitude = throughput, neon thermal hue = consumer lag).
-![Flow Studio 3D — Topographie Thermique](docs/img/flow-studio-topography.png)
-
-**Flow Studio 3D — Métier à Tisser Temporel** — vibrating warp threads reacting to consumer lag and `REBALANCING` shockwaves, heddle frames, and compaction cloth beam.
-![Flow Studio 3D — Métier à Tisser Temporel](docs/img/flow-studio-loom.png)
+**Topography** — the last two minutes as ridges, one per topic: height is throughput, and a ridge only leaves its slate colour when its consumers fall behind.
+![Topography: throughput ridges per partition, two of them turning amber as their consumers fall behind](docs/img/topography.png)
 
 These are generated, not photographed: `docs/screenshots/` drives the compiled SPA over canned API responses shaped like the demo dataset. See its [README](docs/screenshots/README.md) to regenerate them after a UI change.
 
@@ -74,7 +68,7 @@ These are generated, not photographed: `docs/screenshots/` drives the compiled S
 - 📝 **A real SQL editor** — Monaco (the VS Code engine), auto-completion of topics and tables, query history, Flink SQL by default, and an explicit bounded Kafka Direct exploration mode with earliest/latest scans and scan coverage.
 - 🎨 **A spatial interface, light or dark** — glass navigation floating over opaque reading planes (tables, charts and the SQL editor never blur), light by default with a persistent dark-mode switch, six accent colours and a compact density for dense screens. Contrast is held to WCAG AA, and reduced motion and reduced transparency are honoured.
 - 🪐 **Kafka Strata 3D** — a read-only spatial observability cockpit with an aligned 30-minute activity lens, declared Flink lineage, per-partition focus and evidence-safe topic comparison. **Lots D/E** add local, opt-in WebGL performance diagnostics, a four-stage guided investigation, bounded offset/selected-group signals and downloadable allowlisted JSON snapshots (no record keys or payloads). Topics are coloured by **family** (with a socle shape as a second channel and a filtering legend), **Arrange → Pipeline lanes** lays each family out along its stages, an opt-in **inferred links** layer reads naming conventions, particles travel each link in proportion to measured production, and a `TOPIC_COUNT_DELTA` metric in breach turns its link red or orange. [Operator guide](docs/STRATA-3D.md).
-- 🌊 **Flow Studio 3D** (`/flow-studio`) — three hot-swappable WebGL2 real-time visualizers (**Aqueduc Bioluminescent**, **Topographie Thermique 3D**, **Métier à Tisser Temporel**) fed by a single read-only SSE telemetry stream (`/api/flow-telemetry/stream`, plus a built-in **Simulator**), with automatic 2D Canvas fallback, clickable real-time **Hotspots** (`DLQ`, `ISR`, `REBALANCING`, lag), fullscreen wallboard mode (`F`), keyboard shortcuts (`?`), and rolling 30-tick sparklines in the inspector. [Feature Tour](docs/FEATURES.md#flow-studio-3d--live-streaming-visualizers).
+- ⛰️ **Topography** (`/topography`) — live throughput and consumer lag over the last two minutes, one ridge per topic (or per partition), named and figured beside the scene. Colour is spent on one fact, how far behind the consumers are; whatever is in trouble is always drawn, then the busiest. Fed by a read-only SSE stream (`/api/flow-telemetry/stream`, plus a built-in **Simulator**), with replay, clickable **Hotspots** (`DLQ`, `ISR`, `REBALANCING`, lag), a table view (`T`), a fullscreen wallboard (`F`) and a 2D fallback. [Feature Tour](docs/FEATURES.md#topography--live-throughput-and-lag).
 - 🕸️ **Lineage & tracing** — an interactive graph of topics → tables → live jobs, resolved by Flink's own parser; plus cross-topic message tracing by key, header, JSONPath or XPath, which streams its hops as it finds them, says exactly what it scanned, resumes where a time budget stopped it, and compares two keys side by side.
 - 🗺️ **A data model you did not have to draw** — pick a set of topics and read them as tables, with the relations between them deduced from key-column names. Kafka has no foreign keys, so every edge is a claim: it carries a confidence grade, states its evidence in plain words, and opens as a ready `JOIN` — one relation or a whole subgraph.
 - 🩺 **One-click cluster audit** — poison messages, duplicates, flow drop-offs and latency, computed across your whole cluster in the background.

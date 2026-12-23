@@ -1151,9 +1151,9 @@ export const metricRefreshCosts = {
   },
 };
 
-// ── Flow Studio 3D deterministic telemetry fixtures ───────────────────────────────────────────
+// ── Topography deterministic telemetry fixtures ───────────────────────────────────────────────
 // Shaped against src/main/webapp/src/visualizers/types.ts (FlowTopology, FlowTelemetryTick,
-// CompactTopographyTick) so all three WebGL2 visualizers render rich, reproducible scenes.
+// CompactTopographyTick) so the ridges are the same from one run to the next.
 export const flowTopology = {
   timestamp: NOW,
   activeBrokers: 3,
@@ -1220,7 +1220,7 @@ const FLOW_PARTITIONS = flowTopology.topics.flatMap(t =>
 );
 
 function buildFlowHistoryTick(stepIndex) {
-  const ts = NOW - (63 - stepIndex) * 1000;
+  const ts = NOW - (119 - stepIndex) * 1000;
   const throughputNormalized = [];
   const throughputRawMsgSec = [];
   const lagHeatIndex = [];
@@ -1229,7 +1229,7 @@ function buildFlowHistoryTick(stepIndex) {
 
   FLOW_PARTITIONS.forEach((p, idx) => {
     const wave = 0.5 + 0.5 * Math.sin(stepIndex * 0.16 + idx * 0.65);
-    const burst = Math.exp(-Math.pow((stepIndex - 38 + (idx % 5) * 3) / 7.5, 2));
+    const burst = Math.exp(-Math.pow((stepIndex - 84 + (idx % 5) * 3) / 7.5, 2));
     const baseRate = p.topic === 'telemetry.sensors' ? 3200
       : p.topic === 'payment.transactions' ? 1900
       : p.topic === 'orders.lifecycle' ? 1400 : 480;
@@ -1238,15 +1238,16 @@ function buildFlowHistoryTick(stepIndex) {
 
     const isHot = p.key === 'payment.transactions:1' || p.key === 'orders.lifecycle:0';
     const lag = isHot
-      ? Math.round(14_000 + 6_500 * Math.sin(stepIndex * 0.12 + idx) + burst * 4_500)
+      ? Math.max(0, Math.round((p.key === 'payment.transactions:1' ? 190_000 : 60_000) * Math.sin((stepIndex - 30) / 60)))
       : Math.round(120 + 1_600 * wave + (idx % 3) * 900);
-    const heat = Math.round(Math.min(1, lag / 25_000) * 100) / 100;
+    // `lagHeat` in visualizerLogic.ts: the delay over two minutes.
+    const heat = Math.round(Math.min(1, lag / rawRate / 120) * 100) / 100;
 
     throughputRawMsgSec.push(rawRate);
     throughputNormalized.push(norm);
     lagRawOffsets.push(lag);
     lagHeatIndex.push(heat);
-    isUnderReplicated.push(p.urp || (p.key === 'payment.transactions:0' ? 1 : 0));
+    isUnderReplicated.push(p.urp);
   });
 
   return {
@@ -1259,11 +1260,12 @@ function buildFlowHistoryTick(stepIndex) {
       lagHeatIndex,
       lagRawOffsets,
       isUnderReplicated,
+      dlqActive: FLOW_PARTITIONS.map(p => (p.topic === 'payment.transactions' ? 1 : 0)),
     },
   };
 }
 
-export const flowHistory = Array.from({ length: 64 }, (_, i) => buildFlowHistoryTick(i));
+export const flowHistory = Array.from({ length: 120 }, (_, i) => buildFlowHistoryTick(i));
 
 export const flowTelemetryStreamPayload = {
   tick: {
@@ -1288,7 +1290,7 @@ export const flowTelemetryStreamPayload = {
           },
           {
             id: 1, leaderBrokerId: 2, isrCount: 2, replicaCount: 3, producerRateMsgPerSec: 2680, compactionActive: false,
-            consumers: [{ groupId: 'fraud-scorer', lagOffsets: 19_500, lagDelayMs: 7250, consumeRateMsgPerSec: 1120, state: 'STABLE', status: 'BACKPRESSURE' }],
+            consumers: [{ groupId: 'fraud-scorer', lagOffsets: 189_300, lagDelayMs: 70_600, consumeRateMsgPerSec: 1120, state: 'STABLE', status: 'BACKPRESSURE' }],
           },
           {
             id: 2, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1850, compactionActive: false,
@@ -1308,7 +1310,7 @@ export const flowTelemetryStreamPayload = {
         partitions: [
           {
             id: 0, leaderBrokerId: 2, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1580, compactionActive: false,
-            consumers: [{ groupId: 'fulfillment-svc', lagOffsets: 11_400, lagDelayMs: 7210, consumeRateMsgPerSec: 420, state: 'PREPARING_REBALANCE', status: 'REBALANCING' }],
+            consumers: [{ groupId: 'fulfillment-svc', lagOffsets: 59_800, lagDelayMs: 37_800, consumeRateMsgPerSec: 420, state: 'PREPARING_REBALANCE', status: 'REBALANCING' }],
           },
           {
             id: 1, leaderBrokerId: 3, isrCount: 3, replicaCount: 3, producerRateMsgPerSec: 1320, compactionActive: false,

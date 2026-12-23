@@ -1088,11 +1088,11 @@ const TopicExplorer: React.FC = () => {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <Link
-            to={`/flow-studio?view=aqueduct&topics=${encodeURIComponent(data.topic.name)}`}
+            to={`/topography?topics=${encodeURIComponent(data.topic.name)}`}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-outline-variant text-xs font-medium text-on-surface hover:border-primary hover:text-primary transition-colors"
-            title="Inspect live partition flow and backpressure in Flow Studio"
+            title="See this topic's throughput and lag, partition by partition"
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">water</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">terrain</span>
             Live flow
           </Link>
           <Button variant="primary" size="sm" icon="terminal" onClick={openInEditor}>

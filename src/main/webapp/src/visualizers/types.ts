@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Kafka Explorer Contributors
 
-/**
- * Shared contracts for KafkaExplorer's real-time 3D Flow Studio visualizers:
- * Bioluminescent Aqueduct, Temporal Loom, and Thermal Topography 3D.
- */
+/** Contracts of the Topography page: the telemetry it receives and what draws it. */
 
-export type VisualizerKind = 'aqueduct' | 'loom' | 'topography';
-export type CameraMode = 'ISOMETRIC' | 'FREE' | 'TOP_DOWN';
+export type CameraMode = 'FRONT' | 'ANGLED';
 export type TopographySort = 'topic' | 'lag' | 'throughput';
 export type TopographyAggregateMode = 'auto' | 'topic' | 'partition';
 export type ScaleMode = 'log' | 'linear';
@@ -93,6 +89,8 @@ export interface CompactTopographyTick {
   timestamp: number;
   windowSizeTicks: number;
   partitionIndex: string[];
+  /** False when consumer groups could not be read: every lag below is then unknown, not zero. */
+  lagMeasured?: boolean;
   metrics: {
     throughputNormalized: number[];
     throughputRawMsgSec: number[];
@@ -136,37 +134,60 @@ export interface HoveredEntity {
   timestampMs?: number;
 }
 
-export interface VisualizerOptions {
-  performanceMode: boolean;
-  paused: boolean;
-  cameraMode: CameraMode;
-  topographySort: TopographySort;
+/** What decides which ridges are drawn, in what order and at what height. */
+export interface RidgeOptions {
+  sort: TopographySort;
   scaleMode: ScaleMode;
-  focusRebalance: boolean;
-  maxTopics: number;
-  topographyAggregate?: TopographyAggregateMode;
-  expandedTopic?: string | null;
-  selectedTopic?: string | null;
-  selectedPartitionId?: number | null;
+  aggregate: TopographyAggregateMode;
+  /** The topic shown partition by partition while the others are one ridge each. */
+  expandedTopic: string | null;
+  maxRidges: number;
 }
 
-/**
- * Common hot-swappable renderer contract shared across all three 3D visualizers
- * and the 2D Canvas fallback.
- */
-export interface IKafkaVisualizerRenderer {
+export interface TopographyOptions extends RidgeOptions {
+  cameraMode: CameraMode;
+  /** Height of the controls laid over the top of the canvas, which the scene stays clear of. */
+  topInset: number;
+  selectedTopic: string | null;
+  selectedPartitionId: number | null;
+}
+
+export const DEFAULT_TOPOGRAPHY_OPTIONS: TopographyOptions = {
+  sort: 'topic',
+  scaleMode: 'linear',
+  aggregate: 'auto',
+  expandedTopic: null,
+  maxRidges: 24,
+  cameraMode: 'FRONT',
+  topInset: 56,
+  selectedTopic: null,
+  selectedPartitionId: null,
+};
+
+export interface RidgeSummary {
+  shown: number;
+  /** Ridges there would be without the cap. */
+  total: number;
+  /** One ridge per topic rather than per partition. */
+  aggregated: boolean;
+  /** The rate, in msg/s, drawn at full height. */
+  ceiling: number;
+}
+
+/** What the page asks of a drawing: the WebGL scene and its 2D fallback both answer it. */
+export interface ITopographyRenderer {
   mount(container: HTMLElement): void;
   resize(width: number, height: number): void;
-  updateTopology(topology: FlowTopology): void;
-  pushTelemetryTick(tick: FlowTelemetryTick, compact?: CompactTopographyTick): void;
-  pushHistory?(history: CompactTopographyTick[]): void;
-  setCameraMode(mode: CameraMode): void;
-  setOptions(options: Partial<VisualizerOptions>): void;
+  setHistory(history: CompactTopographyTick[]): void;
+  pushTick(tick: CompactTopographyTick): void;
+  setOptions(options: Partial<TopographyOptions>): void;
+  resetCamera(): void;
   onSelectEntity(callback: (entity: SelectedEntity | null) => void): void;
-  onHoverEntity?(callback: (hover: HoveredEntity | null) => void): void;
-  onDrillDownTopic?(callback: (topic: string) => void): void;
-  onFpsSample?(callback: (fps: number) => void): void;
+  onHoverEntity(callback: (hover: HoveredEntity | null) => void): void;
+  /** A double-click: show this topic's partitions, or fold them back. */
+  onToggleTopic(callback: (topic: string) => void): void;
+  onRidges(callback: (summary: RidgeSummary) => void): void;
   onContextLost?(callback: () => void): void;
-  captureDataUrl?(): string | null;
+  captureDataUrl(): string | null;
   dispose(): void;
 }

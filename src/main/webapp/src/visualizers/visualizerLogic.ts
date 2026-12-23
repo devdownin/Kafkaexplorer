@@ -5,64 +5,64 @@ import type {
   CompactTopographyTick,
   FlowTelemetryTick,
   FlowTopology,
-  ScaleMode,
   SelectedEntity,
-  TopicTelemetry,
   TopographySort,
-  VisualizerKind,
 } from './types';
 
-export const VISUALIZER_KINDS: readonly VisualizerKind[] = ['aqueduct', 'topography', 'loom'];
-export const DEFAULT_CRITICAL_LAG = 25_000;
 export const LOG_RATE_CEILING = Math.log1p(50_000);
-/** Above this partition count, Thermal Topography aggregates 1 ridge = 1 topic by default. */
-export const TOPOGRAPHY_AGGREGATE_THRESHOLD = 256;
+/**
+ * Above this many partitions, a ridge is a topic by default. It was 256: a hundred ridges of one
+ * partition each were drawn, which is a texture and not a chart.
+ */
+export const TOPOGRAPHY_AGGREGATE_THRESHOLD = 24;
 
-/** Read shareable Flow Studio state from URL search params. */
-export function readFlowStudioQuery(search: string): {
-  view: VisualizerKind;
-  topics: string[];
-  mock: boolean;
-} {
+/** Read the shareable state of the page from the URL. */
+export function readTopographyQuery(search: string): { topics: string[]; mock: boolean } {
   const params = new URLSearchParams(search);
-  const rawView = params.get('view');
-  const view: VisualizerKind = rawView === 'aqueduct' || rawView === 'loom' || rawView === 'topography'
-    ? rawView
-    : 'aqueduct';
-  const rawTopics = params.get('topics') ?? '';
-  const topics = [...new Set(rawTopics.split(',').map(t => t.trim()).filter(Boolean))];
+  const topics = [...new Set((params.get('topics') ?? '').split(',').map(t => t.trim()).filter(Boolean))];
   const mock = params.get('mock') === '1' || params.get('mock') === 'true';
-  return { view, topics, mock };
+  return { topics, mock };
 }
 
-/** Build URL search string for Flow Studio. */
-export function buildFlowStudioQuery(view: VisualizerKind, topics: string[], mock: boolean): string {
+export function buildTopographyQuery(topics: string[], mock: boolean): string {
   const params = new URLSearchParams();
-  if (view !== 'aqueduct') params.set('view', view);
   if (topics.length > 0) params.set('topics', topics.join(','));
   if (mock) params.set('mock', '1');
   const encoded = params.toString();
   return encoded ? `?${encoded}` : '';
 }
 
-/** Normalize throughput into [0, 1] using logarithmic or linear scale. */
-export function normalizeThroughput(rateMsgPerSec: number, mode: ScaleMode, linearCeiling = 10_000): number {
-  const safe = Math.max(0, Number.isFinite(rateMsgPerSec) ? rateMsgPerSec : 0);
-  if (mode === 'linear') {
-    return Math.min(1, safe / Math.max(1, linearCeiling));
-  }
-  return Math.min(1, Math.log1p(safe) / LOG_RATE_CEILING);
+/** A consumer this far behind, in time, is a warning; past the second, critical. */
+export const LAG_WARNING_DELAY_MS = 30_000;
+export const LAG_CRITICAL_DELAY_MS = 120_000;
+/** The same two limits in offsets, for a partition with no rate to turn offsets into time. */
+export const LAG_WARNING_OFFSETS = 5_000;
+export const LAG_CRITICAL_OFFSETS = 20_000;
+/** Heat at which a ridge leaves its calm colour: the warning limit, in either unit. */
+export const HEAT_WARNING = 0.25;
+
+/**
+ * How far behind a partition is, in [0, 1]: 0.25 is the warning limit of the hotspots and 1 the
+ * critical one. By time when it is known, like them — a ridge coloured on offsets alone turned
+ * red on a fast topic five seconds behind, while the hotspots pill said all was well.
+ */
+export function lagHeat(consumers: readonly { lagOffsets: number; lagDelayMs: number | null }[]): number {
+  const delays = consumers.map(c => c.lagDelayMs).filter((d): d is number => d != null);
+  const heat = delays.length > 0
+    ? Math.max(...delays) / LAG_CRITICAL_DELAY_MS
+    : Math.max(0, ...consumers.map(c => c.lagOffsets)) / LAG_CRITICAL_OFFSETS;
+  return Math.min(1, Math.max(0, heat));
 }
 
-/** Compute normalized backpressure / heat index in [0, 1] from consumer lag offsets. */
-export function computeBackpressure(lagOffsets: number, criticalLag = DEFAULT_CRITICAL_LAG): number {
-  const safe = Math.max(0, Number.isFinite(lagOffsets) ? lagOffsets : 0);
-  return Math.min(1, safe / Math.max(1, criticalLag));
-}
+export const HEAT_COLORS = { calm: '#7d93b5', warning: '#f0a63a', critical: '#ff5a4d' } as const;
 
-/** Linear interpolation helper for smooth 60 FPS animation between 1 Hz telemetry ticks. */
-export function lerp(current: number, target: number, alpha: number): number {
-  return current + (target - current) * Math.min(1, Math.max(0, alpha));
+/** The ridge colour as CSS, for what is not drawn by the shader (which mixes the same three). */
+export function heatColorCss(heat: number): string {
+  const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+  if (heat < HEAT_WARNING) return HEAT_COLORS.calm;
+  const k = Math.min(1, (heat - HEAT_WARNING) / (1 - HEAT_WARNING));
+  const [from, to] = [rgb(HEAT_COLORS.warning), rgb(HEAT_COLORS.critical)];
+  return `rgb(${from.map((c, i) => Math.round(c + (to[i] - c) * k)).join(', ')})`;
 }
 
 /**
@@ -87,7 +87,7 @@ export function compactFromTick(tick: FlowTelemetryTick, windowSizeTicks = 120):
       throughputNormalized.push(round2(Math.min(1, Math.log1p(rate) / LOG_RATE_CEILING)));
       const maxLag = p.consumers.reduce((m, c) => Math.max(m, c.lagOffsets), 0);
       lagRawOffsets.push(maxLag);
-      lagHeatIndex.push(round2(Math.min(1, maxLag / DEFAULT_CRITICAL_LAG)));
+      lagHeatIndex.push(round2(lagHeat(p.consumers)));
       isUnderReplicated.push(p.isrCount < p.replicaCount ? 1 : 0);
       dlqActive.push(topic.dlqRateMsgPerSec > 0 ? 1 : 0);
     }
@@ -96,6 +96,7 @@ export function compactFromTick(tick: FlowTelemetryTick, windowSizeTicks = 120):
     timestamp: tick.timestamp,
     windowSizeTicks,
     partitionIndex,
+    lagMeasured: tick.coverage?.groupsMeasured !== false,
     metrics: { throughputNormalized, throughputRawMsgSec, lagHeatIndex, lagRawOffsets, isUnderReplicated, dlqActive },
   };
 }
@@ -113,53 +114,19 @@ export function historyUpTo(
   return history.slice(0, Math.max(1, end));
 }
 
-/** Select the Top-N most active topics (by combined throughput + lag pressure) when no explicit filter is set. */
-export function selectTopTopics(
-  topics: readonly TopicTelemetry[],
-  maxTopics: number,
-  explicitSelection: readonly string[] = [],
-): TopicTelemetry[] {
-  if (explicitSelection.length > 0) {
-    const allowed = new Set(explicitSelection);
-    return topics.filter(t => allowed.has(t.name)).slice(0, Math.max(1, maxTopics));
-  }
-  if (topics.length <= maxTopics) return [...topics];
-  return [...topics]
-    .sort((a, b) => topicActivityScore(b) - topicActivityScore(a))
-    .slice(0, Math.max(1, maxTopics));
-}
-
-export function topicActivityScore(topic: TopicTelemetry): number {
-  let rate = topic.dlqRateMsgPerSec * 10;
-  let lag = 0;
-  for (const p of topic.partitions) {
-    rate += p.producerRateMsgPerSec;
-    for (const c of p.consumers) lag += c.lagOffsets;
-  }
-  return rate + lag * 0.05;
-}
-
 /**
- * The topology with its topics ordered most active first, by the same score as `selectTopTopics`.
- * Aqueduct and Loom draw the first N topics they are given; handed the topology as the server
- * sorts it, that was the first N alphabetically, whatever was actually moving. A topic the tick
- * does not report keeps its place after every topic it does.
+ * The history the server kept, followed by the ticks received since. The two are asked for at the
+ * same time, and a history that answered second used to erase the ticks that had arrived first.
  */
-export function rankTopologyByActivity(topology: FlowTopology, tick: FlowTelemetryTick): FlowTopology {
-  const score = new Map(tick.topics.map(t => [t.name, topicActivityScore(t)]));
-  const topics = topology.topics
-    .map((t, i) => ({ t, i, s: score.get(t.name) }))
-    .sort((a, b) => {
-      if (a.s === undefined || b.s === undefined) {
-        return a.s === undefined && b.s === undefined ? a.i - b.i : a.s === undefined ? 1 : -1;
-      }
-      return b.s - a.s || a.i - b.i;
-    })
-    .map(x => x.t);
-  return { ...topology, topics };
+export function mergeHistory(
+  stored: readonly CompactTopographyTick[],
+  received: readonly CompactTopographyTick[],
+): CompactTopographyTick[] {
+  const last = stored[stored.length - 1]?.timestamp ?? -Infinity;
+  return [...stored, ...received.filter(t => t.timestamp > last)];
 }
 
-/** Order partition indices for Thermal Topography Z-axis sorting. */
+/** Order partition indices, first row at the back of the scene. */
 export function sortTopographyRows(
   tick: CompactTopographyTick,
   sort: TopographySort,
@@ -195,7 +162,7 @@ export function aggregateCompactTickByTopic(
   const urp: number[] = [];
   const dlq: number[] = [];
 
-  const buckets = new Map<string, { rate: number; lag: number; urp: number; dlq: number }>();
+  const buckets = new Map<string, { rate: number; lag: number; heat: number; urp: number; dlq: number }>();
 
   for (let i = 0; i < tick.partitionIndex.length; i++) {
     const key = tick.partitionIndex[i];
@@ -203,15 +170,16 @@ export function aggregateCompactTickByTopic(
     const topic = sep > 0 ? key.substring(0, sep) : key;
     const rate = tick.metrics.throughputRawMsgSec[i] ?? 0;
     const lag = tick.metrics.lagRawOffsets[i] ?? 0;
+    const rowHeat = tick.metrics.lagHeatIndex[i] ?? 0;
     const flag = tick.metrics.isUnderReplicated[i] ?? 0;
     const dlqFlag = tick.metrics.dlqActive?.[i] ?? 0;
 
     if (expandedTopic && topic === expandedTopic) {
       index.push(key);
       rawRate.push(rate);
-      norm.push(tick.metrics.throughputNormalized[i] ?? normalizeThroughput(rate, 'log'));
+      norm.push(tick.metrics.throughputNormalized[i] ?? 0);
       rawLag.push(lag);
-      heat.push(tick.metrics.lagHeatIndex[i] ?? computeBackpressure(lag));
+      heat.push(rowHeat);
       urp.push(flag);
       dlq.push(dlqFlag);
       continue;
@@ -221,19 +189,20 @@ export function aggregateCompactTickByTopic(
     if (existing) {
       existing.rate += rate;
       existing.lag = Math.max(existing.lag, lag);
+      existing.heat = Math.max(existing.heat, rowHeat);
       existing.urp = existing.urp || flag ? 1 : 0;
       existing.dlq = existing.dlq || dlqFlag ? 1 : 0;
     } else {
-      buckets.set(topic, { rate, lag, urp: flag ? 1 : 0, dlq: dlqFlag ? 1 : 0 });
+      buckets.set(topic, { rate, lag, heat: rowHeat, urp: flag ? 1 : 0, dlq: dlqFlag ? 1 : 0 });
     }
   }
 
   for (const [topic, agg] of buckets) {
     index.push(`${topic}:*`);
     rawRate.push(agg.rate);
-    norm.push(normalizeThroughput(agg.rate, 'log'));
+    norm.push(Math.min(1, Math.log1p(agg.rate) / LOG_RATE_CEILING));
     rawLag.push(agg.lag);
-    heat.push(computeBackpressure(agg.lag));
+    heat.push(agg.heat);
     urp.push(agg.urp);
     dlq.push(agg.dlq);
   }
@@ -242,6 +211,7 @@ export function aggregateCompactTickByTopic(
     timestamp: tick.timestamp,
     windowSizeTicks: tick.windowSizeTicks,
     partitionIndex: index,
+    lagMeasured: tick.lagMeasured,
     metrics: {
       throughputNormalized: norm,
       throughputRawMsgSec: rawRate,
@@ -253,87 +223,11 @@ export function aggregateCompactTickByTopic(
   };
 }
 
-/**
- * Thermal neon LUT (Electric Blue -> Cyan -> Violet -> Critical Magenta) returning [r, g, b] in 0..255.
- * Used by both WebGL shaders and the 2D Canvas fallback.
- */
-export function thermalColorRgb(heat: number): [number, number, number] {
-  const t = Math.min(1, Math.max(0, heat));
-  if (t < 0.33) {
-    const k = t / 0.33;
-    return [0, Math.round(lerp(102, 240, k)), 255];
-  }
-  if (t < 0.66) {
-    const k = (t - 0.33) / 0.33;
-    return [Math.round(lerp(0, 153, k)), Math.round(lerp(240, 0, k)), 255];
-  }
-  const k = (t - 0.66) / 0.34;
-  return [Math.round(lerp(153, 255, k)), 0, Math.round(lerp(255, 102, k))];
-}
-
-/** Bioluminescent backpressure color: Cyan (#00F0FF) -> Amber (#FF9900) -> Incandescent Orange (#FF3300). */
-export function bioluminescentColorHex(backpressure: number): string {
-  const t = Math.min(1, Math.max(0, backpressure));
-  let r: number, g: number, b: number;
-  if (t < 0.5) {
-    const k = t / 0.5;
-    r = Math.round(lerp(0, 255, k));
-    g = Math.round(lerp(240, 153, k));
-    b = Math.round(lerp(255, 0, k));
-  } else {
-    const k = (t - 0.5) / 0.5;
-    r = 255;
-    g = Math.round(lerp(153, 51, k));
-    b = 0;
-  }
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-}
-
-/**
- * Adaptive GPU particle budget governor: if FPS stays below 45 for 3 consecutive seconds,
- * scales down particle budget by 35% (down to a 20% floor) to protect 60 FPS interactivity.
- */
-export class AdaptiveFpsGovernor {
-  private lowStreakSeconds = 0;
-  private highStreakSeconds = 0;
-  private budgetScale = 1.0;
-
-  /**
-   * It used to only ever cut: one slow stretch (a tab switch, a resize, a busy machine) left the
-   * scene at a fifth of its particles for the rest of the session. It now gives back a quarter of
-   * the budget after five steady seconds above 55 FPS, so a passing dip costs a passing cut.
-   */
-  sample(fps: number, deltaSeconds: number): number {
-    if (fps < 45) {
-      this.highStreakSeconds = 0;
-      this.lowStreakSeconds += deltaSeconds;
-      if (this.lowStreakSeconds >= 3) {
-        this.budgetScale = Math.max(0.2, this.budgetScale * 0.65);
-        this.lowStreakSeconds = 0;
-      }
-    } else {
-      this.lowStreakSeconds = 0;
-      if (fps >= 55 && this.budgetScale < 1) {
-        this.highStreakSeconds += deltaSeconds;
-        if (this.highStreakSeconds >= 5) {
-          this.budgetScale = Math.min(1, this.budgetScale * 1.25);
-          this.highStreakSeconds = 0;
-        }
-      } else {
-        this.highStreakSeconds = 0;
-      }
-    }
-    return this.budgetScale;
-  }
-
-  get scale(): number {
-    return this.budgetScale;
-  }
-
-  reset(): void {
-    this.lowStreakSeconds = 0;
-    this.budgetScale = 1.0;
-  }
+/** 1 234 567 as 1.2M: for the narrow column beside the ridges. */
+export function formatCount(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(Math.round(value));
 }
 
 export function formatRate(msgPerSec: number): string {
@@ -374,10 +268,6 @@ export interface FlowHotspot {
  * Extracts actionable real-time anomalies (active DLQ spillovers, under-replicated partitions,
  * consumer group rebalances, and elevated lag) from the latest telemetry tick, ordered by severity.
  */
-/** A consumer this far behind, in time, is a warning hotspot; past the second, a critical one. */
-export const LAG_WARNING_DELAY_MS = 30_000;
-export const LAG_CRITICAL_DELAY_MS = 120_000;
-
 export function formatDelay(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
@@ -467,7 +357,7 @@ export function detectFlowHotspots(tick: FlowTelemetryTick | null, maxItems = In
         (m, c) => (c.lagDelayMs != null && (m === null || c.lagDelayMs > m) ? c.lagDelayMs : m), null);
       const lagSeverity: 'critical' | 'warning' | null = maxDelay !== null
         ? (maxDelay >= LAG_CRITICAL_DELAY_MS ? 'critical' : maxDelay >= LAG_WARNING_DELAY_MS ? 'warning' : null)
-        : (maxLag >= 20_000 ? 'critical' : maxLag >= 5_000 ? 'warning' : null);
+        : (maxLag >= LAG_CRITICAL_OFFSETS ? 'critical' : maxLag >= LAG_WARNING_OFFSETS ? 'warning' : null);
       if (lagSeverity) {
         hotspots.push({
           id: `lag:${t.name}:${p.id}`,
@@ -653,7 +543,7 @@ function escapeCsvCell(value: string | number): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** Serializes flattened Flow Studio rows to RFC 4180 CSV for quick incident copy/export. */
+/** Serializes flattened telemetry rows to RFC 4180 CSV for quick incident copy/export. */
 export function flowRowsToCsv(rows: readonly FlowTableRow[]): string {
   const header = 'topic,partition,rate_msg_sec,lag_offsets,isr,replicas,state,dlq_rate_msg_sec';
   const lines = rows.map(r => [
@@ -669,9 +559,8 @@ export function flowRowsToCsv(rows: readonly FlowTableRow[]): string {
   return [header, ...lines].join('\n');
 }
 
-export interface FlowStudioSnapshot {
+export interface TopographySnapshot {
   capturedAt: string;
-  view: VisualizerKind;
   simulated: boolean;
   cluster: {
     throughputMsgPerSec: number;
@@ -707,15 +596,13 @@ export interface FlowStudioSnapshot {
  * and active hotspots — strictly zero Kafka record keys, payloads, headers, or credentials.
  */
 export function buildFlowSnapshotJson(
-  view: VisualizerKind,
   topology: FlowTopology | null,
   tick: FlowTelemetryTick | null,
   hotspots: readonly FlowHotspot[],
-): FlowStudioSnapshot {
+): TopographySnapshot {
   const ts = tick?.timestamp ?? topology?.timestamp ?? Date.now();
   return {
     capturedAt: new Date(ts).toISOString(),
-    view,
     simulated: tick?.simulated ?? topology?.simulated ?? false,
     cluster: tick ? {
       throughputMsgPerSec: tick.cluster.throughputMsgPerSec,

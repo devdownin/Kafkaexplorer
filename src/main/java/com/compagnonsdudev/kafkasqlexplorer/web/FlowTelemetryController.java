@@ -22,8 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Read-only REST + Server-Sent Events endpoints powering the 3D Flow Studio visualizers
- * (Bioluminescent Aqueduct, Temporal Loom, Thermal Topography).
+ * Read-only REST + Server-Sent Events endpoints behind the Topography page.
  */
 @RestController
 @RequestMapping("/api/flow-telemetry")

@@ -9,8 +9,7 @@ import java.util.List;
  * {@code explorer.flow-telemetry-max-partitions}, or outside the requested filter. They were
  * dropped silently, so a topic past the cap could be neither seen nor chosen.
  *
- * Snapshot of the Kafka cluster topology served to the 3D Flow Studio visualizers
- * (Bioluminescent Aqueduct, Temporal Loom, Thermal Topography).
+ * Snapshot of the Kafka cluster topology served to the Topography page.
  */
 public record FlowTopology(
         long timestamp,
