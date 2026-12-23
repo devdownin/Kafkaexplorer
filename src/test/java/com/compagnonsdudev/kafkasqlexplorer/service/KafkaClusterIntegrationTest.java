@@ -47,6 +47,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.nio.file.Files;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1159,20 +1160,28 @@ class KafkaClusterIntegrationTest {
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
         props.put(ProducerConfig.LINGER_MS_CONFIG, "20");
+        // The topics were created an instant ago, so a partition's first batch can be refused with
+        // NOT_LEADER_OR_FOLLOWER. With several batches in flight the next one then arrives ahead of
+        // it, is refused as OUT_OF_ORDER_SEQUENCE_NUMBER until the delivery timeout, and is dropped.
+        props.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, "1");
+        List<Future<RecordMetadata>> sends = new ArrayList<>(39_000);
         long base = System.currentTimeMillis() - 3_600_000L;
         try (KafkaProducer<String, String> producer = new CheckedProducer(props)) {
             for (int i = 0; i < 20_000; i++) {
                 String status = i % 3 == 0 ? "NEW" : "PAID";
                 String at = java.time.Instant.ofEpochMilli(base + i * 100L).toString();
-                producer.send(new ProducerRecord<>(orders, "o-" + i, "{\"order_id\": \"o-" + i
-                    + "\", \"status\": \"" + status + "\", \"event_time\": \"" + at + "\"}"));
+                sends.add(producer.send(new ProducerRecord<>(orders, "o-" + i, "{\"order_id\": \"o-" + i
+                    + "\", \"status\": \"" + status + "\", \"event_time\": \"" + at + "\"}")));
                 if (i < 19_000) {
                     String later = java.time.Instant.ofEpochMilli(base + i * 100L + 750L).toString();
-                    producer.send(new ProducerRecord<>(shipped, "o-" + i, "{\"order_id\": \"o-" + i
-                        + "\", \"status\": \"" + status + "\", \"event_time\": \"" + later + "\"}"));
+                    sends.add(producer.send(new ProducerRecord<>(shipped, "o-" + i, "{\"order_id\": \"o-" + i
+                        + "\", \"status\": \"" + status + "\", \"event_time\": \"" + later + "\"}")));
                 }
             }
             producer.flush();
+            // flush() reports nothing: a record that was never delivered would otherwise show up
+            // much later, as a count that looks wrong.
+            for (Future<RecordMetadata> send : sends) send.get();
         }
         String o = DdlGeneratorService.toTableName(orders);
         String sh = DdlGeneratorService.toTableName(shipped);
