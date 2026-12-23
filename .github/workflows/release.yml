@@ -230,7 +230,7 @@ jobs:
           subject-path: 'target/*.jar'
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           files: |
             target/*.jar
@@ -702,7 +702,7 @@ jobs:
       # not a property); the digest is the only immutable reference, and docs/DOCKERHUB.md
       # points at these notes for it.
       - name: Append the image digest to the Release notes
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           append_body: true
           body: |
