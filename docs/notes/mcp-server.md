@@ -38,6 +38,15 @@ a bare `0` is read as a *fact* — "no lag", "no failures", "not found". Two con
 Every tool description repeats the reading rule in prose, because the model reads the
 description before it reads the payload.
 
+**`EXHAUSTED` is complete for what was asked, and a default narrows what was asked.**
+`kex_list_topics` leaves the dead-letter topics out unless `includeDeadLetters` is true, and
+its coverage then read `EXHAUSTED` over a list that had silently lost every `*.dlq` / `*.dlt`.
+Found by Kex's code × cluster cross-check against a real broker: it compared a DLQ the
+repository declares with this list and reported the topic missing from a cluster that held it.
+The default stays — a listing is mostly asked for the business topics — but what it removed is
+now named in a `DEAD_LETTERS_EXCLUDED` warning, as `topicsNotReached` names what a pass did not
+reach. Only names in the caller's scope: naming one outside it would leak what the scope hides.
+
 ## Registration, not invocation, is where read-only bites (P3)
 
 Spring AI 2.0 scans `@McpTool` methods on **every bean** in the context

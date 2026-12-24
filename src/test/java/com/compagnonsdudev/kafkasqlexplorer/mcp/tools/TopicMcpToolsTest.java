@@ -99,11 +99,36 @@ class TopicMcpToolsTest {
 
         TopicMcpTools tools = toolsScopedTo("*");
 
-        assertThat(tools.listTopics(null, null, null).data())
+        var withoutDeadLetters = tools.listTopics(null, null, null);
+        assertThat(withoutDeadLetters.data())
                 .extracting(TopicView.TopicSummary::name).containsExactly("demo.orders");
-        assertThat(tools.listTopics(null, true, null).data())
+        // EXHAUSTED for what was asked, so what was left out has to be named beside it: a client
+        // comparing a declared DLQ with this list otherwise concludes the topic does not exist.
+        assertThat(withoutDeadLetters.warnings())
+                .anySatisfy(w -> {
+                    assertThat(w.code()).isEqualTo("DEAD_LETTERS_EXCLUDED");
+                    assertThat(w.message()).contains("demo.orders.dlt", "demo.pay-dlq");
+                });
+        var withDeadLetters = tools.listTopics(null, true, null);
+        assertThat(withDeadLetters.data())
                 .extracting(TopicView.TopicSummary::name)
                 .containsExactly("demo.orders", "demo.orders.dlt", "demo.pay-dlq");
+        assertThat(withDeadLetters.warnings()).noneMatch(w -> w.code().equals("DEAD_LETTERS_EXCLUDED"));
+    }
+
+    @Test
+    void a_dead_letter_topic_outside_the_scope_is_not_named_as_left_out() throws Exception {
+        given(kafka.listTopics()).willReturn(List.of("demo.orders", "demo.orders.dlt", "secret.dlq"));
+        given(kafka.getTopicRecordCounts(any())).willReturn(Map.of());
+        given(kafka.getTopicsLastMessageTimestamps(any())).willReturn(Map.of());
+        given(kafka.getTopicDescriptor(anyString())).willThrow(new RuntimeException("no"));
+
+        var result = toolsScopedTo("demo.").listTopics(null, null, null);
+
+        assertThat(result.warnings())
+                .filteredOn(w -> w.code().equals("DEAD_LETTERS_EXCLUDED"))
+                .singleElement()
+                .satisfies(w -> assertThat(w.message()).contains("demo.orders.dlt").doesNotContain("secret"));
     }
 
     @Test

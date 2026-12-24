@@ -33,6 +33,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   something changes, a moment nobody measured is a gap rather than a zero, and the tooltip no longer
   shows replica counts it had not read.
 
+- **`kex_list_topics` names the dead-letter topics it leaves out.** They are excluded unless
+  `includeDeadLetters` is true, and the coverage still read "complete", so a client comparing a
+  declared `.dlq` with the list concluded the topic did not exist. A `DEAD_LETTERS_EXCLUDED`
+  warning now lists them (within the caller's scope only).
+
 ## [2.33.1] — 2026-12-23
 
 See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.33.1).
