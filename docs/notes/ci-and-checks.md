@@ -384,6 +384,12 @@ versions are exact and at least two weeks old when chosen, as everything else he
 override once its parent ships the fix**: left behind, it pins a dependency nobody is looking at.
 `npm audit` reports zero with them.
 
+**`package.json` installs two TypeScripts, on purpose.** `@typescript/native` is TypeScript 7 and
+provides `tsc`, which is what `npm run build` type-checks with. `typescript` is an alias of
+Microsoft's `@typescript/typescript6`, for the tools that read the compiler through its JavaScript
+API, which 7 replaced: `typescript-eslint` accepts `<6.1.0` only, so naming 7 `typescript` stops
+`npm ci` on `ERESOLVE`. **Go back to a single `typescript` once `typescript-eslint` accepts 7.**
+
 `.gitattributes` normalises text to LF in the repository while checking `*.bat` / `*.cmd` /
 `*.ps1` out as CRLF. The tree mixes Unix entry points (`mvnw`, the `setup-*.sh` seeders,
 everything the images run) with Windows ones, and a CRLF that reaches a shell script is the
