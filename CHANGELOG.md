@@ -17,6 +17,9 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > never reworded or removed, so an entry's first appearance *is* the release that carried it. The
 > wording is the author's, unchanged. Releases that added no entry say so and link to their notes;
 > that is the state of this file, not a gap in the release.
+>
+> **`v2.8.3` through `v2.32.0` were filed the same way**, by `ci/file-changelog.py`: the release
+> step adds a heading but leaves the entries under `[Unreleased]`.
 
 ## [Unreleased]
 
@@ -30,11 +33,23 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   something changes, a moment nobody measured is a gap rather than a zero, and the tooltip no longer
   shows replica counts it had not read.
 
+## [2.33.1] — 2026-12-23
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.33.1).
+
+## [2.32.0] — 2026-12-23
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.32.0).
+
 - **MCP tools that declare an output schema answer again.** `kex_catch_up_estimate`,
   `kex_pending_business_keys`, `kex_consumer_progress`, `kex_cluster_health`, `kex_recent_changes`,
   `kex_deployment_events` and `kex_dlq_replay` could answer "output validation failed: null found,
   string expected" instead of their result: the generated schema refused the nulls that an
   unmeasured value and an open window carry on purpose. Their schemas now accept null.
+
+## [2.31.0] — 2026-12-22
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.31.0).
 
 - **Compact UX across Dashboard, Topic Explorer, Dead Letter and Header.** Topic names on the
   Dashboard are now 1-click links with hover/focus quick actions (copy name via `copyText`, open
@@ -47,17 +62,55 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   gives `Topic hierarchy` its own `lan` icon distinct from `Lineage`, and the Header drops the
   duplicate `Settings` and `Help` buttons already pinned in the sidebar.
 
+## [2.30.0] — 2026-12-22
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.30.0).
+
+## [2.26.0] — 2026-12-16
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.26.0).
+
+## [2.25.0] — 2026-12-15
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.25.0).
+
+## [2.24.0] — 2026-12-15
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.24.0).
+
+## [2.23.0] — 2026-12-13
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.23.0).
+
+## [2.22.0] — 2026-12-13
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.22.0).
+
+## [2.21.1] — 2026-12-12
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.21.1).
+
+## [2.20.1] — 2026-12-12
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.20.1).
+
+## [2.16.0] — 2026-12-10
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.16.0).
+
 - **`kex_schema_drift`.** Compares the fields a caller expects for one topic with those inferred
   from a sample, exactly as `kex_infer_schema` infers them, and lists the fields not seen in the
   sample, the fields not expected and the fields seen with another type. A field not seen is never
   called removed — rare fields escape a sample. Under `minSampleSize` records (default 10) the
   differences are still listed but the verdict is `INCONCLUSIVE`; an Avro topic is read from its
   registry schema, which is not a sample, so the floor does not apply to it. Read-only.
+
 - **`kex_deployment_events` carries `componentId` and `commit`.** Read from the event
   (`component-id-field`, default `component_id`; `commit-field`, default `commit`), never derived
   from the service name or the version, and `null` when the event does not carry them. A new
   `components` filter keeps only events declaring one of the given ids. This is what lets an agent
   tie a deployment to the supervision manifest a component published for that commit.
+
 - **Metrics a design contract manages.** `POST /api/mcp/metrics/reconcile` (off by default,
   `explorer.mcp.metric-reconciliation`, behind the MCP bearer) creates, updates and retires
   template metrics in a batch under one `X-Command-Id`; the id is derived from the reconciler's
@@ -65,6 +118,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `DEPRECATED` and `NOT_APPLICABLE` stop computing while keeping the history, and `DELETE` of a
   managed metric answers 409 until it is deprecated and past
   `explorer.managed-metric-retention-ms` (30 days). Hand-made metrics are unchanged.
+
 - **The MCP demo has deployments.** `compose/mcp.yml` seeds `ops.deployments` with six events
   (`setup-demo-deployments.sh`, idempotent) and points `EXPLORER_MCP_DEPLOYMENTS_TOPIC` at it, so
   `kex_deployment_events` answers `READ` with `componentId` and `commit` instead of
@@ -78,11 +132,13 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   neither is an empty list, which would read as "nothing was deployed". An event without a readable
   time is dated by its record timestamp and says so (`timeSource: RECORD`). Read-only, in scope like
   any topic, DLP applied, and it declares an output schema.
+
 - **The Qwen3.5 demo pulls an image that exists.** `compose/llama-cpp-qwen35-offline.yml` defaulted to
   `ghcr.io/devdownin/kex-llm-qwen35:0.1.0`, a version never pushed — `llm-qwen35-image.yml` publishes
   each release's own version, and `v0.1.0` predates it — so the menu's Qwen choice failed with
   "manifest unknown". The default is now `2.15.0`, which the registry serves, and
   `docs/check-image-pins.py` refuses a Qwen pin that no release carrying that workflow published.
+
 - **The demo can start Autoroutes on its own Kafka.** `demo-menu.sh` / `demo-menu.ps1` ask "Also start
   Autoroutes on the same Kafka?" when a checkout of [Autoroutes](https://github.com/SteelDevAndroid/autoroutes)
   (toll stations and live road traffic) that can share a broker is found (`AUTOROUTES_DIR`, else
@@ -92,12 +148,18 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   topics (`toll-events`, `tra.*`) created on the demo's Kafka where the Explorer sees them, its frontend
   on 8070 and its backend on 8071 (`AUTOROUTES_PORT`, `AUTOROUTES_BACKEND_PORT`). `down` and `reset` stop
   it first, since its containers hold the demo's network.
+
+## [2.15.0] — 2026-12-04
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.15.0).
+
 - **A metric refresh cycle is bounded by its own tick (D10 closed).** The refresh loop stops
   *starting* metrics once the cycle has used its tick — at most the tick plus the one metric that
   crossed it, where it used to hold the refresh lock through every due metric — least recently
   refreshed first so nothing starves, at least one per cycle. A deferred metric keeps its state;
   `explorer_metrics_refresh_deferred` counts what waits. Measured against a real broker
   (`KafkaClusterIntegrationTest`): five template metrics on ~20 000 records take 1.6 s of a 30 s tick.
+
 - **The MCP server as an OAuth 2.1 resource server (phase 5b), coherent end to end.**
   `explorer.mcp.auth-mode=oauth2` now reads one block, `explorer.mcp.oauth.*` (`issuer-uri`,
   `resource-uri`, optional `jwk-set-uri` — discovered lazily from the issuer otherwise —, `audience`
@@ -116,6 +178,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every model, and Claude 4.7+ already sampled at the default. Recharts 3 needed no code change; two chart
   tests read the axis ticks where recharts 3 draws them, and now fail on an empty selection instead of
   passing on it.
+
 - **Three MCP tools for business impact** (read-only): `kex_catch_up_estimate` (backlog, production
   and consumption rates over a window, and the projected catch-up instant or why there is none),
   `kex_pending_business_keys` (distinct business keys in the not-yet-consumed range — a minimum
@@ -124,6 +187,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   come from a short history of complete offset readings this server keeps, shared through
   `explorer.mcp.lag-history-directory`; a first call answers "not measured" with that reason. All
   three declare an output schema.
+
 - **`kex_cluster_health`, `kex_recent_changes` and `kex_dlq_replay`.** The first reports offline,
   under-replicated and below-min-ISR partitions with the topics concerned, and brokers against the new
   `explorer.mcp.brokers-expected`; unreadable metadata or a partial scan is `UNKNOWN`. The second
@@ -132,6 +196,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   only with `explorer.mcp.readonly=false`, it republishes a bounded DLQ range to the source declared in
   `dlq-routes` and nowhere else, simulation first, a real run bound to the simulation's `planDigest` and
   an idempotency key. It is in the default `explorer.mcp.approval-required-tools`.
+
 - **The MCP 2026-07-28 server, finished.** A 2026 call is now audited with the client it declared and the
   revision it came in on (`name/version (MCP 2026-07-28)`; it was recorded with no client). A request body
   past `explorer.mcp.modern.max-request-bytes` (1 MiB, the SDK default being 16 MiB) is refused with 413.
@@ -139,16 +204,28 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`explorer.mcp.modern.list-ttl-ms`); resources stay uncached since some are live snapshots. Tool
   arguments are validated against the tool's schema and the refusal names the field. `mcp-probe.sh`
   reports whether 2026-07-28 and the Skills extension are served, without failing an older Explorer.
+
+## [2.14.0] — 2026-12-02
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.14.0).
+
 - **The MCP Skills extension (SEP-2640) on MCP 2026-07-28.** `server/discover` declares
   `io.modelcontextprotocol/skills`, and `skills/list` / `skills/get` return each skill's URI, unchanged
   frontmatter and complete manifest (SHA-256 digest and size of the bytes `resources/read` serves), with
   `resultType`, `ttlMs` and `cacheScope`; an unknown URI is `-32602`. The Java SDK has no implementation,
   so `SkillsFeature` is one. 2025 clients keep the `kex://skills` resource.
+
 - **The engineering skills are no longer published over MCP.** `kafkaexplorer-ci-repair` and
   `kafkaexplorer-release` operate on this repository, not on a cluster; they stay in `.agents/skills/` and
   in the console.
+
+## [2.13.0] — 2026-12-02
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.13.0).
+
 - **The demo's agent talks MCP 2026-07-28 to the Explorer.** Agent pinned to 0.60.0, the first release that opens
   a 2026-07-28 connection, with `KEX_MCP_KAFKA_EXPLORER_PROTOCOL=MODERN` (`LEGACY` goes back to 2025-11-25).
+
 - **`/mcp` speaks MCP 2026-07-28 beside 2025-11-25.** Spring AI moves to 2.1.0 (MCP Java SDK 2.2.0), whose
   new-protocol server can only *replace* the old one; so the 2025 server stays as it was and a stateless
   2026-07-28 server is routed beside it on the same path, chosen by the request's `MCP-Protocol-Version`
@@ -159,9 +236,15 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   bearer, TLS and `Origin` filters cover both. `McpModernTransportContractTest` drives it with the SDK's
   own 2026 client: same tool list as 2025, a switched-off tool refused with the same `-32044`, a call
   recorded under the credential.
+
 - **The console's try-it and surfaces pages read every specification list.** Spring AI declares two
   beans of the same list type (`toolSpecs` and `syncTools`), and `getIfAvailable()` answers `null` when
   there are two, so a reader that asked for "the" list got none. `McpSpecifications.all` merges them.
+
+## [2.12.0] — 2026-12-02
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.12.0).
+
 - **`/mcp` refuses a foreign browser `Origin` with 403.** The MCP specification requires the server to check
   `Origin`, and Spring AI's WebMvc transport does not (its security validator defaults to `NOOP`, measured in
   the 2.0.2 bytecode), so a page the operator merely visits could drive a local MCP server through DNS
@@ -170,26 +253,35 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   server) is not concerned, and the console under `/api/mcp/**` neither. `verify-offline.sh` now packages
   the skills catalogue and stubs the three-argument `CachedSchemaRegistryClient`, without which every
   context that enabled MCP, and the compile itself, failed offline while CI was green.
+
 - **The demo's agent moves to 0.50.0 and turns its read cache on.** Topics and tables are kept 60 s; a topic's
   configuration and description, a schema and the forecastable metrics 5 min; every other Explorer tool is
   declared at 0 s, since the cache empties itself on a tool it does not know. Supervision bypasses it.
   `KEX_AGENT_TOOLS_READ_CACHE_ENABLED=false` turns it off. `docs/demo-agent-check.py` now holds the declared
   names to the Explorer's `@McpTool`s in both directions.
+
 - **`demo-menu` refuses a file at `.forecast-stack` before the first question.** The menu writes its state
   only after every answer is given, so a file or a broken symlink at that path surfaced as a bare
   `mkdir: File exists` at the very end. `demo.sh`, `bin/forecast-stack.sh` and `demo.ps1` already checked;
   the two menus did not. They now stop first, name the path and the command that moves it aside; a dry run,
   which writes nothing, is left alone. Tests: `ci/test_demo_menu.py`, mutation-checked.
+
 - **A release whose follow-up could not open now says so.** `release.yml`'s follow-up step (pin bump and changelog)
   is `continue-on-error`, so when v2.11.1's push was refused the run stayed green and nobody learned the pin had
   not moved. A step reading its `outcome` now opens one issue per release (`ci/report-followup-failure.py`), or
   comments on the open one.
+
 - **Sibling pins are checked daily, on one standing pull request.** `image-pins.yml` ran weekly while the agent
   publishes several times a week (the demo sat on 0.31.0 with 0.43.0 served). The bump job now force-updates a
   single `chore/sibling-pins` branch and its open pull request, and commits only the files it writes.
+
 - **The three-project smoke test reads the supervised processes back from the agent.** The names and ids it
   serves must match what `compose/ecosystem.yml` declares, accents included — which checks the relaxed binding
   and the image's UTF-8 locale on the published container, not only on the resolved model.
+
+## [2.11.1] — 2026-12-01
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.11.1).
 
 - **A release whose build failed no longer stays public.** Publishing a Release from the GitHub UI starts the
   workflow only afterwards, so a failing build left a page with no JAR, checksum or image, listed as the latest
@@ -216,6 +308,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   no completion at all. Every Vitest case stayed green because the Monaco stub swallowed the provider
   without ever calling it; `QueryWorkbench.test.tsx` now captures it and asks it for a table name.
 
+## [2.11.0] — 2026-11-29
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.11.0).
+
 - **The demo menu selects SpectraLLM's local model.** In the full suite the chat model runs on this
   machine — the 7B by default (~16 GB of RAM) — and a laptop wants the 3B, which `.env.example` described
   as four variables to copy by hand. `demo-menu.sh` / `demo-menu.ps1` now ask for it (the last choice
@@ -226,12 +322,22 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   half-overriding four variables (an empty URL cannot be set on Windows, where it would fall back to the
   `.env`'s). The recap and the first-run notice of `demo.sh` / `demo.ps1` quote the weights and RAM of the
   model that will run, not always the 7B's. Covered by `ci/test_demo_menu.py`.
+
+## [2.10.2] — 2026-11-27
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.2).
+
 - **The demo on the local model raises the agent's per-call cap and drops its retries.** `compose/demo-kex-llm.yml`
   raised the agent's exchange and async timeouts but left Spring AI's own cap on **one call** to the model at its
   60 s default — which covers the whole call, stream included, so it cut a slow local answer first — and its 3
   retries, each replaying the whole prompt. `SPRING_AI_OPENAI_TIMEOUT=600s` and `SPRING_AI_OPENAI_MAXRETRIES=0` join
   the two, and `docs/demo-kex-llm-check.py` asserts that one call fits in the exchange and the exchange in the
   async request. Found by auditing the agent's connection to its model (Kex-anHarness).
+
+## [2.10.1] — 2026-11-27
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.1).
+
 - **The demo can run the Explorer AND the agent on the model of the `kex-llm` image.** `./demo.sh
   --local-llm` (`-LocalLlm`, `DEMO_LLM=local`) layers `compose/llama-cpp.yml`,
   `compose/llama-cpp-offline.yml` and the new `compose/demo-kex-llm.yml` in place of `demo-llm.yml`: one
@@ -248,6 +354,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `last-demo`; `--llm openrouter|local`; a preset takes OpenRouter; `DEMO_LLM` is shown, not asked), and the
   local choice drops the key, the OpenRouter model and the catalogue checks. `down`, `ps` and `logs` follow
   the last choice, since the files compose layers depend on it.
+
 - **The demo menu names, checks and remembers the OpenRouter model.** `demo-menu.sh` and `demo-menu.ps1`
   now show the model in the recap with where it comes from (`--model`, the environment, `.env`,
   `.forecast-stack/.env`, your choice, or the default `openrouter/free`) and ask for it when a model is
@@ -280,6 +387,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   withdraws the connection from the agent; `compose/ecosystem.yml` still declares it (CI asserts the agent
   reports it unreachable instead of failing), and its agent environment is a mapping now so that an
   overlay can remove a key. Full suite with SpectraLLM is unchanged.
+
+## [2.10.0] — 2026-11-26
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.0).
 
 - **`demo-menu.sh` / `demo-menu.cmd`: a guided launcher for the demos.** It asks what to do (start, stop,
   reset, ps, logs, show the credentials, renew the tokens), which demo (full suite, without SpectraLLM,
@@ -319,11 +430,20 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   image instead of restating the 28M's, and the worker refuses a `TIMESTRAL_MODEL` its image does not
   carry by naming the tag to run.
 
+## [2.9.6] — 2026-11-25
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.6).
+
 - **The forecast assistant says which model will produce the forecast.** A *Forecast model* block in
   the setup form lists the primary model (TimesFM) and the shadow (Timestral) with their checkpoint,
   revision, adapter version and whether each is switched on — read from `GET /api/forecasts/candidates`
   (`models`), built from the identities the inference client itself accepts. Until now the form never
   named the model at all.
+
+## [2.9.5] — 2026-11-24
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.5).
+
 - **Strata 3D: count comparisons are links, and names are written where they help.** A
   `TOPIC_COUNT_DELTA` metric now draws a link between the two topics it compares (**Count
   comparisons** layer, on by default), green within its thresholds and red or orange in breach. The
@@ -331,6 +451,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   over `demo.live.*` topics nothing else links, so the alarm colour never showed in the demo. Past
   twelve columns, only the selected, compared, focused, hovered and traced topics and the eight
   busiest keep their name written; **All names** writes them all.
+
 - **Strata 3D on a HiDPI screen: the scene is centred and whole again.** The canvas was displayed at
   its drawing-buffer size — 1.4 to 2 times its frame at a pixel ratio above 1 — and clipped, so on
   any Retina or 4K display the scene sat off-centre with its right and bottom out of sight. The
@@ -338,6 +459,7 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   never saw it. Found while adding **a real Strata 3D screenshot** (`docs/img/strata.png`, generated
   by `docs/screenshots/capture.mjs`) to the READMEs, the Pages site, the Docker Hub page and the
   operator guide, in place of the site's conceptual illustration.
+
 - **Strata 3D: topics told apart, flows made visible.** A column's colour is now its *family* (the
   first two segments of its name), on eight hues spread round the wheel and kept clear of the colours
   that carry a meaning, with the shade stepping along numbered stages and a socle shape per family as
@@ -382,6 +504,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in the environment or `.env` still wins. `--agent` is refused outside `--forecast`, the full
   suite already running the agent.
 
+## [2.9.4] — 2026-11-24
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.4).
+
 - **llama.cpp 1.0.0.** Every llama.cpp image (local LLM overlay, SpectraLLM hub, CUDA overlay,
   `kex-llm`) moves from `server-b9828` to `server-v1.0.0-b12359-b1b770d`, the CPU and CUDA tags
   still naming one build; the `kex-llm` base is pinned by its new digest. What it brings to this
@@ -402,6 +528,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stays sized to 8 192. Empty `LLM_KV_PER_SLOT` restores the fixed split; the agent-eval overlay
   clears it so its single slot keeps its 32 768-token window.
 
+## [2.9.3] — 2026-11-24
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.3).
+
 - **CI release and Pages reliability:** update the published Explorer image pins to v2.9.2;
   wait for GitHub Pages artifact indexing before deployment and back off before a retry.
 
@@ -413,14 +543,23 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and geometries and label textures are shared across rebuilds. Activity is now requested with
   `POST /api/dashboard/activity` (topics in the body); the GET is unchanged.
 
+## [2.9.2] — 2026-11-24
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.2).
+
 - **Optional Schema Registry Explorer:** read-only subject search, version history and schema
   references, normalized side-by-side schema diffs, and explicit version-to-version compatibility
   verification against the registry's policy. A missing registry does not block the application;
   upstream response sizes, timeouts, errors and large UI diffs are bounded.
+
 - **Demo Forecast without a local build:** cross-platform launchers use only published,
   pinned Explorer and checkpoint-bundled TimesFM images; Compose verifies no build survives,
   pulls the images and fails rather than falling back to source builds. Secrets, live demo
   traffic and forecast history are prepared automatically.
+
+## [2.9.1] — 2026-11-23
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.1).
 
 - **Metrics / Forecast operational reliability (P0/P1):** ignore elapsed or stale forecast
   threshold predictions; calculate threshold ETA from future timestamps; refresh risk badges
@@ -429,11 +568,19 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unavailable history. Exports now generate correctly escaped CSV rows. The metric editor stacks
   its controls and SQL editor on narrow screens.
 
+## [2.9.0] — 2026-11-23
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.0).
+
+## [2.8.3] — 2026-11-22
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.8.3).
 
 - **Optional MCP OAuth JWT resource-server mode:** external issuer/JWK validation,
   required audience and separate `mcp:invoke` / `mcp:admin` transport scopes.
   Legacy shared-token mode remains the default; MCP Tasks and per-tool OAuth RBAC
   remain explicitly unsupported pending separate implementation.
+
 - **Light-first application appearance.** First visits always render in light mode regardless of the OS, including the pre-paint background and browser chrome. The header now uses an accessible binary dark-mode switch instead of cycling System / Light / Dark. Dark mode persists per browser; switching back to light restores the default without a stored override.
 
 - **MCP guide usability pass.** Role-lens filtering without hiding intermediate nodes,
@@ -456,14 +603,12 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Help, MCP catalogue, README, Features and the public site link to the guide.
   The text/accessible Mermaid companion is `docs/mcp-skills-services-guide.md`.
 
-
 - **Agent Skills distribution and catalogue.** The five reviewed `SKILL.md` documents are
   packaged from `.agents/skills` into the JAR and exposed as exact `skill://` resources,
   with a `kex://skills` SHA-256 manifest. The MCP console lists, previews and copies
   skills without executing or installing them. Resource and UI tests verify publication
   and integrity. Full `skills/list`/`skills/get` negotiation remains explicitly
   unadvertised until supported by the Java MCP SDK.
-
 
 - **MCP Resources, guided prompts and reusable Agent Skills.** The MCP server exposes scoped,
   bounded topic resources with the same tool-level permission, runtime disable, rate, DLP and
@@ -494,114 +639,6 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on tablets. GitHub Pages now actually loads the external interactive controller,
   restores filters, zoom, deep links, copy actions and accessible mobile navigation;
   a PR preflight guard catches missing DOM controls or script inclusion.
-
-## [2.33.1] — 2026-12-23
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.33.1).
-
-## [2.32.0] — 2026-12-23
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.32.0).
-
-## [2.31.0] — 2026-12-22
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.31.0).
-
-## [2.30.0] — 2026-12-22
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.30.0).
-
-## [2.26.0] — 2026-12-16
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.26.0).
-
-## [2.25.0] — 2026-12-15
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.25.0).
-
-## [2.24.0] — 2026-12-15
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.24.0).
-
-## [2.23.0] — 2026-12-13
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.23.0).
-
-## [2.22.0] — 2026-12-13
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.22.0).
-
-## [2.21.1] — 2026-12-12
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.21.1).
-
-## [2.20.1] — 2026-12-12
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.20.1).
-
-## [2.16.0] — 2026-12-10
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.16.0).
-
-## [2.15.0] — 2026-12-04
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.15.0).
-
-## [2.14.0] — 2026-12-02
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.14.0).
-
-## [2.13.0] — 2026-12-02
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.13.0).
-
-## [2.11.1] — 2026-12-01
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.11.1).
-
-## [2.10.2] — 2026-11-27
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.2).
-
-## [2.10.1] — 2026-11-27
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.1).
-
-## [2.10.0] — 2026-11-26
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.10.0).
-
-## [2.9.6] — 2026-11-25
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.6).
-
-## [2.9.5] — 2026-11-24
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.5).
-
-## [2.9.4] — 2026-11-24
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.4).
-
-## [2.9.3] — 2026-11-24
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.3).
-
-## [2.9.2] — 2026-11-24
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.2).
-
-## [2.9.1] — 2026-11-23
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.1).
-
-## [2.9.0] — 2026-11-23
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.9.0).
-
-## [2.8.3] — 2026-11-22
-
-See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.8.3).
 
 ## [2.8.2] — 2026-11-21
 
@@ -3628,8 +3665,10 @@ a release builds anything.
 [2.16.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.15.0...v2.16.0
 [2.15.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.14.0...v2.15.0
 [2.14.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.13.0...v2.14.0
-[2.13.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.11.1...v2.13.0
-[2.11.1]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.2...v2.11.1
+[2.13.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.12.0...v2.13.0
+[2.12.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.11.1...v2.12.0
+[2.11.1]: https://github.com/devdownin/Kafkaexplorer/compare/v2.11.0...v2.11.1
+[2.11.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.2...v2.11.0
 [2.10.2]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/devdownin/Kafkaexplorer/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.9.6...v2.10.0
