@@ -805,6 +805,9 @@ class KafkaClusterIntegrationTest {
      * losing the batch: 336 records missing out of 39 000, which failed the v2.33.0 release build on
      * a commit CI had just passed. {@code listOffsets} is answered by the leader and retried until
      * there is one, so it is the wait itself rather than a guess at its length.
+     *
+     * <p>It is <em>not</em> retried while the broker's metadata does not name the topic yet: that is
+     * {@code UnknownTopicOrPartitionException}, at once, and only that one is asked again here.
      */
     private static void createTopicsAndAwaitLeaders(Admin admin, NewTopic... topics) throws Exception {
         admin.createTopics(List.of(topics)).all().get();
@@ -814,7 +817,19 @@ class KafkaClusterIntegrationTest {
                 latest.put(new TopicPartition(topic.name(), partition), OffsetSpec.latest());
             }
         }
-        admin.listOffsets(latest).all().get();
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+        while (true) {
+            try {
+                admin.listOffsets(latest).all().get();
+                return;
+            } catch (java.util.concurrent.ExecutionException e) {
+                if (!(e.getCause() instanceof org.apache.kafka.common.errors.UnknownTopicOrPartitionException)
+                    || System.nanoTime() > deadline) {
+                    throw e;
+                }
+                Thread.sleep(100);
+            }
+        }
     }
 
     /**
