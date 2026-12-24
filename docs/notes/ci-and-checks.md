@@ -246,8 +246,8 @@ and `pull_request_template.md`.
 - **`CODEOWNERS` requests reviews, it does not require them.** Requiring them is a branch
   protection rule on `main` ("Require review from Code Owners"), which lives in the repository
   settings and is the thing that turns the file into a gate.
-- **`CHANGELOG.md` is closed by the release, not by hand.** `release.yml`'s follow-up step renames
-  `[Unreleased]` to the version and opens a fresh one, on the same pull request as the Explorer pin
+- **`CHANGELOG.md` is closed by the release, not by hand.** `release.yml`'s follow-up step adds
+  the version's heading and links below `[Unreleased]`, on the same pull request as the Explorer pin
   bump — both go stale at the instant the `docker` job publishes. Before that step existed nothing
   did it and nothing checked it, so thirty releases' worth of entries sat in a section asserting
   they had not shipped, `v1.7.1` through `v1.9.11`; those sections were reconstructed by first
@@ -255,6 +255,15 @@ and `pull_request_template.md`.
   with the pin is the lesson worth keeping: a stale pin eventually reddens an unrelated pull
   request, a stale changelog reddens nothing, and the one with no backstop is the one that ran for
   eight weeks. `docs/notes/docker-and-stacks.md` carries the step's guarantees.
+  **The step leaves the entries where they are**, since moving them conflicts with every open pull
+  request that adds one, so shipped entries pile up under `[Unreleased]` again.
+  `python3 ci/file-changelog.py` files each under the first tag that contains it, and adds the
+  section of a release whose follow-up never ran; `--check` only lists them. Run it on a branch when
+  few pull requests are open. Every pull request open at that moment may have to be rebased.
+- **`pr-preflight` fails the run without holding `build` back.** The two run side by side: a stale
+  version in a note must not hide the result of the Java tests, which is how the Flink 2.4 `ORDER BY`
+  regression stayed out of sight. The deployment still needs both. Whether a red preflight blocks a
+  merge is a branch protection setting, not something this file decides.
 
 Three workflows beyond `ci.yml` / `release.yml` / `dockerhub-description.yml`:
 

@@ -34,7 +34,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Fast, actionable feedback before Maven, Docker and screenshot jobs consume runners.
+  # Fast, actionable feedback. It fails the run, and it gates the deployment, but it does not hold
+  # `build` back: a version left stale in a note once kept the Java tests from running, and so hid a
+  # real regression of the Flink upgrade behind a documentation error.
   # Authors can run the same gate locally: bash bin/pr-preflight.sh.
   pr-preflight:
     runs-on: ubuntu-latest
@@ -56,7 +58,6 @@ jobs:
       run: bash bin/pr-preflight.sh
 
   build:
-    needs: pr-preflight
     runs-on: ubuntu-latest
     # The suite finishes in ~2 minutes. Without a cap, a wedged Flink test or a
     # container that never becomes healthy runs into GitHub's 360-minute default.
@@ -1768,7 +1769,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: build
+    needs: [pr-preflight, build]
     # Allow one bounded retry of the Pages publication without rerunning the build.
     timeout-minutes: 25
     permissions:
