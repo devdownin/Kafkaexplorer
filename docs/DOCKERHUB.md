@@ -178,7 +178,7 @@ Docker Desktop pour seul prérequis ; même réglage de `memory=` sur 16 Go.)*
 - 🤖 **AI process mining** — reconstruct business flows as flowcharts and hunt anomalies with OpenRouter (the default: one key, most hosted vendors), Claude, any local LLM (llama.cpp, vLLM, LM Studio…), or a fully private [SpectraLLM](https://github.com/devdownin/SpectraLLM). Point it at a local provider and nothing leaves your network; the default is hosted, and both pages that call a model say which of the two you are on — read off the address, not the provider's name.
 - 💰 **What the AI cost, and a cap if you want one** — every analysis shows the tokens and the **price the provider reported**, per call and per run, never an estimate; nothing is shown where a provider prices nothing, rather than a misleading zero. `CLAUDE_SESSION_COST_LIMIT_USD` stops a live session once it has spent that much, which is what bounds a tab left open overnight.
 - 🔭 **Kafka 4 native** — KRaft controller quorum, KIP-848 consumer groups, share groups (KIP-932) and feature versions, in the UI and on `/actuator/prometheus`.
-- 🔌 **An MCP server for your agent** — the same analysis layer over the Model Context Protocol: SQL over vanilla Kafka, schema inference, key tracing, graded consumer lag, environment-specific topic policy checks, and DLQ route reviews. Every answer carries a `coverage` envelope naming what it did **not** read. The image enables MCP by default but requires a configured bearer token to serve requests; tools are read-only by default, scoped by topic prefix — the SQL included — rate-limited and redacted. The app's **MCP** page shows what it exposed, what it withheld and what every agent did with it.
+- 🔌 **An MCP server for your agent** — the same analysis layer over the Model Context Protocol: SQL over vanilla Kafka, schema inference, key tracing, graded consumer lag, environment-specific topic policy checks, and DLQ route reviews. Every answer names what it did **not** read (`coverage`). MCP is on in the image but serves nothing without a bearer token; tools are read-only by default, scoped by topic prefix — the SQL included — rate-limited and redacted. The app's **MCP** page shows what it exposed, what it withheld and what every agent did with it.
 
 Full feature tour: **[docs/FEATURES.md](https://github.com/devdownin/Kafkaexplorer/blob/main/docs/FEATURES.md)**
 
@@ -278,14 +278,15 @@ attestations — an extra manifest in the index, not a broken build.
 ## 🔎 Operational MCP reviews
 
 The MCP server is enabled on this image but requires `EXPLORER_MCP_AUTH_TOKEN` to
-serve calls. It is read-only by default. Three reviews help an agent distinguish
-measured facts from configured expectations:
+serve calls. It is read-only by default. These keep measured facts apart from
+expectations:
 
 | Tool | What it checks |
 |---|---|
 | `kex_consumer_lag_trend(topic, groupId)` | Compares two complete lag/offset readings and reports producer and consumer rates. The first reading has no trend. |
 | `kex_topic_policy_review(topic, environment)` | Compares observed replication, in-sync replicas, retention and cleanup policy with your rule for that environment. Missing rules return `NOT_CONFIGURED`. |
-| `kex_dlq_review(queueTopic)` | Checks DLQ/source/retry metadata and a bounded header sample. Connector, monitoring and replay references are declarations; no replay happens. |
+| `kex_dlq_review(queueTopic)` | Checks DLQ/source/retry metadata and a bounded header sample. Connector, monitoring and replay links are declarations; nothing is replayed. |
+| `kex_list_topics` | Names the DLQs it leaves out (`DEAD_LETTERS_EXCLUDED`). |
 
 The lag-history mount for scheduled checks, the environment rules and the declared DLQ links are
 in the [deployment reference](https://github.com/devdownin/Kafkaexplorer/blob/main/docs/DOCKERHUB-OPERATIONS.md#operational-mcp-reviews).

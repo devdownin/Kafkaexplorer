@@ -312,6 +312,8 @@
         <p>Non. Il synthétise les composants documentés. Pour une exécution réelle, consulter les traces et identifiants de corrélation.</p></details>
       <details><summary>Une valeur de lag inconnue vaut-elle zéro ?</summary>
         <p>Non. Les contrats <code>Measured</code> et <code>Coverage</code> différencient une mesure connue d’un échec ou d’une lecture partielle.</p></details>
+      <details><summary>Un topic absent de <code>kex_list_topics</code> n’existe-t-il pas ?</summary>
+        <p>Pas forcément. Sans <code>includeDeadLetters=true</code>, les files de rejets sont écartées, et l’avertissement <code>DEAD_LETTERS_EXCLUDED</code> nomme celles qui l’ont été : un agent qui croise la liste avec le code ne les prend pas pour manquantes.</p></details>
     </section>
   </main>
 
