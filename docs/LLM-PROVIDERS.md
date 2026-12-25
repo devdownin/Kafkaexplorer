@@ -376,9 +376,32 @@ timeout. `qwen2.5-coder:7b` was the weakest on the assistant's questions (68 %, 
 `bin/llm-eval.sh`, which runs the assistant's 50 cases and Process Mining's seeded pipeline against whichever models you name and prints one line per model.
 
 ## Recommended Lightweight Models
-- **Qwen 2.5-Coder 7B**: Best for JSON extraction and logic.
-- **Llama 3.2 3B**: Fast for real-time (LIVE) analysis.
-- **DeepSeek-R1-Distill-Qwen-7B**: Superior for complex anomaly reasoning.
+*Reviewed 2026-12-25. All of these are Apache 2.0.*
+
+| Machine | The Explorer | An agent calling the MCP tools |
+|---|---|---|
+| CPU only, 16 GB of RAM | **Gemma 4 E4B** (the default), measured above | **Qwen3.5-4B** (~3 GB) |
+| GPU with 8 GB, 16 GB of RAM | **Qwen3.5-9B** (Q4_K_M, 5.68 GB), one model for both | the same server |
+| GPU with 8 GB, 32 GB of RAM | Gemma 4 E4B on the CPU, or the model on the GPU | **Qwen3.5-9B** on the GPU |
+
+**What is measured here and what is not.** Of these, only Gemma 4 E4B has been through this repository's
+evals. Qwen3.5 is recommended for the agent on its publisher's tool-calling scores: TAU2 79.9 for
+[Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) against 42.2 for
+[Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it), and BFCL-V4 66.1 for the 9B against 50.3
+for the 4B. The two publishers did not necessarily run TAU2 the same way, and Qwen's model thinks by
+default where the command below turns thinking off. That the 9B fits in 8 GB with this window is an
+estimate, not a run.
+
+```bash
+# llama-server built for your GPU. Out of memory: lower -c, then fall back to the 4B.
+llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M --alias qwen3.5-9b --port 8083 \
+  -c 32768 --parallel 1 --n-gpu-layers 99 --reasoning off
+```
+
+The window is 32 768 because an agent sends every tool schema with each call; 16 384 is enough for the
+Explorer alone. Before switching, measure on the machine that will serve:
+`MODELS="unsloth/Qwen3.5-9B-GGUF:Q4_K_M" bin/llm-eval.sh`. That covers the Explorer; the agent's side is
+in Kex-anHarness (`docs/CONFIGURATION.md`).
 
 Whatever the size, check the two numbers above against each other: a 3B model with a 4k window
 sees less of your messages than a 7B with 16k, and neither of them says so.

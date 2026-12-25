@@ -23,6 +23,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Local model recommendations by machine.** `docs/LLM-PROVIDERS.md` and the French open-source guide
+  still named Qwen 2.5-Coder 7B, Llama 3.2 3B and a DeepSeek-R1 distillation. They now say what to run on
+  a CPU or an 8 GB GPU, for the Explorer and for an agent calling the MCP tools, and which of those models
+  has been measured here. No default changes.
 - **Flow Studio is now Topography, and only that.** The Aqueduct and Loom views are removed and the
   page moves to `/topography`; `/flow-studio` links still work and keep their topics. The remaining
   view is redrawn to be read: seen from the front, time running left to right, one ridge per topic

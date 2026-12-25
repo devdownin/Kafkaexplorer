@@ -46,12 +46,22 @@ Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI
 
 ---
 
-## 🧠 Modèles Recommandés (SOTA 2025)
+## 🧠 Modèles recommandés
 
-Pour le **Process Mining**, l'IA doit être excellente en extraction JSON et en logique temporelle.
+*Revu le 2026-12-25. Tous sont sous licence Apache 2.0.*
 
-| Modèle | Taille | Pourquoi ? |
+| Machine | Explorer (Process Mining, assistant SQL) | Agent qui appelle les outils MCP |
 | :--- | :--- | :--- |
+| CPU seul, 16 Go de RAM | **Gemma 4 E4B**, le défaut | **Qwen3.5-4B** (~3 Go) |
+| GPU de 8 Go, 16 Go de RAM | **Qwen3.5-9B** (Q4_K_M, 5,68 Go), un seul modèle pour les deux | le même serveur |
+| GPU de 8 Go, 32 Go de RAM | Gemma 4 E4B sur le CPU, ou le modèle du GPU | **Qwen3.5-9B** sur le GPU |
+
+Parmi eux, seul Gemma 4 E4B a été mesuré sur les bancs de ce dépôt : 96 % de réponses justes sur les 50 cas de
+l'assistant, et au moins aussi bien que `qwen2.5-coder:7b` sur le Process Mining. Qwen3.5 est
+recommandé d'après les scores publiés par son éditeur et reste à mesurer ici. Les sources, la commande
+de lancement et les limites sont dans le [guide des fournisseurs](LLM-PROVIDERS.md#recommended-lightweight-models).
+
+--- | :--- | :--- |
 | **Qwen 2.5-Coder 7B** | ~5 Go | **Le champion.** Suivi de schéma JSON parfait, excellente logique de code. |
 | **Llama 3.2 3B** | ~2 Go | **Ultra-rapide.** Parfait pour le mode LIVE (SSE) sur de petites configurations. |
 | **DeepSeek-R1-Distill-Qwen-7B** | ~5 Go | **Raisonnement (CoT).** Le meilleur pour expliquer les anomalies complexes. |
@@ -167,4 +177,4 @@ blanche n'accepte que `SELECT`, `EXPLAIN` et `CREATE TABLE`, et un `CREATE STREA
 ksqlDB — y serait refusé. Transposez-la avant de la lancer dans l'éditeur.
 
 ---
-*Astuce : Pour une analyse de production sans GPU, le modèle **Qwen 2.5-Coder 7B** en quantification 4-bit (GGUF Q4_K_M, via llama.cpp) offre le meilleur rapport précision/performance.*
+*Astuce : sans GPU, gardez **Gemma 4 E4B** en Q4_K_M, le modèle par défaut de `compose/llama-cpp.yml`. Avant d'en changer, comparez les candidats sur votre machine avec `bin/llm-eval.sh`.*
