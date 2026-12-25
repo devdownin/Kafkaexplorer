@@ -50,11 +50,15 @@ Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI
 
 *Revu le 2026-12-25. Tous sont sous licence Apache 2.0.*
 
-| Machine | Explorer (Process Mining, assistant SQL) | Agent qui appelle les outils MCP |
-| :--- | :--- | :--- |
-| CPU seul, 16 Go de RAM | **Gemma 4 E4B**, le défaut | **Qwen3.5-4B** (~3 Go) |
-| GPU de 8 Go, 16 Go de RAM | **Qwen3.5-9B** (Q4_K_M, 5,68 Go), un seul modèle pour les deux | le même serveur |
-| GPU de 8 Go, 32 Go de RAM | Gemma 4 E4B sur le CPU, ou le modèle du GPU | **Qwen3.5-9B** sur le GPU |
+**Par défaut, sur CPU** (16 Go de RAM, sans GPU) :
+
+| Usage | Modèle (Q4_K_M) |
+| :--- | :--- |
+| Explorer (Process Mining, assistant SQL) | **Gemma 4 E4B**, le modèle livré par défaut |
+| Agent qui appelle les outils MCP | **Qwen3.5-4B** (~3 Go) |
+| Les deux avec un seul serveur | **Qwen3.5-4B**, après l'avoir mesuré sur votre machine |
+
+**En option, avec un GPU de 8 Go** : **Qwen3.5-9B** (5,68 Go) pour les deux usages.
 
 Parmi eux, seul Gemma 4 E4B a été mesuré sur les bancs de ce dépôt : 96 % de réponses justes sur les 50 cas de
 l'assistant, et au moins aussi bien que `qwen2.5-coder:7b` sur le Process Mining. Qwen3.5 est
