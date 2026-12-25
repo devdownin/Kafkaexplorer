@@ -33,7 +33,7 @@ const serverConfig = {
   llmApiKeyConfigured: true,
   llmProviderDefaults: {
     OPENROUTER: { baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
-    LLAMA_CPP: { baseUrl: 'http://localhost:8083/v1', model: 'gemma-4-e4b-it' },
+    LLAMA_CPP: { baseUrl: 'http://localhost:8083/v1', model: 'qwen3.5-4b' },
     ANTHROPIC: { baseUrl: 'https://api.anthropic.com', model: 'claude-3-5-sonnet-20241022' },
     OPENAI_COMPATIBLE: { baseUrl: '', model: '' },
     SPECTRA: { baseUrl: 'http://localhost:8080', model: '' },
@@ -246,7 +246,7 @@ describe('Config — provider defaults', () => {
 
     await user.click(screen.getByRole('radio', { name: /llama\.cpp/i }));
 
-    expect(await screen.findByDisplayValue('gemma-4-e4b-it')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('qwen3.5-4b')).toBeInTheDocument();
   });
 });
 

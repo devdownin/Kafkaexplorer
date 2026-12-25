@@ -391,7 +391,7 @@ KRaft single-node notes: the `apache/kafka` image takes the cluster id via the `
   |---|---|---|
   | `docker-compose.yml` | base | Kafka 4.4 KRaft + explorer + demo seeder. The one everything layers onto. |
   | `compose/schema-registry.yml` | overlay | Schema Registry + the Avro seeder. Was `docker-compose-kafka4.yml`. |
-  | `compose/llama-cpp.yml` | overlay | One local llama.cpp model (a GGUF: `LLAMA_CPP_MODEL_FILE` / `_NAME` / `_URL`, Gemma 4 E4B by default) for Process Mining **and** the SQL & metric assistant. Was `compose/ollama.yml`, and `docker-compose-llm.yml` before that. |
+  | `compose/llama-cpp.yml` | overlay | One local llama.cpp model (a GGUF: `LLAMA_CPP_MODEL_FILE` / `_NAME` / `_URL`, Qwen3.5-4B by default) for Process Mining **and** the SQL & metric assistant. Was `compose/ollama.yml`, and `docker-compose-llm.yml` before that. |
   | `compose/mcp.yml` | overlay | The MCP server on, its guards as variables, a smoke probe, and `ops.deployments` seeded for `kex_deployment_events`. |
   | `compose/image.yml` | overlay | Run the published image instead of building. Was `docker-compose.release.yml`. |
   | `compose/limits.yml` | overlay | Opt-in `mem_limit` / `cpus`. |
@@ -991,19 +991,22 @@ OpenRouter — there the editor's ask bar says the names leave the host, and wit
 (the Help page says why). `EXPLORER_ASSISTANT_ENABLED` (default `true` in the demo, `false` turns it
 off) is exported by `demo.sh` and defaulted by `demo.ps1` — the two edited together, as ever.
 
-`llama-cpp-model` downloads one GGUF (`LLAMA_CPP_MODEL_URL`, Gemma 4 E4B Q4_K_M from `unsloth/*`
+`llama-cpp-model` downloads one GGUF (`LLAMA_CPP_MODEL_URL`, Qwen3.5-4B Q4_K_M from `ggml-org/*`
 by default) and `llama-cpp` serves it under `LLAMA_CPP_MODEL_NAME`; both consumers ask it:
 `CLAUDE_MODEL` reads that alias and the assistant inherits `claude.*`. The stack used to pull two
 — `qwen2.5-coder:7b` for Process Mining and Gemma 4 E4B for the assistant — until
 `EMBEDDED-LLM-SCOPE.md` §7.2 measured Gemma on Process Mining as well and found it at least as good
-on every count. One model means one download, one model resident, and one window and one timeout
+on every count. **Since 2026-12-25 the default is Qwen3.5-4B**, chosen so that the Explorer and the
+Kex-anHarness agent share one model, on tool-calling scores and not on §7's evals, which it has not
+been through. It thinks by default, so `LLAMA_CPP_EXTRA_ARGS` defaults to `--reasoning off`; the overlay
+used to blank the image's own value, which left the Qwen demo thinking. One model means one download, one model resident, and one window and one timeout
 for both (`CLAUDE_CONTEXT_WINDOW_TOKENS` from `LLAMA_CPP_CONTEXT`, the assistant inheriting
 `CLAUDE_REQUEST_TIMEOUT_SECONDS`). `setup-llm.sh` / `setup-llm.ps1`, the host twins, start a
 `llama-server` on the same default through `-hf`.
 
 **`compose/local-ai.yml` is the two local models decided, and it is an overlay of overlays.** It
 defines no service: it sets values on services `compose/forecasts.yml` and `compose/llama-cpp.yml`
-define — the chat model (Qwen 2.5 7B Instruct, Q4_K_M, the URL pinned to a Hub revision and the
+define — the chat model (Qwen3.5-4B, Q4_K_M, the URL pinned to a Hub revision and the
 file to its SHA-256) and the Timestral pin with `shadow.enabled` — as plain values rather than
 `${…:-default}`, the file being the choice. So it cannot resolve alone on the base, and
 `compose-lint` checks it on the one combination `bin/local-ai-stack.sh` runs instead of through
@@ -1033,4 +1036,4 @@ CI or in the session that wrote it** (no Docker daemon there): `docker compose c
 image — but the first `up` of this overlay is the first time it serves.
 
 
-The optional Qwen3.5-4B package is published as `ghcr.io/devdownin/kex-llm-qwen35` (each `v*` release publishes its own version; the overlay pins 2.15.0 — the 0.1.0 it pinned first was never published) and selected with `compose/llama-cpp-qwen35-offline.yml` or the Qwen option in `demo-menu.sh` / `demo-menu.cmd`; Gemma remains the default package.
+The Qwen3.5-4B package is published as `ghcr.io/devdownin/kex-llm-qwen35` (each `v*` release publishes its own version; the overlay pins 2.15.0 — the 0.1.0 it pinned first was never published) and selected with `compose/llama-cpp-qwen35-offline.yml` or the Qwen option in `demo-menu.sh` / `demo-menu.cmd`; `./demo.sh --local-llm` still runs the Gemma package.

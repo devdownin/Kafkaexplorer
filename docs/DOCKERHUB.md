@@ -122,12 +122,12 @@ variable is documented in
 
 ### Everything local: `bin/local-ai-stack.sh`
 
-From the same checkout, with nothing leaving the host: Qwen 2.5 7B on llama.cpp for Process Mining
+From the same checkout, with nothing leaving the host: Qwen3.5-4B on llama.cpp for Process Mining
 and the SQL assistant, and TimesFM forecasts scored beside the **Timestral** shadow model, all
 pinned in [`compose/local-ai.yml`](https://github.com/devdownin/Kafkaexplorer/blob/main/compose/local-ai.yml).
 
 ```bash
-bin/local-ai-stack.sh          # builds the Explorer; downloads TimesFM, Timestral and a 4.7 GB GGUF
+bin/local-ai-stack.sh          # builds the Explorer; downloads TimesFM, Timestral and a 3 GB GGUF
 ```
 
 ~16 GB of RAM. **Read the licence note at the top of that file first**: Timestral's Modified MIT

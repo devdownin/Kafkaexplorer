@@ -221,14 +221,14 @@ section just below, which is the trap this option carries.
 1. Run your model on a llama.cpp server — not on its default port, 8080, which is this
    application's (`./setup-llm.sh` does this step and the next for you):
 ```bash
-llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M --alias gemma-4-e4b-it --port 8083 -c 16384 --parallel 1
+llama-server -hf ggml-org/Qwen3.5-4B-GGUF:Q4_K_M --alias qwen3.5-4b --port 8083 -c 16384 --parallel 1 --reasoning off
 ```
 2. Update `src/main/resources/application.yml`:
 ```yaml
 claude:
   provider: LLAMA_CPP                 # OPENAI_COMPATIBLE for vLLM, LM Studio or a gateway
   base-url: http://localhost:8083/v1
-  model: gemma-4-e4b-it               # the --alias the server answers under
+  model: qwen3.5-4b                   # the --alias the server answers under
 ```
 
 **Name the provider you are actually running.** Both values speak the same OpenAI dialect and reach
@@ -370,15 +370,45 @@ every accepted statement against the seeder's data, on four CPU cores with no GP
 
 **One model for both consumers.** Measured on Process Mining's seeded pipeline too (§7.2), Gemma 4
 E4B did at least as well as the previous `qwen2.5-coder:7b` on every count (format, pipeline,
-planted facts found, anomalies), so `compose/llama-cpp.yml` serves one model, the Q4_K_M GGUF named by
-`LLAMA_CPP_MODEL_FILE` / `LLAMA_CPP_MODEL_URL` (default Gemma 4 E4B), for Process Mining and the assistant alike — one download, one window, one
+planted facts found, anomalies), which is why `compose/llama-cpp.yml` serves one model, the Q4_K_M GGUF named by
+`LLAMA_CPP_MODEL_FILE` / `LLAMA_CPP_MODEL_URL` (Gemma 4 E4B until 2026-12-25, Qwen3.5-4B since: see the next section), for Process Mining and the assistant alike — one download, one window, one
 timeout. `qwen2.5-coder:7b` was the weakest on the assistant's questions (68 %, v1 prompt). Use the E2B GGUF on a small machine. The latency is the one thing that depends on your hardware: measure it with
 `bin/llm-eval.sh`, which runs the assistant's 50 cases and Process Mining's seeded pipeline against whichever models you name and prints one line per model.
 
 ## Recommended Lightweight Models
-- **Qwen 2.5-Coder 7B**: Best for JSON extraction and logic.
-- **Llama 3.2 3B**: Fast for real-time (LIVE) analysis.
-- **DeepSeek-R1-Distill-Qwen-7B**: Superior for complex anomaly reasoning.
+*Reviewed 2026-12-25. All of these are Apache 2.0.*
+
+**By default, on a CPU** (16 GB of RAM, no GPU): **Qwen3.5-4B** (Q4_K_M, ~3 GB), one model for the
+Explorer and for the Kex-anHarness agent. It is the default of `compose/llama-cpp.yml`, `compose/local-ai.yml`, `setup-llm.sh` / `setup-llm.ps1` and the agent's
+`ollama` profile.
+
+**What is measured here and what is not.** Qwen3.5-4B has not been through this repository's evals yet.
+It is chosen for tool calling, which the agent depends on, on publisher scores: TAU2 79.9 for
+[Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) against 42.2 for
+[Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it). The two publishers did not necessarily run
+TAU2 the same way, and Qwen's model thinks by default where these stacks turn thinking off. For the
+Explorer alone, Gemma 4 E4B stays the model measured best (table above): `.env.example` has the three
+values that bring it back.
+
+```bash
+llama-server -hf ggml-org/Qwen3.5-4B-GGUF:Q4_K_M --alias qwen3.5-4b --port 8083 \
+  -c 32768 --parallel 1 --reasoning off
+```
+
+This window is 32 768 because an agent sends every tool schema with each call; 16 384, the stacks' default,
+is enough for the Explorer alone. Measure on the machine that will serve:
+`MODELS="ggml-org/Qwen3.5-4B-GGUF:Q4_K_M" bin/llm-eval.sh`. That covers the Explorer; the agent's side is
+in Kex-anHarness (`docs/CONFIGURATION.md`).
+
+**Option: a GPU with 8 GB.** Qwen3.5-9B (Q4_K_M, 5.68 GB) can then serve both. The 9B scores 66.1 on
+BFCL-V4 against 50.3 for the 4B. That it fits in 8 GB with this window is an estimate, not a run: out of
+memory, lower `-c`, then go back to the 4B.
+
+```bash
+# needs a llama-server built for your GPU
+llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M --alias qwen3.5-9b --port 8083 \
+  -c 32768 --parallel 1 --n-gpu-layers 99 --reasoning off
+```
 
 Whatever the size, check the two numbers above against each other: a 3B model with a 4k window
 sees less of your messages than a 7B with 16k, and neither of them says so.
@@ -407,9 +437,9 @@ back as "no topics profiled" — the same answer as a genuine run over topics th
 and the two send you to opposite places.
 
 
-## Optional offline Qwen3.5 package
+## Offline Qwen3.5 package
 
-The optional `ghcr.io/devdownin/kex-llm-qwen35` image bundles Qwen3.5-4B (Q4_K_M), with model weights pinned by Hub revision and SHA-256. Gemma remains the default. To select the package, add the Qwen overlay after the local LLM stack:
+The `ghcr.io/devdownin/kex-llm-qwen35` image bundles Qwen3.5-4B (Q4_K_M), with model weights pinned by Hub revision and SHA-256. It carries the default model; `ghcr.io/devdownin/kex-llm` carries Gemma 4 E4B. To select the package, add the Qwen overlay after the local LLM stack:
 
 ```sh
 docker compose -f docker-compose.yml -f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml up -d

@@ -31,6 +31,9 @@ assert not any(v['target'] == '/opt/llama-cpp/serve.sh' for v in server.get('vol
 # `config` leaves out a service in a profile nobody enabled, which is exactly the point.
 assert 'llama-cpp-model' not in services, 'The one-shot download must be off by default'
 assert server['environment']['LLAMA_CPP_MODEL_NAME'] == expected_model, 'The image must serve its expected model alias'
+expected_args = '--reasoning off' if qwen35 else ''
+assert server['environment'].get('LLAMA_CPP_EXTRA_ARGS', '') == expected_args, \
+    'compose/llama-cpp.yml must not replace the arguments the image needs: Qwen3.5 thinks unless told not to'
 assert explorer['environment']['CLAUDE_MODEL'] == expected_model, 'The Explorer must ask for the alias the image serves'
 assert explorer['environment']['CLAUDE_PROVIDER'] == 'LLAMA_CPP', 'Constrained decoding needs the LLAMA_CPP provider'
 assert explorer['environment']['CLAUDE_BASE_URL'] == 'http://llama-cpp:8080/v1', 'The Explorer reaches the server by service name'

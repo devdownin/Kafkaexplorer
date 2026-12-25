@@ -23,6 +23,14 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Qwen3.5-4B is the default local model, the same as the Kex-anHarness agent's.** It replaces Gemma 4
+  E4B in `compose/llama-cpp.yml`, `setup-llm.sh` / `.ps1` and the llama.cpp provider's proposed name, and
+  Qwen 2.5 7B in `compose/local-ai.yml`. The first start downloads ~3 GB. It has not been through this
+  repository's evals; `.env.example` has the three values that bring Gemma back. A `.env` that already
+  names a model keeps it. An 8 GB GPU can run Qwen3.5-9B instead (`docs/LLM-PROVIDERS.md`).
+- **Qwen no longer thinks before every answer in the local stacks.** `compose/llama-cpp.yml` blanked the
+  `--reasoning off` its image sets, so `./demo.sh --qwen35-llm` ran with thinking on.
+- **The demo's agent asks for the model its image serves**, whatever `LLAMA_CPP_MODEL_NAME` an `.env` holds.
 - **Flow Studio is now Topography, and only that.** The Aqueduct and Loom views are removed and the
   page moves to `/topography`; `/flow-studio` links still work and keep their topics. The remaining
   view is redrawn to be read: seen from the front, time running left to right, one ridge per topic
