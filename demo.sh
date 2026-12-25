@@ -225,8 +225,11 @@ export DEMO_LLM=${DEMO_LLM:-openrouter}
 llm_files=(-f compose/demo-llm.yml)
 if [[ $DEMO_LLM == local ]]; then
   llm_files=(-f compose/llama-cpp.yml -f compose/llama-cpp-offline.yml -f compose/demo-kex-llm.yml)
+  # The alias is the image's, whatever .env says of the downloading stack: the agent reads it here.
+  export LLAMA_CPP_MODEL_NAME=gemma-4-e4b-it
 elif [[ $DEMO_LLM == qwen35 ]]; then
   llm_files=(-f compose/llama-cpp.yml -f compose/llama-cpp-qwen35-offline.yml -f compose/demo-kex-llm.yml)
+  export LLAMA_CPP_MODEL_NAME=qwen3.5-4b
 fi
 
 files=(-f docker-compose.yml -f compose/schema-registry.yml -f compose/mcp.yml -f compose/forecasts.yml
@@ -536,9 +539,7 @@ up() {
   # What the banners say about the model, from the one place that decides it.
   local llm_line assistant_where
   if [[ $DEMO_LLM != openrouter ]]; then
-    model_name=${LLAMA_CPP_MODEL_NAME:-gemma-4-e4b-it}
-    [[ $DEMO_LLM != qwen35 ]] || model_name=${LLAMA_CPP_MODEL_NAME:-qwen3.5-4b}
-    llm_line="kex-llm $model_name on llama.cpp, local (Explorer, agent); http://localhost:${LLAMA_CPP_PORT:-8083}"
+    llm_line="kex-llm $LLAMA_CPP_MODEL_NAME on llama.cpp, local (Explorer, agent); http://localhost:${LLAMA_CPP_PORT:-8083}"
     assistant_where='table and column names stay on this machine'
   else
     llm_line="OpenRouter ${OPENROUTER_MODEL} (Explorer, agent)"

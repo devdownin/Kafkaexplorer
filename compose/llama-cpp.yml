@@ -25,8 +25,8 @@ services:
       # Read-only: this container serves weights, `llama-cpp-model` is what writes them.
       - llama_cpp_models:/models:ro
     environment:
-      - LLAMA_CPP_MODEL_FILE=${LLAMA_CPP_MODEL_FILE:-gemma-4-E4B-it-Q4_K_M.gguf}
-      - LLAMA_CPP_MODEL_NAME=${LLAMA_CPP_MODEL_NAME:-gemma-4-e4b-it}
+      - LLAMA_CPP_MODEL_FILE=${LLAMA_CPP_MODEL_FILE:-Qwen3.5-4B-Q4_K_M.gguf}
+      - LLAMA_CPP_MODEL_NAME=${LLAMA_CPP_MODEL_NAME:-qwen3.5-4b}
       # THE PROMPT HAS TO FIT. The app's OpenAI-compatible client sends `model`, `messages`,
       # `max_tokens`, `temperature` and `stream` — never a context size, which is the server's to
       # set — and `process-mining`'s shipped prompt budget is 120 000 characters, about 30 000
@@ -42,8 +42,10 @@ services:
       # ships no memory limit.
       - LLAMA_CPP_CONTEXT=${LLAMA_CPP_CONTEXT:-16384}
       - LLAMA_CPP_PARALLEL=${LLAMA_CPP_PARALLEL:-1}
-      # e.g. --n-gpu-layers 99 to offload. Threads are left to llama-server's own detection.
-      - LLAMA_CPP_EXTRA_ARGS=${LLAMA_CPP_EXTRA_ARGS:-}
+      # Qwen3.5 thinks before answering unless told not to, which on a CPU spends minutes and the
+      # output budget. Setting this variable replaces the default: keep `--reasoning off` in it, e.g.
+      # `--reasoning off --n-gpu-layers 99` to offload. Threads are left to llama-server's detection.
+      - LLAMA_CPP_EXTRA_ARGS=${LLAMA_CPP_EXTRA_ARGS:---reasoning off}
     # The shell lives in scripts/llama-cpp/serve.sh — see its header for why it is not inline.
     entrypoint: ["/bin/sh", "/opt/llama-cpp/serve.sh"]
     healthcheck:
@@ -68,14 +70,15 @@ services:
     volumes:
       - ./scripts/llama-cpp/fetch-model.sh:/opt/llama-cpp/fetch-model.sh:ro
       - llama_cpp_models:/models
-    # One model for both consumers, Process Mining and the assistant: EMBEDDED-LLM-SCOPE.md §7.1-7.2
-    # measured Gemma 4 E4B best on the assistant's 50 cases and at least as good as the previous
-    # qwen2.5-coder 7B on Process Mining's seeded pipeline — on Q4_K_M GGUF weights from
-    # unsloth/*, which is what is fetched here. One download, one window, one model resident.
+    # One model for both consumers, Process Mining and the assistant, and the same one as the
+    # Kex-anHarness agent (its `ollama` profile): one download, one model resident. Qwen3.5-4B is
+    # chosen for tool calling, which the agent depends on, on its publisher's scores. It has NOT been
+    # through EMBEDDED-LLM-SCOPE.md §7's evals, where Gemma 4 E4B is the model measured best;
+    # .env.example has the three values that bring Gemma back.
     # Another model: change the file, the name and the URL together.
     environment:
-      - LLAMA_CPP_MODEL_FILE=${LLAMA_CPP_MODEL_FILE:-gemma-4-E4B-it-Q4_K_M.gguf}
-      - LLAMA_CPP_MODEL_URL=${LLAMA_CPP_MODEL_URL:-https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf}
+      - LLAMA_CPP_MODEL_FILE=${LLAMA_CPP_MODEL_FILE:-Qwen3.5-4B-Q4_K_M.gguf}
+      - LLAMA_CPP_MODEL_URL=${LLAMA_CPP_MODEL_URL:-https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf}
       # Empty: unverified. Set it to refuse a file whose digest differs.
       - LLAMA_CPP_MODEL_SHA256=${LLAMA_CPP_MODEL_SHA256:-}
     entrypoint: ["/bin/sh", "/opt/llama-cpp/fetch-model.sh"]
@@ -102,7 +105,7 @@ services:
       # container.
       - CLAUDE_BASE_URL=http://llama-cpp:8080/v1
       # The alias the server answers under (`--alias`), not the file name.
-      - CLAUDE_MODEL=${LLAMA_CPP_MODEL_NAME:-gemma-4-e4b-it}
+      - CLAUDE_MODEL=${LLAMA_CPP_MODEL_NAME:-qwen3.5-4b}
       # The other half of LLAMA_CPP_CONTEXT above: ~16 000 characters is ~4 000 tokens,
       # which fits the window with room left for the JSON answer. The shipped default of
       # 120 000 does not fit.

@@ -269,7 +269,7 @@ class ConfigControllerTest {
                 .value("https://openrouter.ai/api/v1"))
             .andExpect(jsonPath("$.llmProviderDefaults.OPENROUTER.model")
                 .value(ClaudeConfig.defaultModel(ClaudeConfig.Provider.OPENROUTER)))
-            .andExpect(jsonPath("$.llmProviderDefaults.LLAMA_CPP.model").value("gemma-4-e4b-it"))
+            .andExpect(jsonPath("$.llmProviderDefaults.LLAMA_CPP.model").value("qwen3.5-4b"))
             // Empty is a real answer here: we have nothing to propose for an endpoint we know
             // nothing about, and for a provider that ignores the field entirely.
             .andExpect(jsonPath("$.llmProviderDefaults.OPENAI_COMPATIBLE.model").value(""))

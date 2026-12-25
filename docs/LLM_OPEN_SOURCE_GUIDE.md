@@ -26,7 +26,7 @@ Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI
 2.  **Servez un modèle adapté** — un dépôt GGUF de Hugging Face, téléchargé au premier lancement.
     Pas sur le port par défaut de `llama-server`, 8080, qui est celui de l'application :
     ```bash
-    llama-server -hf unsloth/gemma-4-E4B-it-GGUF:Q4_K_M --alias gemma-4-e4b-it --port 8083 -c 16384 --parallel 1
+    llama-server -hf ggml-org/Qwen3.5-4B-GGUF:Q4_K_M --alias qwen3.5-4b --port 8083 -c 16384 --parallel 1 --reasoning off
     ```
     `./setup-llm.sh` (ou `setup-llm.ps1`) fait cette étape et la suivante.
 3.  **Configurez l'application** (`src/main/resources/application.yml`) :
@@ -34,7 +34,7 @@ Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI
     claude:
       provider: LLAMA_CPP
       base-url: http://localhost:8083/v1
-      model: gemma-4-e4b-it
+      model: qwen3.5-4b
     ```
 
     `LLAMA_CPP` et non `OPENAI_COMPATIBLE` : les deux parlent le même dialecte et passent par le même
@@ -50,25 +50,15 @@ Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI
 
 *Revu le 2026-12-25. Tous sont sous licence Apache 2.0.*
 
-**Par défaut, sur CPU** (16 Go de RAM, sans GPU) :
+**Par défaut, sur CPU** (16 Go de RAM, sans GPU) : **Qwen3.5-4B** (Q4_K_M, ~3 Go), le même modèle pour
+l'Explorer et pour l'agent Kex-anHarness.
 
-| Usage | Modèle (Q4_K_M) |
-| :--- | :--- |
-| Explorer (Process Mining, assistant SQL) | **Gemma 4 E4B**, le modèle livré par défaut |
-| Agent qui appelle les outils MCP | **Qwen3.5-4B** (~3 Go) |
-| Les deux avec un seul serveur | **Qwen3.5-4B**, après l'avoir mesuré sur votre machine |
+**En option, avec un GPU de 8 Go** : **Qwen3.5-9B** (Q4_K_M, 5,68 Go), pour les deux également.
 
-**En option, avec un GPU de 8 Go** : **Qwen3.5-9B** (5,68 Go) pour les deux usages.
-
-Parmi eux, seul Gemma 4 E4B a été mesuré sur les bancs de ce dépôt : 96 % de réponses justes sur les 50 cas de
-l'assistant, et au moins aussi bien que `qwen2.5-coder:7b` sur le Process Mining. Qwen3.5 est
-recommandé d'après les scores publiés par son éditeur et reste à mesurer ici. Les sources, la commande
-de lancement et les limites sont dans le [guide des fournisseurs](LLM-PROVIDERS.md#recommended-lightweight-models).
-
---- | :--- | :--- |
-| **Qwen 2.5-Coder 7B** | ~5 Go | **Le champion.** Suivi de schéma JSON parfait, excellente logique de code. |
-| **Llama 3.2 3B** | ~2 Go | **Ultra-rapide.** Parfait pour le mode LIVE (SSE) sur de petites configurations. |
-| **DeepSeek-R1-Distill-Qwen-7B** | ~5 Go | **Raisonnement (CoT).** Le meilleur pour expliquer les anomalies complexes. |
+Qwen3.5 est choisi pour l'appel d'outils, dont l'agent dépend, d'après les scores de son éditeur ; il
+reste à mesurer sur les bancs de ce dépôt. Pour l'Explorer seul, **Gemma 4 E4B** reste le modèle le mieux
+mesuré : 96 % de réponses justes sur les 50 cas de l'assistant. Les trois valeurs qui le remettent en
+place sont dans `.env.example`. Sources, commandes et limites : [guide des fournisseurs](LLM-PROVIDERS.md#recommended-lightweight-models).
 
 ---
 
@@ -181,4 +171,4 @@ blanche n'accepte que `SELECT`, `EXPLAIN` et `CREATE TABLE`, et un `CREATE STREA
 ksqlDB — y serait refusé. Transposez-la avant de la lancer dans l'éditeur.
 
 ---
-*Astuce : sans GPU, gardez **Gemma 4 E4B** en Q4_K_M, le modèle par défaut de `compose/llama-cpp.yml`. Avant d'en changer, comparez les candidats sur votre machine avec `bin/llm-eval.sh`.*
+*Astuce : avant de changer de modèle, comparez les candidats sur votre machine avec `bin/llm-eval.sh`.*

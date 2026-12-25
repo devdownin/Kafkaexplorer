@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Kafka Explorer Contributors
 #
-# The fully local stack of compose/local-ai.yml: TimesFM with the Timestral shadow, and Qwen 2.5
+# The fully local stack of compose/local-ai.yml: TimesFM with the Timestral shadow, and Qwen3.5-4B
 # on llama.cpp. Read that file's header first — starting it accepts the Timestral licence.
 #
 #   bin/local-ai-stack.sh              # up -d --build
@@ -19,7 +19,7 @@ compose=(docker compose --env-file .forecast-stack/.env -f docker-compose.yml
 if [[ $# -gt 0 ]]; then
   exec "${compose[@]}" "$@"
 fi
-echo 'Starting the local AI stack: the first run downloads TimesFM, Timestral and a 4.7 GB GGUF.'
+echo 'Starting the local AI stack: the first run downloads TimesFM, Timestral and a 3 GB GGUF.'
 echo 'Explorer: http://localhost:8080 - the model answers once llama-cpp-model has finished:'
 echo '  bin/local-ai-stack.sh logs -f llama-cpp-model'
 exec "${compose[@]}" up -d --build

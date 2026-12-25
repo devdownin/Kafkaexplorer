@@ -546,7 +546,7 @@ public class ClaudeConfig {
             case ANTHROPIC -> "claude-3-5-sonnet-20241022";
             case OPENAI_COMPATIBLE -> "";
             // The alias compose/llama-cpp.yml and setup-llm.sh serve the model under (`--alias`).
-            case LLAMA_CPP -> "gemma-4-e4b-it";
+            case LLAMA_CPP -> "qwen3.5-4b";
             case OPENROUTER -> "openai/gpt-4o-mini";
             case SPECTRA -> "";
         };

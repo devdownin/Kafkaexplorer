@@ -1,5 +1,5 @@
 # Everything local, fully configured: TimesFM forecasts scored beside the Timestral shadow, and
-# Qwen 2.5 on llama.cpp for Process Mining and the SQL & metric assistant. An OVERLAY, last of four:
+# Qwen3.5-4B on llama.cpp for Process Mining and the SQL & metric assistant. An OVERLAY, last of four:
 #
 #   bin/local-ai-stack.sh
 #
@@ -20,22 +20,22 @@
 # ship with the pin empty for that reason: accepting those terms is a deployment decision.
 # Starting this stack is making it. Above that threshold, do not use this file.
 #
-# What it costs: TimesFM (4 CPUs / 8 GiB by default) beside a 7B model at Q4 (~4.7 GB of weights,
-# ~6 GB resident with a 16k window) and the Explorer — count 16 GB of RAM, more comfortably 24.
+# What it costs: TimesFM (4 CPUs / 8 GiB by default) beside Qwen3.5-4B at Q4 (~3 GB of weights,
+# plus its context window) and the Explorer — count 16 GB of RAM, more comfortably 24.
 # First start downloads the TimesFM checkpoint, the Timestral weights (111 MB) and the GGUF.
 services:
   llama-cpp:
     environment:
-      - LLAMA_CPP_MODEL_FILE=Qwen2.5-7B-Instruct-Q4_K_M.gguf
-      - LLAMA_CPP_MODEL_NAME=qwen2.5-7b-instruct
+      - LLAMA_CPP_MODEL_FILE=Qwen3.5-4B-Q4_K_M.gguf
+      - LLAMA_CPP_MODEL_NAME=qwen3.5-4b
 
   llama-cpp-model:
     environment:
-      - LLAMA_CPP_MODEL_FILE=Qwen2.5-7B-Instruct-Q4_K_M.gguf
-      - LLAMA_CPP_MODEL_URL=https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/8911e8a47f92bac19d6f5c64a2e2095bd2f7d031/Qwen2.5-7B-Instruct-Q4_K_M.gguf
-      # The file's LFS digest as the Hub publishes it for that revision: a download that differs
-      # is not served.
-      - LLAMA_CPP_MODEL_SHA256=65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423
+      - LLAMA_CPP_MODEL_FILE=Qwen3.5-4B-Q4_K_M.gguf
+      - LLAMA_CPP_MODEL_URL=https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf
+      # The same revision and digest as services/llama-cpp/Dockerfile.qwen35, which bakes this file into
+      # the kex-llm-qwen35 image: a download that differs is not served.
+      - LLAMA_CPP_MODEL_SHA256=217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14
 
   # The pin, on both services that read it: the one-shot that downloads and verifies the weights,
   # and the worker that loads them. A 40-hex Hub commit and the SHA-256 of `model.safetensors`
@@ -57,7 +57,7 @@ services:
   explorer:
     environment:
       # The alias llama-cpp serves the GGUF under.
-      - CLAUDE_MODEL=qwen2.5-7b-instruct
+      - CLAUDE_MODEL=qwen3.5-4b
       # The application scores the shadow only when told to; the service above now carries its pin.
       - EXPLORER_FORECASTING_INFERENCE_SHADOW_ENABLED=true
       - EXPLORER_FORECASTING_INFERENCE_SHADOW_MODEL_ID=mistralai/Timestral-28M

@@ -387,8 +387,11 @@ if ($env:DEMO_LLM -notin @('openrouter', 'local', 'qwen35')) { throw "DEMO_LLM m
 $localLlm = $env:DEMO_LLM -in @('local', 'qwen35')
 if ($env:DEMO_LLM -eq 'qwen35') {
     $llmFiles = @('-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-qwen35-offline.yml', '-f', 'compose/demo-kex-llm.yml')
+    # The alias is the image's, whatever .env says of the downloading stack: the agent reads it here.
+    $env:LLAMA_CPP_MODEL_NAME = 'qwen3.5-4b'
 } elseif ($localLlm) {
     $llmFiles = @('-f', 'compose/llama-cpp.yml', '-f', 'compose/llama-cpp-offline.yml', '-f', 'compose/demo-kex-llm.yml')
+    $env:LLAMA_CPP_MODEL_NAME = 'gemma-4-e4b-it'
 } else {
     $llmFiles = @('-f', 'compose/demo-llm.yml')
 }
@@ -617,9 +620,7 @@ function Start-Demo {
     # What the banners say about the model, from the one place that decides it.
     if ($localLlm) {
         $llmPort = if ($env:LLAMA_CPP_PORT) { $env:LLAMA_CPP_PORT } else { '8083' }
-        $modelDefault = if ($env:DEMO_LLM -eq 'qwen35') { 'qwen3.5-4b' } else { 'gemma-4-e4b-it' }
-        $modelName = if ($env:LLAMA_CPP_MODEL_NAME) { $env:LLAMA_CPP_MODEL_NAME } else { $modelDefault }
-        $llmLine = "kex-llm $modelName on llama.cpp, local (Explorer, agent); http://localhost:$llmPort"
+        $llmLine = "kex-llm $($env:LLAMA_CPP_MODEL_NAME) on llama.cpp, local (Explorer, agent); http://localhost:$llmPort"
         $assistantWhere = 'table and column names stay on this machine'
     } else {
         $llmLine = "OpenRouter $($env:OPENROUTER_MODEL) (Explorer, agent)"

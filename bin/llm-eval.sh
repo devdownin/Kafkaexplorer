@@ -31,7 +31,7 @@ LLAMA_CPP_PORT=${LLAMA_CPP_PORT:-8083}
 LLAMA_CPP_URL="http://localhost:$LLAMA_CPP_PORT"
 # The window of compose/llama-cpp.yml, on one slot: the measurement is of what ships.
 LLAMA_CPP_CONTEXT=${LLAMA_CPP_CONTEXT:-16384}
-MODELS=${MODELS:-"unsloth/gemma-4-E4B-it-GGUF:Q4_K_M unsloth/gemma-4-E2B-it-GGUF:Q4_K_M unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"}
+MODELS=${MODELS:-"ggml-org/Qwen3.5-4B-GGUF:Q4_K_M unsloth/gemma-4-E4B-it-GGUF:Q4_K_M unsloth/gemma-4-E2B-it-GGUF:Q4_K_M unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"}
 ONLY=${ONLY:-both}
 RUNS=${RUNS:-3}
 case $ONLY in both|assistant|process-mining) ;; *) echo "ONLY must be both, assistant or process-mining" >&2; exit 2 ;; esac
@@ -75,9 +75,12 @@ for spec in $MODELS; do
   # the name the reports are filed under.
   model=${spec##*/}; model=${model%%:*}; model=${model%-GGUF}; model=${model,,}
   log="target/llm-eval/$model.server.log"
+  # Qwen3.5 thinks by default and compose/llama-cpp.yml turns that off: measure what ships.
+  reasoning=(--reasoning auto)
+  [[ $model != qwen3.5-* ]] || reasoning=(--reasoning off)
   echo "==> $model: starting llama-server on $spec (log: $log)"
   llama-server -hf "$spec" --alias "$model" --port "$LLAMA_CPP_PORT" \
-    -c "$LLAMA_CPP_CONTEXT" --parallel 1 > "$log" 2>&1 &
+    -c "$LLAMA_CPP_CONTEXT" --parallel 1 "${reasoning[@]}" > "$log" 2>&1 &
   server_pid=$!
   # Covers the download on a first run, so it waits on the process rather than on a clock.
   until curl -fsS "$LLAMA_CPP_URL/health" >/dev/null 2>&1; do

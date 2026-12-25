@@ -1,19 +1,21 @@
 #!/bin/bash
 
 # setup-llm.sh - Automate LLM setup for Kafka SQL Explorer, on a local llama.cpp server
-# Recommended model: Gemma 4 E4B — one model for Process Mining and the SQL assistant, the one
-# measured best on both (EMBEDDED-LLM-SCOPE.md §7.1-7.2). The E2B repository on a small machine:
-#   LLAMA_CPP_HF_REPO=unsloth/gemma-4-E2B-it-GGUF:Q4_K_M LLAMA_CPP_MODEL_NAME=gemma-4-e2b-it
+# Default model: Qwen3.5-4B — one model for Process Mining, the SQL assistant and the Kex-anHarness
+# agent. Gemma 4 E4B is the one measured best here (EMBEDDED-LLM-SCOPE.md §7.1-7.2); to use it:
+#   LLAMA_CPP_HF_REPO=unsloth/gemma-4-E4B-it-GGUF:Q4_K_M LLAMA_CPP_MODEL_NAME=gemma-4-e4b-it
 #
 # No container? `docker compose -f docker-compose.yml -f compose/llama-cpp.yml up -d` does the
 # same with nothing to install.
 
-HF_REPO="${LLAMA_CPP_HF_REPO:-unsloth/gemma-4-E4B-it-GGUF:Q4_K_M}"
-MODEL_NAME="${LLAMA_CPP_MODEL_NAME:-gemma-4-e4b-it}"
+HF_REPO="${LLAMA_CPP_HF_REPO:-ggml-org/Qwen3.5-4B-GGUF:Q4_K_M}"
+MODEL_NAME="${LLAMA_CPP_MODEL_NAME:-qwen3.5-4b}"
 # Not llama-server's default, 8080: that port is the Explorer's.
 PORT="${LLAMA_CPP_PORT:-8083}"
 # 16 384 tokens for one slot: llama-server divides -c across its --parallel slots.
 CONTEXT="${LLAMA_CPP_CONTEXT:-16384}"
+# Qwen3.5 thinks before every answer unless told not to. Setting this replaces it.
+EXTRA_ARGS="${LLAMA_CPP_EXTRA_ARGS:---reasoning off}"
 
 echo "--- LLM Setup for Kafka SQL Explorer ---"
 
@@ -42,8 +44,9 @@ fi
 #    (several GB) into llama.cpp's cache, so the wait below is long on purpose.
 if ! curl -sf "http://localhost:${PORT}/health" >/dev/null 2>&1; then
   echo "Starting llama-server on port ${PORT} with ${HF_REPO} (log: llama-server.log)..."
+  # shellcheck disable=SC2086 - EXTRA_ARGS is a deliberate word list.
   nohup llama-server -hf "$HF_REPO" --alias "$MODEL_NAME" --port "$PORT" \
-    -c "$CONTEXT" --parallel 1 > llama-server.log 2>&1 &
+    -c "$CONTEXT" --parallel 1 $EXTRA_ARGS > llama-server.log 2>&1 &
   echo "Waiting for the model to be downloaded and loaded (this may take a while)..."
   until curl -sf "http://localhost:${PORT}/health" >/dev/null 2>&1; do
     if ! pgrep -x llama-server >/dev/null 2>&1; then

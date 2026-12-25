@@ -1,14 +1,16 @@
 # setup-llm.ps1 - Automate LLM setup for Kafka SQL Explorer (Windows), on a local llama.cpp server
-# Recommended model: Gemma 4 E4B - one model for Process Mining and the SQL assistant, the one
-# measured best on both (EMBEDDED-LLM-SCOPE.md 7.1-7.2). The E2B repository on a small machine:
-#   $env:LLAMA_CPP_HF_REPO = 'unsloth/gemma-4-E2B-it-GGUF:Q4_K_M'; $env:LLAMA_CPP_MODEL_NAME = 'gemma-4-e2b-it'
+# Default model: Qwen3.5-4B - one model for Process Mining, the SQL assistant and the Kex-anHarness
+# agent. Gemma 4 E4B is the one measured best here (EMBEDDED-LLM-SCOPE.md 7.1-7.2); to use it:
+#   $env:LLAMA_CPP_HF_REPO = 'unsloth/gemma-4-E4B-it-GGUF:Q4_K_M'; $env:LLAMA_CPP_MODEL_NAME = 'gemma-4-e4b-it'
 
-$HfRepo    = if ($env:LLAMA_CPP_HF_REPO)    { $env:LLAMA_CPP_HF_REPO }    else { "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M" }
-$ModelName = if ($env:LLAMA_CPP_MODEL_NAME) { $env:LLAMA_CPP_MODEL_NAME } else { "gemma-4-e4b-it" }
+$HfRepo    = if ($env:LLAMA_CPP_HF_REPO)    { $env:LLAMA_CPP_HF_REPO }    else { "ggml-org/Qwen3.5-4B-GGUF:Q4_K_M" }
+$ModelName = if ($env:LLAMA_CPP_MODEL_NAME) { $env:LLAMA_CPP_MODEL_NAME } else { "qwen3.5-4b" }
 # Not llama-server's default, 8080: that port is the Explorer's.
 $Port      = if ($env:LLAMA_CPP_PORT)       { $env:LLAMA_CPP_PORT }       else { "8083" }
 # 16384 tokens for one slot: llama-server divides -c across its --parallel slots.
 $Context   = if ($env:LLAMA_CPP_CONTEXT)    { $env:LLAMA_CPP_CONTEXT }    else { "16384" }
+# Qwen3.5 thinks before every answer unless told not to. Setting this replaces it.
+$ExtraArgs = if ($env:LLAMA_CPP_EXTRA_ARGS) { $env:LLAMA_CPP_EXTRA_ARGS } else { "--reasoning off" }
 $BaseUrl   = "http://localhost:$Port"
 
 Write-Host "--- LLM Setup for Kafka SQL Explorer (Windows) ---" -ForegroundColor Cyan
@@ -43,8 +45,8 @@ if (Test-LlamaServer) {
     Write-Host "A llama-server already answers on port $Port." -ForegroundColor Green
 } else {
     Write-Host "Starting llama-server on port $Port with $HfRepo ..." -ForegroundColor Yellow
-    $server = Start-Process "llama-server" -PassThru -WindowStyle Minimized -ArgumentList @(
-        "-hf", $HfRepo, "--alias", $ModelName, "--port", $Port, "-c", $Context, "--parallel", "1")
+    $server = Start-Process "llama-server" -PassThru -WindowStyle Minimized -ArgumentList (@(
+        "-hf", $HfRepo, "--alias", $ModelName, "--port", $Port, "-c", $Context, "--parallel", "1") + ($ExtraArgs -split "\s+"))
     Write-Host "Waiting for the model to be downloaded and loaded (this may take a while)..." -ForegroundColor Cyan
     while (!(Test-LlamaServer)) {
         if ($server.HasExited) {

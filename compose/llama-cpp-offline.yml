@@ -30,6 +30,8 @@ services:
     environment:
       LLAMA_CPP_MODEL_FILE: gemma-4-E4B-it-Q4_K_M.gguf
       LLAMA_CPP_MODEL_NAME: gemma-4-e4b-it
+      # llama-cpp.yml's default is Qwen's; this image keeps its own, which is none.
+      LLAMA_CPP_EXTRA_ARGS: ""
 
   llama-cpp-model:
     profiles: ["download"]
