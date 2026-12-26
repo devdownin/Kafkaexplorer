@@ -12,18 +12,6 @@ interface SidebarProps {
   onMobileClose?: () => void;
 }
 
-/** Logo : flux d'événements stylisé (nœuds → partitions). */
-const StreamMark: FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 22 22" fill="none" aria-hidden="true">
-    <circle cx="4"  cy="11" r="2" fill="currentColor" />
-    <circle cx="11" cy="5"  r="1.7" fill="currentColor" opacity="0.7" />
-    <circle cx="11" cy="17" r="1.7" fill="currentColor" opacity="0.7" />
-    <circle cx="18" cy="8"  r="1.7" fill="currentColor" opacity="0.55" />
-    <circle cx="18" cy="15" r="1.7" fill="currentColor" opacity="0.55" />
-    <path d="M5.6 10 9.5 5.8M5.6 12 9.5 16.2M12.5 5.4 16.4 7.6M12.5 16.6 16.4 14.6" stroke="currentColor" strokeWidth="0.9" opacity="0.4" />
-  </svg>
-);
-
 const Sidebar: FC<SidebarProps> = ({ isCollapsed, onToggle, mobileOpen = false, onMobileClose }) => {
   const navigate = useNavigate();
   const sections = groupNavItems(NAV_ITEMS);
@@ -61,11 +49,11 @@ const Sidebar: FC<SidebarProps> = ({ isCollapsed, onToggle, mobileOpen = false, 
       <div className={`flex items-center mb-6 ${isCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
         {!isCollapsed ? (
           <NavLink to="/" onClick={onMobileClose} className="flex items-center gap-2.5 animate-fade-in">
-            <span className="text-primary shrink-0"><StreamMark size={20} /></span>
+            <span className="brand-icon" aria-hidden="true" />
             <span className="text-[15px] font-semibold tracking-tight text-on-surface leading-none">Argos Explorer</span>
           </NavLink>
         ) : (
-          <span className="text-primary"><StreamMark size={20} /></span>
+          <span className="brand-icon" aria-hidden="true" />
         )}
         {!isCollapsed && (
           <button

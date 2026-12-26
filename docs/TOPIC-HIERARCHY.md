@@ -1,5 +1,7 @@
 # Topic hierarchy
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 Open **Explore → Topic hierarchy** (or visit `/topics/hierarchy`) to browse topics by their names. This is a navigation aid: Kafka topics remain flat, and a shared prefix does **not** establish a data flow or parent-child relationship between topics. Use [Lineage](FEATURES.md#5-visual-query-lineage) or [Stream Flow](FEATURES.md#6-message-propagation-stream-flow) to investigate those relationships.
 
 ## Naming rules

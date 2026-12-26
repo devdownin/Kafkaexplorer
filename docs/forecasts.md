@@ -1,5 +1,7 @@
 # Guided forecasts
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 The Metrics page's **Metrics Forecast** panel offers preparation diagnostics, candidate metrics,
 a configuration assistant, history progress and a forecast summary. The pilot and read-only MCP
 tools are enabled by default, with an empty approved catalogue. No forecast runs until sources,
