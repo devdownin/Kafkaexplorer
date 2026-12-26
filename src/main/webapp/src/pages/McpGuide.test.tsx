@@ -37,19 +37,19 @@ describe('MCP practical guide', () => {
     expect(screen.getByRole('button', { name: /Step 6: kex_forecast_/ })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: /Step 7: ForecastPilot/ }));
-    expect(screen.getByText(/KafkaExplorer returns history/)).toBeInTheDocument();
+    expect(screen.getByText(/Argos Explorer returns history/)).toBeInTheDocument();
     expect(screen.getByText(/Horizons, model revisions/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByRole('button', { name: /Step 8: History ≠ future/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('distinguishes Kex internal skills from KafkaExplorer MCP resource distribution', async () => {
+  it('distinguishes Argos Supervisor internal skills from Argos Explorer MCP resource distribution', async () => {
     const user = userEvent.setup();
     renderGuide();
     await user.click(screen.getByRole('button', { name: 'Skill discovery' }));
     expect(screen.getByText(/two distinct mechanisms/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Step 3: Kex skills/ }));
-    expect(screen.getByText(/PENDING Kex skills are not injected/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Step 3: Argos Supervisor skills/ }));
+    expect(screen.getByText(/PENDING Argos Supervisor skills are not injected/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Step 6: kex:\/\/skills/ }));
     expect(screen.getByText(/does not advertise the native skills\/list/)).toBeInTheDocument();
   });

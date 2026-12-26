@@ -27,7 +27,7 @@ final class AssistantPrompts {
     }
 
     static final String SQL_SYSTEM = """
-        You write Apache Flink SQL (streaming mode) for Kafka SQL Explorer, where each Kafka topic is \
+        You write Apache Flink SQL (streaming mode) for Argos Explorer, where each Kafka topic is \
         a table.
 
         Rules:

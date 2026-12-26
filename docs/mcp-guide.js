@@ -13,29 +13,29 @@
       const ids = ["request","entry","agent","policy","client","server","backend","evidence","answer"];
       // title, subtitle, explanation, invariant, documented source
       const shared = [
-        ["Demande","Utilisateur","Une requête précise lance la conversation de Kex.","La question ne donne pas de nouveau droit.",kex],
-        ["AgentController","API Kex","Kex authentifie l’appel avant de conduire la conversation.","Le bearer ne doit pas entrer dans le prompt.",kex],
-        ["AgentService","ChatClient","Kex choisit les outils disponibles et organise les étapes.","Un modèle ne peut pas inventer un outil autorisé.",kex],
-        ["Tool controls","Callbacks Kex","Sélection, arguments et policy filtrent l’invocation.","Une permission côté agent ne remplace pas celle du serveur.",policy],
-        ["McpSyncClient","Transport MCP","Kex transporte les appels via le client MCP Java.","La connexion et son bearer sont limités à leur cible.",kex],
-        ["kex_trace_key","KafkaExplorer MCP","Le serveur applique scope, budgets et lecture seule.","Aucun contournement d’un refus serveur.",explorer],
-        ["Services Kafka","StreamFlowService","Les adaptateurs MCP relisent les services métier de KafkaExplorer.","Les scans restent bornés.",explorer],
+        ["Demande","Utilisateur","Une requête précise lance la conversation d'Argos Supervisor.","La question ne donne pas de nouveau droit.",kex],
+        ["AgentController","API Argos Supervisor","Argos Supervisor authentifie l’appel avant de conduire la conversation.","Le bearer ne doit pas entrer dans le prompt.",kex],
+        ["AgentService","ChatClient","Argos Supervisor choisit les outils disponibles et organise les étapes.","Un modèle ne peut pas inventer un outil autorisé.",kex],
+        ["Tool controls","Callbacks Argos Supervisor","Sélection, arguments et policy filtrent l’invocation.","Une permission côté agent ne remplace pas celle du serveur.",policy],
+        ["McpSyncClient","Transport MCP","Argos Supervisor transporte les appels via le client MCP Java.","La connexion et son bearer sont limités à leur cible.",kex],
+        ["kex_trace_key","Argos Explorer MCP","Le serveur applique scope, budgets et lecture seule.","Aucun contournement d’un refus serveur.",explorer],
+        ["Services Kafka","StreamFlowService","Les adaptateurs MCP relisent les services métier d'Argos Explorer.","Les scans restent bornés.",explorer],
         ["Preuves","Coverage · Measured","Le résultat nomme ce qui est mesuré, partiel ou inconnu.","Une absence partielle ne prouve pas le néant.",explorer],
-        ["Synthèse","Réponse Kex","La réponse distingue faits, hypothèses et inconnues.","Un incident n’est pas résolu sans nouvelle mesure comparable.",kex],
+        ["Synthèse","Réponse Argos Supervisor","La réponse distingue faits, hypothèses et inconnues.","Un incident n’est pas résolu sans nouvelle mesure comparable.",kex],
       ];
       const variant = {
         incident:{},
         forecast:{
-          server:["kex_forecast_*","Outils forecast","KafkaExplorer expose les séries approuvées, l’historique et la qualité calculée.","Pas d’inférence implicite.",explorer],
+          server:["kex_forecast_*","Outils forecast","Argos Explorer expose les séries approuvées, l’historique et la qualité calculée.","Pas d’inférence implicite.",explorer],
           backend:["ForecastPilot","Historique & prédictions","Le service retourne des valeurs mesurées et prévues.","Le modèle et l’horizon doivent être identifiés.",explorer],
           evidence:["Qualité & bandes","Observation ≠ projection","Les points réels, les quantiles et la qualité sont séparés.","Une bande nominale n’est pas une garantie.",explorer],
-          answer:["Verdict de risque","Synthèse Kex","Kex explique risques prévus et limites du modèle.","Une prévision ne masque pas un incident observé.",kex],
+          answer:["Verdict de risque","Synthèse Argos Supervisor","Argos Supervisor explique risques prévus et limites du modèle.","Une prévision ne masque pas un incident observé.",kex],
         },
         skill:{
-          agent:["Skills Kex","Index · read_skill","Kex possède ses propres compétences revues et indexées.","Un skill PENDING n’est pas activé.",reviewed],
-          policy:["Revue & droits","Gouvernance Kex","Le client ne confond pas contenu lu et permission d’exécuter.","Une procédure n’accorde pas un nouveau privilège.",reviewed],
-          client:["McpSyncClient","Lecture Resources","Le client peut consulter kex://skills et une URI skill://.","Pas d’import automatique dans Kex.",kex],
-          server:["kex://skills","Manifest KafkaExplorer","Le serveur publie des URI, descriptions et SHA-256.","skills/list/get natifs non annoncés.",skillDoc],
+          agent:["Skills Argos Supervisor","Index · read_skill","Argos Supervisor possède ses propres compétences revues et indexées.","Un skill PENDING n’est pas activé.",reviewed],
+          policy:["Revue & droits","Gouvernance Argos Supervisor","Le client ne confond pas contenu lu et permission d’exécuter.","Une procédure n’accorde pas un nouveau privilège.",reviewed],
+          client:["McpSyncClient","Lecture Resources","Le client peut consulter kex://skills et une URI skill://.","Pas d’import automatique dans Argos Supervisor.",kex],
+          server:["kex://skills","Manifest Argos Explorer","Le serveur publie des URI, descriptions et SHA-256.","skills/list/get natifs non annoncés.",skillDoc],
           backend:["SKILL.md","Ressource versionnée","Le serveur lit les fichiers approuvés depuis le classpath.","Aucune lecture arbitraire de disque.",skillDoc],
           evidence:["Manifeste","SHA-256","Le client peut comparer la somme des octets au digest publié.","L’intégrité ne garantit pas la sûreté.",skillDoc],
           answer:["Choix explicite","Validation côté hôte","L’utilisateur ou l’hôte décide si la compétence doit être utilisée.","Lu ne veut pas dire approuvé ni activé.",reviewed],

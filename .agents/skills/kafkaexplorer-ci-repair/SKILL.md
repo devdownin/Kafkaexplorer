@@ -1,9 +1,9 @@
 ---
 name: kafkaexplorer-ci-repair
-description: Diagnose and repair KafkaExplorer pull-request CI failures with minimal targeted changes and verified build gates.
+description: Diagnose and repair Argos Explorer pull-request CI failures with minimal targeted changes and verified build gates.
 ---
 
-# KafkaExplorer CI repair
+# Argos Explorer CI repair
 
 Use when a pull request fails build, lint, unit tests, docs checks, snapshots or packaging.
 Repository: `devdownin/Kafkaexplorer`.

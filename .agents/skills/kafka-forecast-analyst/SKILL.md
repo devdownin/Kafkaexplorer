@@ -1,6 +1,6 @@
 ---
 name: kafka-forecast-analyst
-description: Explain KafkaExplorer metric forecasts, predicted threshold breaches, model quality and uncertainty without generating new forecasts.
+description: Explain Argos Explorer metric forecasts, predicted threshold breaches, model quality and uncertainty without generating new forecasts.
 ---
 
 # Kafka forecast analyst

@@ -43,12 +43,12 @@ public final class KafkaMcpResources {
         this.guard = guard;
     }
 
-    @McpResource(uri = "kex://contract", name = "KafkaExplorer measurement contract",
+    @McpResource(uri = "kex://contract", name = "Argos Explorer measurement contract",
             description = "How to interpret measured values, coverage, partial reads and refusals.",
             mimeType = "text/plain")
     public String contract() {
         return """
-                KafkaExplorer MCP read contract
+                Argos Explorer MCP read contract
                 A missing or failed measurement is not zero. Inspect measured and reason.
                 Inspect coverage.stopReason and topicsNotReached before making absence claims.
                 EXHAUSTED means the requested bounded scan finished, not that the topic has never

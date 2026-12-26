@@ -30,7 +30,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
 
     /** Sent only to OpenRouter — see the header block in {@link #call}. */
     private static final String OPENROUTER_APP_URL = "https://github.com/devdownin/Kafkaexplorer";
-    private static final String OPENROUTER_APP_TITLE = "Kafka SQL Explorer";
+    private static final String OPENROUTER_APP_TITLE = "Argos Explorer";
 
     public OpenAiCompatibleLlmClient(ClaudeConfig config) {
         this.config = config;

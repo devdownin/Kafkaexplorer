@@ -1,6 +1,6 @@
 # Getting help
 
-Thanks for using Kafka SQL Explorer. Here is where each kind of question goes.
+Thanks for using Argos Explorer. Here is where each kind of question goes.
 
 ## Before opening anything
 

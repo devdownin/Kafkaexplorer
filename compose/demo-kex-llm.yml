@@ -13,7 +13,7 @@
 #     compose/spectra-hub.mcp.yml hands the Explorer SPECTRA_API_KEY as CLAUDE_API_KEY, and left in
 #     place it would be sent to llama-server as a bearer it does not check.
 #   * the agent, on the same server. It speaks the OpenAI dialect to whatever OPENROUTER_BASE_URL
-#     names (Kex-anHarness's `spring.ai.openai.base-url`), so the provider stays `openai` and only
+#     names (Argos Supervisor's `spring.ai.openai.base-url`), so the provider stays `openai` and only
 #     the address, the model alias and a key that is never checked change. The agent cannot do
 #     without tool calling; llama-server serves it from the model's chat template.
 #   * the image is the PUBLISHED one in every mode. The offline overlay keeps a `build:` so a
@@ -31,7 +31,7 @@
 #     call, stream included, and is the one that cut a long answer first. The client also retries
 #     3 times by default, replaying the whole prompt on a model that has just shown it is slow:
 #     retries go to 0. All set through Spring's relaxed binding, so they apply to the published
-#     agent image whatever its version (the audit that found this: Kex-anHarness docs/PIEGES.md).
+#     agent image whatever its version (the audit that found this: Argos Supervisor docs/PIEGES.md).
 services:
   llama-cpp:
     build: !reset null

@@ -231,7 +231,7 @@ file wires the pair. There were two, and the deletion of the other is the point:
   and names a 404 as what it is: a `spectrallm` image older than the MCP server (0.10.0; the
   default `SPECTRA_IMAGE_TAG` is later), which an older pin in `.env` still produces.
 
-  `compose/ecosystem.yml` adds the third project, the Kex-anHarness agent, on top of the pair and
+  `compose/ecosystem.yml` adds the third project, the Argos Supervisor agent, on top of the pair and
   its `.mcp.yml`: it turns the Explorer's MCP server on (read-only, the bearer shared with the
   agent) and points the agent at both servers by service name. The host ports follow the plan
   the three READMEs share — 8080 Explorer, 8081 agent, 8088/8089 SpectraLLM UI/API, 9092 Kafka —
@@ -280,7 +280,7 @@ file wires the pair. There were two, and the deletion of the other is the point:
   `./demo.sh` is the one-command suite: `docker-compose.yml` with `schema-registry.yml`,
   `mcp.yml`, `forecasts.yml`, `compose/demo.yml`, `spectra-hub.mcp.yml`, `spectra-hub.ingest.yml`,
   `ecosystem.yml` and `compose/demo-llm.yml` last — Avro topics, MCP read-only, TimesFM with its
-  PostgreSQL history, SpectraLLM indexing the demo topics, and the Kex-anHarness agent, the
+  PostgreSQL history, SpectraLLM indexing the demo topics, and the Argos Supervisor agent, the
   Explorer and the agent on OpenRouter. `spectra-hub.yml` cannot be layered beside
   `forecasts.yml`: Compose resolves every relative path against the first file's directory, and
   the first puts it in `compose/` (`../setup-demo.sh`) where the second resolves
@@ -601,14 +601,14 @@ starts it on the demo's broker so the Explorer reads those topics. What is load-
 
 ### Kex Pocket Android client (`--kex-pocket`)
 
-[Kex Pocket](https://github.com/devdownin/kex-pocket) is the companion Android 15+ mobile client for Kex-anHarness.
+[Kex Pocket](https://github.com/devdownin/kex-pocket) is the companion Android 15+ mobile client for Argos Supervisor.
 `demo.sh --kex-pocket` (`demo.ps1 -KexPocket`, or the interactive prompt in `demo-menu.sh` / `demo-menu.ps1`)
 builds and optionally installs it beside the demo:
 
 - **Sibling checkout, checked before `up`**: `KEX_POCKET_DIR` defaults to `../kex-pocket` and must contain
   `gradlew` (`gradlew.bat` on Windows) and `app/build.gradle.kts`. Because Gradle resolves dependencies online,
   `--kex-pocket` is refused with `--offline`.
-- **Flavor selection (`KEX_POCKET_FLAVOR`, default `auto`)**: picks `prod` when the Kex-anHarness agent runs
+- **Flavor selection (`KEX_POCKET_FLAVOR`, default `auto`)**: picks `prod` when the Argos Supervisor agent runs
   in the demo (passing `-PkexApiBaseUrl` and `-PkexA2aBaseUrl` pointing at `http://127.0.0.1:<KEX_AGENT_PORT>/`,
   overridable via `KEX_POCKET_API_URL` and `KEX_POCKET_A2A_URL`) or `mock` when the agent is off (`--no-agent`).
 - **ADB install & port reverse**: locates `adb` via `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `sdk.dir` in
@@ -751,7 +751,7 @@ rules above are what keeps it compatible, not a run that proved it.
 
 `compose/forecasts.yml` extends the existing CPU model service and adds durable PostgreSQL.
 `bin/forecast-stack.sh` generates credentials once with restrictive permissions and preserves
-reviewed configuration on rerun, then explicitly restarts KafkaExplorer to load bind-file changes. A one-shot prefetch service downloads and verifies the pinned
+reviewed configuration on rerun, then explicitly restarts Argos Explorer to load bind-file changes. A one-shot prefetch service downloads and verifies the pinned
 model on an outbound network; the worker starts only after prefetch completion and has only
 the internal network. The app waits for PostgreSQL and model health but leaves history capture
 disabled until selected metric IDs are approved in external configuration.
@@ -937,7 +937,7 @@ and the overlay resolves.
 ## The demo on the local model, for both apps
 
 `./demo.sh --local-llm` (`-LocalLlm`, `DEMO_LLM=local`) is the demo with **no OpenRouter key**: the
-Explorer *and* the Kex-anHarness agent answer from the model the `kex-llm` image carries. It layers
+Explorer *and* the Argos Supervisor agent answer from the model the `kex-llm` image carries. It layers
 `compose/llama-cpp.yml`, `compose/llama-cpp-offline.yml` and `compose/demo-kex-llm.yml` **last**, in place
 of `compose/demo-llm.yml` — last for the reason that file already gives: `spectra-hub.mcp.yml` hands the
 Explorer SpectraLLM's key as `CLAUDE_API_KEY`, which would otherwise be sent to llama-server as a bearer.
@@ -948,7 +948,7 @@ What `demo-kex-llm.yml` adds to the two existing overlays, and why each line is 
   `up --build` that would download 5 GB of weights from the Hub, and `pull --ignore-buildable` would skip
   the image in the prebuilt mode. The demo always runs the *published* package.
 - **The agent on the same server.** Its provider stays `openai`; `OPENROUTER_BASE_URL` points it at
-  `http://llama-cpp:8080/v1` (Kex-anHarness's `spring.ai.openai.base-url`), `OPENROUTER_MODEL` is the
+  `http://llama-cpp:8080/v1` (Argos Supervisor's `spring.ai.openai.base-url`), `OPENROUTER_MODEL` is the
   alias the server answers under, and `OPENROUTER_API_KEY` is a placeholder — llama-server checks no key,
   and the agent refuses an empty one. It needs tool calling, which llama-server serves from the model's
   chat template; **whether Gemma 4 E4B drives the agent's tool loop well is not known**.
@@ -997,7 +997,7 @@ by default) and `llama-cpp` serves it under `LLAMA_CPP_MODEL_NAME`; both consume
 — `qwen2.5-coder:7b` for Process Mining and Gemma 4 E4B for the assistant — until
 `EMBEDDED-LLM-SCOPE.md` §7.2 measured Gemma on Process Mining as well and found it at least as good
 on every count. **Since 2026-12-25 the default is Qwen3.5-4B**, chosen so that the Explorer and the
-Kex-anHarness agent share one model, on tool-calling scores and not on §7's evals, which it has not
+Argos Supervisor agent share one model, on tool-calling scores and not on §7's evals, which it has not
 been through. It thinks by default, so `LLAMA_CPP_EXTRA_ARGS` defaults to `--reasoning off`; the overlay
 used to blank the image's own value, which left the Qwen demo thinking. One model means one download, one model resident, and one window and one timeout
 for both (`CLAUDE_CONTEXT_WINDOW_TOKENS` from `LLAMA_CPP_CONTEXT`, the assistant inheriting

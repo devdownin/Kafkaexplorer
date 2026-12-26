@@ -41,7 +41,7 @@ description before it reads the payload.
 **`EXHAUSTED` is complete for what was asked, and a default narrows what was asked.**
 `kex_list_topics` leaves the dead-letter topics out unless `includeDeadLetters` is true, and
 its coverage then read `EXHAUSTED` over a list that had silently lost every `*.dlq` / `*.dlt`.
-Found by Kex's code × cluster cross-check against a real broker: it compared a DLQ the
+Found by Argos Supervisor's code × cluster cross-check against a real broker: it compared a DLQ the
 repository declares with this list and reported the topic missing from a cluster that held it.
 The default stays — a listing is mostly asked for the business topics — but what it removed is
 now named in a `DEAD_LETTERS_EXCLUDED` warning, as `topicsNotReached` names what a pass did not
@@ -733,7 +733,7 @@ gets it by upgrading. What it is, and what it cost to get right:
 (`ConsumerImpactMcpTools`) answer what the agent's supervision asks once a lag is known: will it be
 absorbed before a business deadline, how many business objects wait, and did an action make the
 group move again. The contract is the agent's own proposal (EXPLORER-OUTILS-PROPOSES in
-Kex-anHarness, points 1 to 3); the names and fields are this server's.
+Argos Supervisor, points 1 to 3); the names and fields are this server's.
 
 - **Kafka keeps no history of committed offsets**, so a rate or a progress is measured between two
   of this server's readings or not at all. `OffsetHistoryStore` keeps up to 240 complete readings
@@ -807,13 +807,13 @@ Kex-anHarness, points 1 to 3); the names and fields are this server's.
   `McpToolSpecificationPostProcessor`). The SDK validates each structured result against the declared
   schema before answering, and the generator types a boxed component as plainly `string` or
   `integer`: every answer holding an unmeasured value, or a coverage with no window, came back as an
-  error. No test here saw it, since they call the methods and not the server; Kex-anHarness's live
+  error. No test here saw it, since they call the methods and not the server; Argos Supervisor's live
   contract did, on 2.26.0. `McpServerBootTest` now validates a real answer against the schema.
 
 ## `kex_schema_drift`: a drift is a comparison, so the reference comes from the caller
 
 An agent that asks "has this topic's schema drifted?" needs a reference, and this server holds
-none: the design contract lives in MyArchitect, an earlier inference lives in whatever the agent
+none: the design contract lives in Argos Architect, an earlier inference lives in whatever the agent
 kept. So the expected fields are an argument, and the observed ones are `kex_infer_schema`'s own
 reading — same sample, same format detection, same types — rather than a second inference that
 could disagree with the first.

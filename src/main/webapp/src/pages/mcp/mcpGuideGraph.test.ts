@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { GRAPH_EDGES, GRAPH_ORDER, GRAPH_LENSES, SCENARIOS, parseGuideSelection, serializeGuideSelection, scenarioMermaid } from './mcpGuideGraph';
 
-describe('Graphe de référence Kex-anHarness', () => {
+describe('Graphe de référence Argos Supervisor', () => {
   it('fournit des étapes stables avec une source et un garde-fou pour chaque scénario', () => {
     const ids = [...GRAPH_ORDER];
     expect(new Set(ids).size).toBe(9);

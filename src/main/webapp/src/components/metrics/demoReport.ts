@@ -61,14 +61,14 @@ export function reportHtml(snapshot: DemoReport): string {
   const forecastRows = snapshot.forecasts.map(f =>
     `<tr><td>${escapeHtml(f.metricId)}</td><td>${escapeHtml(f.state)}</td><td>${escapeHtml(f.strategy ?? '—')}</td><td>${f.predictedPoints.length}</td></tr>`).join('');
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>KafkaExplorer Forecast Demo report</title>
+<title>Argos Explorer Forecast Demo report</title>
 <style>body{font:15px system-ui,sans-serif;max-width:1000px;margin:40px auto;padding:0 20px;color:#263142;background:#f5f7fb}
 h1{font-size:30px}h2{margin-top:32px}p{color:#53617a}strong{color:#1c3155}
 table{border-collapse:collapse;width:100%;background:white;border-radius:12px;overflow:hidden}
 th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}th{background:#e8edf6}
 .summary{display:flex;gap:16px;flex-wrap:wrap}.summary div{background:white;padding:18px;border-radius:12px;flex:1}
 small{color:#68748a}</style>
-<h1>KafkaExplorer · Forecast Demo</h1><p>Snapshot generated ${escapeHtml(snapshot.generatedAt)} · Scenario: <strong>${escapeHtml(snapshot.scenario)}</strong></p>
+<h1>Argos Explorer · Forecast Demo</h1><p>Snapshot generated ${escapeHtml(snapshot.generatedAt)} · Scenario: <strong>${escapeHtml(snapshot.scenario)}</strong></p>
 <div class="summary"><div><strong>${snapshot.summary.metrics}</strong><p>Live metrics</p></div>
 <div><strong>${snapshot.summary.forecastsReady}</strong><p>Ready TimesFM forecasts</p></div>
 <div><strong>${snapshot.summary.forecastsTotal}</strong><p>Forecast series</p></div></div>

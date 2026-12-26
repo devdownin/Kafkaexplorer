@@ -1,6 +1,6 @@
-# Contributing to Kafka SQL Explorer
+# Contributing to Argos Explorer
 
-Thank you for your interest in Kafka SQL Explorer! We welcome contributions from the community.
+Thank you for your interest in Argos Explorer! We welcome contributions from the community.
 
 By participating in this project you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -262,7 +262,7 @@ Every Java, TypeScript and TSX source file starts with:
 
 ## Licence
 
-By contributing to Kafka SQL Explorer, you agree that your contributions will be licensed under
+By contributing to Argos Explorer, you agree that your contributions will be licensed under
 the GNU Affero General Public License, Version 3.0.
 
 ## Verifying the OpenRouter contract against the live API

@@ -1488,7 +1488,7 @@ export interface McpSurfaceView {
   description: string | null;
 }
 
-/** Immutable Agent Skills shipped in KafkaExplorer's application package. */
+/** Immutable Agent Skills shipped in Argos Explorer's application package. */
 export interface McpSkillView {
   name: string;
   description: string;

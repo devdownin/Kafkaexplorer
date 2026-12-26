@@ -2,7 +2,7 @@
 
 > **Objectif.** Choisir la bonne primitive (Skill, Tool, Resource ou Prompt), orchestrer
 > des appels vérifiables, et comprendre le trajet d’une requête entre
-> [Kex-anHarness](https://github.com/devdownin/Kex-anHarness) et KafkaExplorer.
+> [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) et Argos Explorer.
 
 **Parcours interactif dans l’application :** ouvrez **MCP → MCP Guide**, route
 `/mcp/guide`. La visualisation permet de sélectionner les scénarios « Incident »,
@@ -50,7 +50,7 @@ vers Kafka, sans jeton d’accès et sans fausse télémétrie**.
 
 ## 1. Quel concept employer ?
 
-| Primitive | Responsabilité | Exemple KafkaExplorer | Quand |
+| Primitive | Responsabilité | Exemple Argos Explorer | Quand |
 | --- | --- | --- | --- |
 | **Skill** | Décrit une procédure complète avec préconditions, étapes, garde-fous et acceptation | `kafka-incident-triage` | Enquête multi-étapes, analyse de données, release |
 | **Tool** | Exécute une action ou une mesure délimitée, sous les droits du serveur | `kex_trace_key`, `kex_consumer_lag` | Lire un état réel ou produire un calcul borné |
@@ -61,23 +61,23 @@ vers Kafka, sans jeton d’accès et sans fausse télémétrie**.
 Il ne remplace ni le service métier ni la politique d’autorisation. Un Skill peut appeler
 plusieurs Tools, mais il **n’accorde jamais de droits supplémentaires**.
 
-## 2. Graphe d’appel de référence : Kex-anHarness → KafkaExplorer
+## 2. Graphe d’appel de référence : Argos Supervisor → Argos Explorer
 
 Reconstruction pédagogique à partir de la
-[séquence publiée par Kex-anHarness](https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md),
+[séquence publiée par Argos Supervisor](https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md),
 des [règles d’invocation](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TOOL-CONTROLS.md)
-et des [adaptateurs MCP KafkaExplorer](notes/mcp-server.md).
+et des [adaptateurs MCP Argos Explorer](notes/mcp-server.md).
 
 ```mermaid
 flowchart TD
     U["Utilisateur · demande bornée"]
-    API["Kex-anHarness · AgentController / auth"]
+    API["Argos Supervisor · AgentController / auth"]
     AG["AgentService → ChatClient · sélection"]
     G["RecordingToolCallbackProvider + politiques"]
     C["McpSyncClient · transport streamable HTTP"]
-    S["KafkaExplorer MCP · contrôle scope et budgets"]
+    S["Argos Explorer MCP · contrôle scope et budgets"]
     T["kex_trace_key / autres Tools"]
-    K["Services KafkaExplorer → Kafka"]
+    K["Services Argos Explorer → Kafka"]
     E["ToolResult · Measured + Coverage"]
     R["ChatClient → synthèse sourcée"]
     U --> API --> AG --> G --> C --> S --> T --> K
@@ -87,8 +87,8 @@ flowchart TD
     G -. "refus avant invocation" .-> R
 ```
 
-Les deux couches de politique s’additionnent : Kex-anHarness filtre les outils
-qu’il présente au modèle et les arguments transmis ; KafkaExplorer applique
+Les deux couches de politique s’additionnent : Argos Supervisor filtre les outils
+qu’il présente au modèle et les arguments transmis ; Argos Explorer applique
 ensuite son propre contrôle de périmètre, sa lecture seule, ses plafonds et
 le masquage de données. Le premier filtre n’annule pas le second.
 
@@ -125,16 +125,16 @@ enregistrés.
 
 ### C. Découverte d’un Skill
 
-1. Côté KafkaExplorer, lire la ressource `kex://skills` pour obtenir les URI
+1. Côté Argos Explorer, lire la ressource `kex://skills` pour obtenir les URI
    `skill://{name}/SKILL.md` et les empreintes SHA-256.
 2. Lire une ressource `skill://…/SKILL.md` *par son nom publié*, puis vérifier
    l’empreinte sur les octets reçus.
 3. L’hôte/agent choisit ensuite s’il peut charger la procédure selon ses
    propres règles ; **lire ne signifie pas installer ou activer**.
-4. Kex-anHarness possède aussi ses propres compétences approuvées,
+4. Argos Supervisor possède aussi ses propres compétences approuvées,
    indexées et accessibles par `read_skill`. C’est **un système distinct** :
-   n’affirmez pas que Kex importe automatiquement les SKILL.md distants.
-   Voir [skills approuvés chez Kex](https://github.com/devdownin/Kex-anHarness/blob/main/docs/GOVERNED-GENERAL-AGENT.md).
+   n’affirmez pas qu'Argos Supervisor importe automatiquement les SKILL.md distants.
+   Voir [skills approuvés chez Argos Supervisor](https://github.com/devdownin/Kex-anHarness/blob/main/docs/GOVERNED-GENERAL-AGENT.md).
 
 La distribution via Resources ne signifie pas encore support natif de
 `skills/list` / `skills/get` ; voir [le contrat actuel](mcp-skills.md).
@@ -147,7 +147,7 @@ La distribution via Resources ne signifie pas encore support natif de
 | Utiliser un Tool pour obtenir une mesure actuelle | Inventer une mesure depuis une réponse générée |
 | Lire une Resource de contexte versionné | Faire d’une Resource une API d’action cachée |
 | Utiliser un Prompt pour structurer la demande | Cacher des règles critiques dans un prompt |
-| Garder les contrôles Kex **et** ceux de KafkaExplorer | Contourner un refus ou élargir le scope |
+| Garder les contrôles Argos Supervisor **et** ceux d'Argos Explorer | Contourner un refus ou élargir le scope |
 | Signaler toute lecture partielle ou valeur inconnue | Convertir `UNKNOWN` en `0` |
 | Reprendre une mesure pour vérifier la résolution | Confondre « appel accepté » et « objectif atteint » |
 
@@ -162,12 +162,12 @@ La distribution via Resources ne signifie pas encore support natif de
 
 ## 5. Prolonger l’apprentissage
 
-- [Page MCP et Skills de KafkaExplorer](mcp-skills.md)
-- [Spécification MCP KafkaExplorer](../SPEC-MCP.md)
-- [Architecture de Kex-anHarness](https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md)
-- [Contrôles d’outils de Kex-anHarness](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TOOL-CONTROLS.md)
-- [Compétences revues de Kex-anHarness](https://github.com/devdownin/Kex-anHarness/blob/main/docs/GOVERNED-GENERAL-AGENT.md)
-- [Évaluations d’agent de Kex-anHarness](https://github.com/devdownin/Kex-anHarness/blob/main/docs/AGENT-EVALUATIONS.md)
+- [Page MCP et Skills d'Argos Explorer](mcp-skills.md)
+- [Spécification MCP Argos Explorer](../SPEC-MCP.md)
+- [Architecture d'Argos Supervisor](https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md)
+- [Contrôles d’outils d'Argos Supervisor](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TOOL-CONTROLS.md)
+- [Compétences revues d'Argos Supervisor](https://github.com/devdownin/Kex-anHarness/blob/main/docs/GOVERNED-GENERAL-AGENT.md)
+- [Évaluations d’agent d'Argos Supervisor](https://github.com/devdownin/Kex-anHarness/blob/main/docs/AGENT-EVALUATIONS.md)
 
 > **Sécurité.** Cette documentation décrit des parcours. Elle n’exécute aucune
 > mesure Kafka, n’ouvre pas les connexions MCP et ne contient pas de token.

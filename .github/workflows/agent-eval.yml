@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      # The Kafka Explorer stack under test: built from this checkout, MCP on.
+      # The Argos Explorer stack under test: built from this checkout, MCP on.
       BASE_STACK: -f docker-compose.yml -f compose/mcp.yml
       # SpectraLLM's chat server only — its Kafka and Explorer would publish the same ports.
       SPECTRA_STACK: -f compose/spectra-hub.yml -f compose/spectra-hub.agent-eval.yml

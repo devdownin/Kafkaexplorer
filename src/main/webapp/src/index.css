@@ -4,7 +4,7 @@
 @config '../tailwind.config.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Kafka Explorer — Spatial design system (light / dark)
+   Argos Explorer — Spatial design system (light / dark)
 
    One pass, one definition per selector: every colour comes from
    `spatial-tokens.css`, so a theme differs by its tokens and never by a

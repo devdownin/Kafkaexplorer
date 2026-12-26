@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Kafka Explorer — Design System (aligné sur Spectra)
+   Argos Explorer — Design System (aligné sur Spectra)
    Thèmes adaptatifs clair/sombre : tokens RGB sémantiques + accent indigo,
    violet en secondaire. Les tokens (nommage Material-like) sont partagés avec
    Spectra : changer une valeur ici rethème toute l'application.

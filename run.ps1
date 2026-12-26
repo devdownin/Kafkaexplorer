@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Windows launcher for KafkaExplorer + Kafka + PostgreSQL + TimesFM.
+# Windows launcher for Argos Explorer + Kafka + PostgreSQL + TimesFM.
 # Docker Desktop (Compose v2) is the only required installation.
 [CmdletBinding()]
 param(
@@ -116,12 +116,12 @@ try {
         '-f', 'compose/forecasts.yml')
     switch ($Command) {
         'up' {
-            Write-Host 'Starting KafkaExplorer, Kafka, PostgreSQL and TimesFM (Docker Compose).'
+            Write-Host 'Starting Argos Explorer, Kafka, PostgreSQL and TimesFM (Docker Compose).'
             Write-Host 'First start downloads the pinned TimesFM model; budget 4 CPUs / 8 GiB for TimesFM.'
             Invoke-Compose -Arguments @('config', '--quiet')
             Invoke-Compose -Arguments @('up', '-d', '--build')
             # The mounted approval YAML is read at startup; a later edit requires restart.
-            Write-Host "KafkaExplorer: http://localhost:$($env:EXPLORER_PORT)"
+            Write-Host "Argos Explorer: http://localhost:$($env:EXPLORER_PORT)"
             Write-Host 'Metrics -> Prepare a forecast. History must accumulate before a prediction is available.'
             Write-Host 'Status: run.bat ps    Logs: run.bat logs explorer timesfm forecast-postgres'
         }

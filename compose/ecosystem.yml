@@ -1,4 +1,4 @@
-# Overlay: the three projects together — Kafka SQL Explorer, SpectraLLM and the Kex-anHarness
+# Overlay: the three projects together — Argos Explorer, SpectraLLM and the Argos Supervisor
 # agent — from published images, nothing built.
 #
 #     docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
@@ -7,8 +7,8 @@
 #       -f compose/ecosystem.yml up -d
 #
 # Ports — the plan the three READMEs share, so the stacks can also run side by side:
-#   Kafka SQL Explorer ...... http://localhost:8080   (UI, REST API, /mcp)
-#   Kex-anHarness ........... http://localhost:8081   (Control Center, /api/agent)
+#   Argos Explorer ......... http://localhost:8080   (UI, REST API, /mcp)
+#   Argos Supervisor ....... http://localhost:8081   (Control Center, /api/agent)
 #   SpectraLLM UI ........... http://localhost:8088
 #   SpectraLLM API .......... http://localhost:8089   (/mcp, Swagger)
 #   Kafka (from the host) ... localhost:9092
@@ -18,7 +18,7 @@
 # SPECTRA_API_KEY. The key below defaults to the same published development value, so the two
 # agree when neither is set; export one value for both before anyone else can reach the stack.
 #
-# THE AGENT'S MODEL IS NOT IN THIS STACK. Kex-anHarness calls a hosted model — Anthropic by
+# THE AGENT'S MODEL IS NOT IN THIS STACK. Argos Supervisor calls a hosted model — Anthropic by
 # default, OpenRouter with KEX_AGENT_LLM_PROVIDER=openai — and starts DEGRADED, saying so, when
 # the key is missing: the Control Center, the MCP catalogue and the supervision views still
 # answer. SpectraLLM's llama.cpp server is not offered as a substitute here: a 7B model on CPU is
@@ -102,25 +102,25 @@ services:
       KEX_AGENT_SUPERVISION_PROCESSES_0_NAME: Réception des commandes
       KEX_AGENT_SUPERVISION_PROCESSES_0_DESCRIPTION: Commandes reçues du site, lues par le traitement
       KEX_AGENT_SUPERVISION_PROCESSES_0_HINT: topics [demo.orders.1.received], consumer group demo.orders.processor
-      KEX_AGENT_SUPERVISION_PROCESSES_0_LINKS_0_LABEL: Topic dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_0_LINKS_0_LABEL: Topic dans Argos Explorer
       KEX_AGENT_SUPERVISION_PROCESSES_0_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/topic/demo.orders.1.received
       KEX_AGENT_SUPERVISION_PROCESSES_1_ID: order-reporting
       KEX_AGENT_SUPERVISION_PROCESSES_1_NAME: Reporting des commandes
       KEX_AGENT_SUPERVISION_PROCESSES_1_DESCRIPTION: Le reporting lit les mêmes commandes, à son rythme
       KEX_AGENT_SUPERVISION_PROCESSES_1_HINT: topics [demo.orders.1.received], consumer group demo.orders.reporting
-      KEX_AGENT_SUPERVISION_PROCESSES_1_LINKS_0_LABEL: Topic dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_1_LINKS_0_LABEL: Topic dans Argos Explorer
       KEX_AGENT_SUPERVISION_PROCESSES_1_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/topic/demo.orders.1.received
       KEX_AGENT_SUPERVISION_PROCESSES_2_ID: order-validation
       KEX_AGENT_SUPERVISION_PROCESSES_2_NAME: Validation des commandes
       KEX_AGENT_SUPERVISION_PROCESSES_2_DESCRIPTION: Commandes validées, rejouées puis mises en rejet
       KEX_AGENT_SUPERVISION_PROCESSES_2_HINT: topics [demo.orders.2.validated, demo.orders.2.retry.5m, demo.orders.2.dlt], dead-letter topic demo.orders.2.dlt for source topic demo.orders.1.received
-      KEX_AGENT_SUPERVISION_PROCESSES_2_LINKS_0_LABEL: Rejets dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_2_LINKS_0_LABEL: Rejets dans Argos Explorer
       KEX_AGENT_SUPERVISION_PROCESSES_2_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/dead-letter
       KEX_AGENT_SUPERVISION_PROCESSES_3_ID: payments
       KEX_AGENT_SUPERVISION_PROCESSES_3_NAME: Paiements
       KEX_AGENT_SUPERVISION_PROCESSES_3_DESCRIPTION: Paiements autorisés puis encaissés, corrélés aux commandes par en-tête
       KEX_AGENT_SUPERVISION_PROCESSES_3_HINT: topics [demo.payments.authorized, demo.payments.captured], dead-letter topic demo.payments.dlq for source topic demo.payments.authorized
-      KEX_AGENT_SUPERVISION_PROCESSES_3_LINKS_0_LABEL: Topic dans Kafka SQL Explorer
+      KEX_AGENT_SUPERVISION_PROCESSES_3_LINKS_0_LABEL: Topic dans Argos Explorer
       KEX_AGENT_SUPERVISION_PROCESSES_3_LINKS_0_URL: http://localhost:${EXPLORER_PORT:-8080}/topic/demo.payments.authorized
     volumes:
       - agent_state:/var/lib/kex

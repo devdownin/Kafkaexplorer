@@ -6,7 +6,7 @@ description: Diagnose a Kafka incident with bounded MCP reads, evidence, and com
 # Kafka incident triage
 
 Use when a consumer is behind, messages are missing, a DLQ is growing, or a business process is stuck.
-Requires a connected KafkaExplorer MCP server. **Read-only; do not invoke mutating tools.**
+Requires a connected Argos Explorer MCP server. **Read-only; do not invoke mutating tools.**
 
 ## Procedure
 

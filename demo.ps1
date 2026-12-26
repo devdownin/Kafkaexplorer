@@ -2,9 +2,9 @@
 # Copyright (C) 2026 Kafka Explorer Contributors
 #
 # demo.ps1 - the Windows 11 twin of demo.sh: the whole suite in one command. Kafka (KRaft) + demo
-# topics, Schema Registry + Avro topics, Kafka Explorer (MCP on, read-only), TimesFM forecasting
+# topics, Schema Registry + Avro topics, Argos Explorer (MCP on, read-only), TimesFM forecasting
 # + PostgreSQL history, SpectraLLM (local llama.cpp model, MCP on, indexing the demo topics) and
-# the Kex-anHarness agent - the Explorer and the agent on OpenRouter. compose/demo.yml says how
+# the Argos Supervisor agent - the Explorer and the agent on OpenRouter. compose/demo.yml says how
 # the files are layered; this script layers them exactly as demo.sh does.
 #
 #   $env:OPENROUTER_API_KEY = 'sk-or-...'; .\demo.cmd          # build, start, wait, print the endpoints
@@ -18,7 +18,7 @@
 #
 # -Forecast (DEMO_MODE=forecast) is the stack the forecast demo needs and nothing else: Kafka and the
 # demo topics, Schema Registry, the Explorer with MCP, PostgreSQL, TimesFM, the live traffic and its
-# seeded history (compose/demo-forecast.yml), and the Kex-anHarness agent. No LLM key needed (the agent
+# seeded history (compose/demo-forecast.yml), and the Argos Supervisor agent. No LLM key needed (the agent
 # starts degraded without one), no SpectraLLM: every variable has a default, so `.\demo.cmd -Forecast`
 # is the whole command. Same as `./demo.sh --forecast`.
 #
@@ -41,7 +41,7 @@
 #
 # -KexPocket (DEMO_KEX_POCKET=true) builds the Kex Pocket Android 15+ client (github.com/devdownin/kex-pocket)
 # from its sibling checkout, KEX_POCKET_DIR (..\kex-pocket by default), using Gradle (prod flavor wired to the
-# local Kex-anHarness agent via adb reverse when the agent runs, or mock flavor otherwise) and installs/launches
+# local Argos Supervisor agent via adb reverse when the agent runs, or mock flavor otherwise) and installs/launches
 # it over ADB when an Android device or emulator is connected. Not with -Offline. Same as `./demo.sh --kex-pocket`.
 #
 # Precedence: environment variable > .env at the root > .forecast-stack/.env > default below.
@@ -180,7 +180,7 @@ function Start-Autoroutes {
     Wait-Http 'Autoroutes' "http://127.0.0.1:$($env:AUTOROUTES_PORT)/" 900 | Out-Null
     Write-Host @"
 Autoroutes ............ http://localhost:$($env:AUTOROUTES_PORT)   (backend http://localhost:$($env:AUTOROUTES_BACKEND_PORT))
-  Its topics in Kafka SQL Explorer: toll-events (simulated tolls), tra.* (live road traffic, Bison Fute)
+  Its topics in Argos Explorer: toll-events (simulated tolls), tra.* (live road traffic, Bison Fute)
   Logs: docker compose -p $($env:COMPOSE_PROJECT_NAME)-autoroutes logs -f collector
 "@
 }
@@ -287,7 +287,7 @@ function Start-KexPocket {
         else {
             Write-Host "Kex Pocket ............ Android ($flavor, $appId) launched on $device"
             if ($flavor -eq 'prod') {
-                Write-Host "  Wired to Kex-anHarness via adb reverse tcp:$agentPort -> http://127.0.0.1:$agentPort/"
+                Write-Host "  Wired to Argos Supervisor via adb reverse tcp:$agentPort -> http://127.0.0.1:$agentPort/"
             } else {
                 Write-Host "  Standalone mock flavor (APK: $apk)"
             }
@@ -374,7 +374,7 @@ if ($env:DEMO_PREBUILT -notin @('true', 'false')) { throw 'DEMO_PREBUILT must be
 $prebuilt = $env:DEMO_PREBUILT -eq 'true'
 $offline = $env:DEMO_OFFLINE -eq 'true'
 if ($prebuilt) { $env:DEMO_PUBLISHED_IMAGE = 'true' }
-# The forecast demo loads the Kex-anHarness agent by default (no key needed: it starts degraded
+# The forecast demo loads the Argos Supervisor agent by default (no key needed: it starts degraded
 # without one); -NoAgent / DEMO_AGENT=false drops it. -Offline keeps it off: its image is not baked.
 Set-Default DEMO_AGENT $(if ($forecastOnly -and -not $offline) { 'true' } else { 'false' })
 if ($env:DEMO_AGENT -notin @('true', 'false')) { throw 'DEMO_AGENT must be true or false.' }
@@ -639,7 +639,7 @@ function Start-Demo {
     }
     # The agent's bearer, before the long part (build, pulls): it is what the Control Center asks for.
     if (-not $forecastOnly -or $agentOn) {
-        Write-Host "Kex-anHarness bearer (KEX_AGENT_API_KEY): $($env:KEX_AGENT_API_KEY) -- http://localhost:$($env:KEX_AGENT_PORT)"
+        Write-Host "Argos Supervisor bearer (KEX_AGENT_API_KEY): $($env:KEX_AGENT_API_KEY) -- http://localhost:$($env:KEX_AGENT_PORT)"
     }
     if ((-not $forecastOnly -or $agentOn) -and -not $localLlm -and -not (Test-EnvSet 'OPENROUTER_API_KEY')) {
         Write-Warning ('OPENROUTER_API_KEY is empty - Process Mining answers without its LLM half and the ' +
@@ -666,25 +666,25 @@ function Start-Demo {
         Invoke-Compose up -d --build --remove-orphans
     }
 
-    $explorerReady = Wait-Http 'Kafka Explorer' "http://127.0.0.1:$($env:EXPLORER_PORT)/actuator/health" 900
+    $explorerReady = Wait-Http 'Argos Explorer' "http://127.0.0.1:$($env:EXPLORER_PORT)/actuator/health" 900
     # The server is healthy once the weights are loaded: until then the first answer of either app would
     # only queue. Informational, like SpectraLLM's wait below.
     if ($localLlm -and (-not $forecastOnly -or $agentOn)) {
         Wait-Http 'kex-llm' "http://127.0.0.1:$llmPort/health" 600 | Out-Null
     }
-    if ($forecastOnly -and -not $explorerReady) { throw 'Kafka Explorer did not become healthy. See: .\demo-forecast.cmd logs explorer timesfm' }
+    if ($forecastOnly -and -not $explorerReady) { throw 'Argos Explorer did not become healthy. See: .\demo-forecast.cmd logs explorer timesfm' }
     if ($forecastOnly) {
         Wait-ForecastReady
         $agentLine = 'LLM, agent, SpectraLLM  not started (-NoAgent / -Offline): nothing to configure'
         if ($agentOn) {
-            Wait-Http 'Kex-anHarness' "http://127.0.0.1:$($env:KEX_AGENT_PORT)/api/agent/mcp/servers" 300 `
+            Wait-Http 'Argos Supervisor' "http://127.0.0.1:$($env:KEX_AGENT_PORT)/api/agent/mcp/servers" 300 `
                 @{ Authorization = "Bearer $($env:KEX_AGENT_API_KEY)" } | Out-Null
-            $agentLine = "Kex-anHarness ......... http://localhost:$($env:KEX_AGENT_PORT)     (Bearer $($env:KEX_AGENT_API_KEY))`n" +
+            $agentLine = "Argos Supervisor ..... http://localhost:$($env:KEX_AGENT_PORT)     (Bearer $($env:KEX_AGENT_API_KEY))`n" +
                 "LLM ................... $llmLine; SpectraLLM not started"
         }
         Write-Host @"
 
-Kafka SQL Explorer .... http://localhost:$($env:EXPLORER_PORT)   -> Metrics
+Argos Explorer ....... http://localhost:$($env:EXPLORER_PORT)   -> Metrics
   MCP ................. http://localhost:$($env:EXPLORER_PORT)/mcp   (Bearer in .forecast-stack\.env or EXPLORER_MCP_AUTH_TOKEN)
 Schema Registry ....... http://localhost:$($env:SCHEMA_REGISTRY_PORT)
 Kafka ................. localhost:$($env:KAFKA_PORT)
@@ -700,7 +700,7 @@ The forecast demo: Metrics has five live metrics (demo.live.*: orders, requests,
 "@
         return
     }
-    Wait-Http 'Kex-anHarness' "http://127.0.0.1:$($env:KEX_AGENT_PORT)/api/agent/mcp/servers" 300 `
+    Wait-Http 'Argos Supervisor' "http://127.0.0.1:$($env:KEX_AGENT_PORT)/api/agent/mcp/servers" 300 `
         @{ Authorization = "Bearer $($env:KEX_AGENT_API_KEY)" } | Out-Null
     # spectra-api waits for the embedding model and the demo seed; its chat answers once llm-chat
     # has its weights, which `.\demo.cmd logs spectra-models llm-chat` follows.
@@ -716,9 +716,9 @@ The forecast demo: Metrics has five live metrics (demo.live.*: orders, requests,
     }
     Write-Host @"
 
-Kafka SQL Explorer .... http://localhost:$($env:EXPLORER_PORT)
+Argos Explorer ....... http://localhost:$($env:EXPLORER_PORT)
   MCP ................. http://localhost:$($env:EXPLORER_PORT)/mcp   (Bearer in .forecast-stack\.env or EXPLORER_MCP_AUTH_TOKEN)
-Kex-anHarness ......... http://localhost:$($env:KEX_AGENT_PORT)     (Bearer $($env:KEX_AGENT_API_KEY))
+Argos Supervisor ..... http://localhost:$($env:KEX_AGENT_PORT)     (Bearer $($env:KEX_AGENT_API_KEY))
 $spectra
 Schema Registry ....... http://localhost:$($env:SCHEMA_REGISTRY_PORT)
 Kafka ................. localhost:$($env:KAFKA_PORT)

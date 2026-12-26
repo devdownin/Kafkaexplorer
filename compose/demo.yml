@@ -1,5 +1,5 @@
 # Overlay: the complete demo — the Explorer with every module on, SpectraLLM, and the
-# Kex-anHarness agent, the Explorer and the agent on a hosted model through OpenRouter.
+# Argos Supervisor agent, the Explorer and the agent on a hosted model through OpenRouter.
 # `./demo.sh` is the way to run it; it layers, in this order:
 #
 #     docker-compose.yml  compose/schema-registry.yml  compose/mcp.yml  compose/forecasts.yml
@@ -9,8 +9,8 @@
 # and prepares the forecast credentials those files need (bin/forecast-stack.sh --prepare-only).
 #
 # Ports — the shared plan, plus the one this stack adds:
-#   Kafka SQL Explorer ...... http://localhost:8080   (UI, REST API, /mcp)
-#   Kex-anHarness ........... http://localhost:8081   (Control Center, /api/agent)
+#   Argos Explorer ......... http://localhost:8080   (UI, REST API, /mcp)
+#   Argos Supervisor ....... http://localhost:8081   (Control Center, /api/agent)
 #   SpectraLLM UI ........... http://localhost:8088
 #   SpectraLLM API .......... http://localhost:8089   (/mcp, Swagger)
 #   Schema Registry ......... http://localhost:8085   (8081 is the agent's — demo.sh moves it)

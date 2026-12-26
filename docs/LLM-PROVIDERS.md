@@ -1,6 +1,6 @@
 # LLM Provider Guide (Process Mining)
 
-Kafka SQL Explorer's AI-assisted auditing works with cloud **and** fully local LLMs. Pick the option that matches your constraints — everything is also editable live from the **Config** page, which includes a **Test LLM** button to verify connectivity.
+Argos Explorer's AI-assisted auditing works with cloud **and** fully local LLMs. Pick the option that matches your constraints — everything is also editable live from the **Config** page, which includes a **Test LLM** button to verify connectivity.
 
 **The default is Option A, OpenRouter**, which is a *hosted* endpoint: the message digests Process
 Mining builds leave your machine. If that is not acceptable, Option C and Option D keep everything
@@ -275,7 +275,7 @@ to LM Studio's context slider.
 
 ## Option D: SpectraLLM (local, private, domain-tuned)
 Audit Kafka exchanges with a self-hosted [SpectraLLM](https://github.com/devdownin/SpectraLLM)
-instance — a fully local RAG + fine-tuning platform. Kafka Explorer calls SpectraLLM's
+instance — a fully local RAG + fine-tuning platform. Argos Explorer calls SpectraLLM's
 `POST /api/query` endpoint; no API key leaves your network.
 ```yaml
 claude:
@@ -292,7 +292,7 @@ When RAG is enabled, the Process Mining results show an **Evidence — cited sou
 the corpus passages SpectraLLM grounded the audit on (with source file and relevance score),
 turning each verdict into something verifiable.
 
-**Combined stack, nothing built** — Kafka (with demo topics) + Kafka Explorer + a full local
+**Combined stack, nothing built** — Kafka (with demo topics) + Argos Explorer + a full local
 SpectraLLM instance, all from the images both projects publish under `compagnonsdudev`. No
 SpectraLLM checkout, no Maven, no npm. It does need **this** repository, whose demo seeder and
 three service entrypoints the stack mounts:
@@ -379,7 +379,7 @@ timeout. `qwen2.5-coder:7b` was the weakest on the assistant's questions (68 %, 
 *Reviewed 2026-12-25. All of these are Apache 2.0.*
 
 **By default, on a CPU** (16 GB of RAM, no GPU): **Qwen3.5-4B** (Q4_K_M, ~3 GB), one model for the
-Explorer and for the Kex-anHarness agent. It is the default of `compose/llama-cpp.yml`, `compose/local-ai.yml`, `setup-llm.sh` / `setup-llm.ps1` and the agent's
+Explorer and for the Argos Supervisor agent. It is the default of `compose/llama-cpp.yml`, `compose/local-ai.yml`, `setup-llm.sh` / `setup-llm.ps1` and the agent's
 `ollama` profile.
 
 **What is measured here and what is not.** Qwen3.5-4B has not been through this repository's evals yet.
@@ -398,7 +398,7 @@ llama-server -hf ggml-org/Qwen3.5-4B-GGUF:Q4_K_M --alias qwen3.5-4b --port 8083 
 This window is 32 768 because an agent sends every tool schema with each call; 16 384, the stacks' default,
 is enough for the Explorer alone. Measure on the machine that will serve:
 `MODELS="ggml-org/Qwen3.5-4B-GGUF:Q4_K_M" bin/llm-eval.sh`. That covers the Explorer; the agent's side is
-in Kex-anHarness (`docs/CONFIGURATION.md`).
+in Argos Supervisor (`docs/CONFIGURATION.md`).
 
 **Option: a GPU with 8 GB.** Qwen3.5-9B (Q4_K_M, 5.68 GB) can then serve both. The 9B scores 66.1 on
 BFCL-V4 against 50.3 for the 4B. That it fits in 8 GB with this window is an estimate, not a run: out of

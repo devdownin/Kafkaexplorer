@@ -31,7 +31,7 @@ The endpoint is disabled (404) in regular deployments, validates a fixed allowli
 rejects cross-origin browser writes and never runs shell commands. The demo binds
 its UI to loopback by default; do not expose demo control on a public host.
 
-**Published-image note:** this UI and API require a KafkaExplorer image built from
+**Published-image note:** this UI and API require an Argos Explorer image built from
 this change or a subsequent published release. The no-build demo now follows
 `compagnonsdudev/kafkaexplorer:latest` by default; the Control Center appears
 once that moving tag includes the merged P2 change. Until then, CLI scenario control
@@ -66,7 +66,7 @@ never implied to be actual observations.
 The responsive layout supports narrow 320 px screens and touch, uses keyboard-reachable
 buttons with focus rings and accessible status messages, and avoids motion-dependent
 feedback. If the viewer prefers reduced motion, scrolling to metrics is immediate.
-The visual surfaces use KafkaExplorer's theme tokens instead of hard-coded colors.
+The visual surfaces use Argos Explorer's theme tokens instead of hard-coded colors.
 
 ## No-build forecast demo (published images)
 
@@ -189,7 +189,7 @@ source-build demo; its forecast-only mode now also waits for full forecast readi
 
 **Start it with nothing to configure:** `./demo.sh --forecast` (Windows: `.\demo.cmd -Forecast`). That is the
 stack this demo needs and nothing else — Kafka and the demo topics, Schema Registry, the Explorer with MCP,
-PostgreSQL, TimesFM, the live traffic and its seeded history, and the Kex-anHarness agent (on
+PostgreSQL, TimesFM, the live traffic and its seeded history, and the Argos Supervisor agent (on
 http://localhost:8081, bearer `KEX_AGENT_API_KEY` generated in `.forecast-stack/.env` and printed at the end, reading the Explorer's MCP with the generated token) — with
 every variable defaulted: no LLM key (the agent starts degraded until `OPENROUTER_API_KEY` is set), no SpectraLLM
 weights. `--no-agent` (`-NoAgent`, `DEMO_AGENT=false`) drops the agent; `--offline` never starts it, its image

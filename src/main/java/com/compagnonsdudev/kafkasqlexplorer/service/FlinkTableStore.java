@@ -212,7 +212,7 @@ public class FlinkTableStore {
         try {
             ObjectNode root = mapper.createObjectNode();
             root.put("version", FORMAT_VERSION);
-            root.put("comment", "CREATE TABLE statements executed in the Kafka Explorer SQL editor, "
+            root.put("comment", "CREATE TABLE statements executed in the Argos Explorer SQL editor, "
                 + "replayed into Flink at startup. Tables auto-registered from a Kafka topic are "
                 + "not here: they are re-derived on demand.");
             ArrayNode array = root.putArray("tables");

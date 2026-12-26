@@ -20,7 +20,7 @@ Use when a producer or consumer contract may have changed, or when assessing a p
 2. Normalize the approved baseline and observed candidate into a field matrix: path, primitive/logical type, optionality/nullability, default, enum/domain and evidence. Mark nested unions, tombstones, numeric promotions and logical types as uncertain unless the actual schema is available.
 3. Identify observed additions, removals, type shifts, nullability changes, field renames and changes in apparent encoding. Treat absence from a sample as **not observed**, not deleted. Keep the sample's collection time and provenance.
 4. Classify each change as `observed drift`, `potential compatibility risk`, `unverified` or `no difference observed in sample`. Do not assert BACKWARD/FORWARD/FULL compatibility from inferred JSON fields.
-5. If an authorized Schema Registry client and its **actual compatibility-check API** are available outside this skill, request a read-only registry check against the correct subject/version/mode; attach its result. KafkaExplorer's `kex_infer_schema` alone is not a substitute. Never claim the registry was queried unless evidence exists.
+5. If an authorized Schema Registry client and its **actual compatibility-check API** are available outside this skill, request a read-only registry check against the correct subject/version/mode; attach its result. Argos Explorer's `kex_infer_schema` alone is not a substitute. Never claim the registry was queried unless evidence exists.
 6. Propose consumer/producer contract tests, staged rollout, dual-read or migration windows and rollback. Identify any required explicit approval; do not publish or register a new schema.
 
 ## Output contract
