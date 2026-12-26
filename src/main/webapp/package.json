@@ -29,7 +29,6 @@
     "@monaco-editor/react": "^4.6.0",
     "axios": "^1.22.0",
     "clsx": "^2.1.0",
-    "lucide-react": "^1.94.0",
     "material-symbols": "^0.51.0",
     "mermaid": "^13.0.0",
     "monaco-editor": "^0.58.0",

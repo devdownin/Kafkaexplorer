@@ -31,9 +31,13 @@ export const useConfirm = (): ConfirmFn => useContext(ConfirmContext);
  *   const confirm = useConfirm();
  *   if (await confirm({ title: 'Kill job?', tone: 'danger' })) { … }
  *
- * Un seul dialogue est rendu à la fois ; Échap et le fond annulent, le bouton
- * de confirmation reçoit le focus à l'ouverture, et le focus est restauré à la
- * fermeture (accessibilité clavier).
+ * Un seul dialogue est rendu à la fois ; Échap et le fond annulent, et le focus est
+ * restauré à la fermeture (accessibilité clavier). À l'ouverture il va à l'issue sans
+ * danger : l'abandon pour une action destructive, la confirmation sinon.
+ *
+ * **Entrée n'est pas écoutée ici**, et c'est la correction d'un défaut : un écouteur global
+ * confirmait quel que soit le bouton qui avait le focus, donc Tab jusqu'à « Cancel » puis
+ * Entrée supprimait. Le navigateur active déjà le bouton qui a le focus, et lui seul.
  *
  * Le dialogue est la *carte*, pas le voile : `role="dialog"` portait sur le conteneur
  * `fixed inset-0`, donc l'élément annoncé comme dialogue faisait tout l'écran alors que
@@ -58,6 +62,7 @@ export const useConfirm = (): ConfirmFn => useContext(ConfirmContext);
 export const ConfirmProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolverRef = useRef<((value: boolean) => void) | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
@@ -77,10 +82,9 @@ export const ConfirmProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   useEffect(() => {
     if (!options) return;
-    confirmBtnRef.current?.focus();
+    (options.tone === 'danger' ? cancelBtnRef : confirmBtnRef).current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); settle(false); }
-      if (e.key === 'Enter') { e.preventDefault(); settle(true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -115,7 +119,7 @@ export const ConfirmProvider: FC<{ children: ReactNode }> = ({ children }) => {
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 mt-5">
-              <Button variant="ghost" onClick={() => settle(false)}>{options.cancelLabel ?? 'Cancel'}</Button>
+              <Button ref={cancelBtnRef} variant="ghost" onClick={() => settle(false)}>{options.cancelLabel ?? 'Cancel'}</Button>
               <Button ref={confirmBtnRef} variant={danger ? 'danger' : 'primary'} onClick={() => settle(true)}>
                 {options.confirmLabel ?? 'Confirm'}
               </Button>
