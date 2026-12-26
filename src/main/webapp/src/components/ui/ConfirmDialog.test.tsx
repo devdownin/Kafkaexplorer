@@ -113,4 +113,33 @@ describe('ConfirmDialog / useConfirm', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(false));
   });
+
+  /*
+   * Un écouteur global confirmait sur Entrée quel que soit le bouton focalisé : Tab jusqu'à
+   * « Cancel » puis Entrée supprimait. Entrée appartient au bouton qui a le focus.
+   */
+  it('does not confirm when Enter is pressed on the cancel button', async () => {
+    const onResult = vi.fn();
+    setup(onResult);
+    await userEvent.click(screen.getByRole('button', { name: 'trigger' }));
+
+    // Action destructive : l'issue sans danger a le focus dès l'ouverture.
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(false));
+    expect(onResult).not.toHaveBeenCalledWith(true);
+  });
+
+  it('confirms when Enter is pressed on the confirm button', async () => {
+    const onResult = vi.fn();
+    setup(onResult);
+    await userEvent.click(screen.getByRole('button', { name: 'trigger' }));
+    await screen.findByRole('dialog');
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(true));
+  });
 });

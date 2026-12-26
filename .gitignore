@@ -46,6 +46,7 @@ Thumbs.db
 # Frontend build artifacts
 src/main/resources/static/assets/
 src/main/resources/static/index.html
+src/main/resources/static/favicon.svg
 
 # Node.js
 node_modules/

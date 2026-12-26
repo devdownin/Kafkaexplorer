@@ -5,7 +5,7 @@ rules that keep the pure modules testable. Read the entry for a page before chan
 
 ## The SPA
 
-The SPA lives in `src/main/webapp/src/`. Stack: React 19 + TypeScript + Vite + Tailwind, Monaco (SQL editor), Recharts (metric charts), Mermaid (process-mining flowcharts), `lucide-react` + Material Symbols (icons), `axios` (API).
+The SPA lives in `src/main/webapp/src/`. Stack: React 19 + TypeScript + Vite + Tailwind, Monaco (SQL editor), Recharts (metric charts), Mermaid (process-mining flowcharts), Material Symbols (icons), `axios` (API).
 
 **App shell** — `App.tsx` wraps everything in `ToastProvider` + `ConfirmProvider`, renders the `Layout`, and defines the routes. **Pages are lazy-loaded** (`React.lazy` + `Suspense`, `ProgressBar` fallback) for code-splitting; unknown routes render a `NotFound` (404). `Layout` (`components/Layout.tsx`) is the shell: collapsible `Sidebar` (drawer on mobile) + `Header` + an internally-scrolling content viewport. It polls `/api/dashboard` every 30s for connection health and to feed global search (topics + Flink tables).
 
