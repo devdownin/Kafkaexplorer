@@ -1,6 +1,11 @@
 <div align="center">
 
-# ⚡ Argos Explorer
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/brand/explorer-dark.svg">
+  <img src="docs/img/brand/explorer.svg" alt="" width="96">
+</picture>
+
+# Argos Explorer
 
 ### See your Kafka. Query it like a database. Audit it with AI.
 

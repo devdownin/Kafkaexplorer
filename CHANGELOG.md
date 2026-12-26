@@ -23,6 +23,8 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Argos Explorer carries its icon from the Argos suite**, in a light and a dark version: sidebar, browser tab,
+  site, guide and READMEs. The site still showed the former name in its top bar; it no longer does.
 - **The documentation says where Argos Explorer sits in the Argos suite**: a section in both READMEs, and a line
   at the top of each guide, on Docker Hub and on the site, linking to the three other applications.
 - **Kafka SQL Explorer is now called Argos Explorer** (code `AS-EXP`), in the interface, the docs, the demo

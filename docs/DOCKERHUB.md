@@ -2,7 +2,7 @@
      Editing it: every link and image must be ABSOLUTE (it renders outside the repository),
      and docs/check-links.py enforces that. -->
 
-# ⚡ Argos Explorer
+# Argos Explorer
 
 ### See your Kafka. Query it like a database. Audit it with AI.
 

@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Guide visuel des Skills, Tools, Resources et Prompts MCP avec le graphe d'appel documenté d'Argos Supervisor vers Argos Explorer.">
   <title>Skills & Services MCP · Argos Explorer</title>
+  <link rel="icon" type="image/svg+xml" href="img/brand/explorer.svg">
   <style>
     :root {
       color-scheme: light dark; --bg:#f3f6fb; --ink:#1c293a; --muted:#4a5b70; --line:#c9d4e1;
@@ -26,7 +27,6 @@
     .header {position:sticky;top:0;z-index:20;background:var(--glass);backdrop-filter:blur(22px) saturate(160%);border-bottom:1px solid var(--line)}
     .header-inner {height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
     .brand {font-size:15px;font-weight:760;letter-spacing:-.02em;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
-    .brand-mark {display:grid;place-items:center;border-radius:11px;width:33px;height:33px;background:var(--soft);color:var(--brand)}
     .header-links {display:flex;gap:18px;font-size:12px;font-weight:650}
     .header-links a {text-decoration:none} .header-links a:hover {text-decoration:underline}
     .hero {padding:86px 0 74px}
@@ -128,7 +128,7 @@
 </head>
 <body>
   <header class="header"><div class="wrap header-inner">
-    <a href="index.html" class="brand"><span class="brand-mark" aria-hidden="true">◇</span> Argos Explorer <span style="color:var(--muted);font-weight:500">/ Guides</span></a>
+    <a href="index.html" class="brand"><picture><source media="(prefers-color-scheme: dark)" srcset="img/brand/explorer-dark.svg"><img src="img/brand/explorer.svg" alt="" width="33" height="33"></picture> Argos Explorer <span style="color:var(--muted);font-weight:500">/ Guides</span></a>
     <nav class="header-links" aria-label="Navigation"><a href="index.html">Accueil</a><a href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/mcp-skills-services-guide.md">Texte complet</a></nav>
   </div></header>
 
