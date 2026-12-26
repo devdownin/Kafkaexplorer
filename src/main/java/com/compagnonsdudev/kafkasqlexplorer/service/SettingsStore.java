@@ -413,7 +413,7 @@ public class SettingsStore {
         ObjectNode root = MAPPER.createObjectNode();
         root.put("version", FORMAT_VERSION);
         root.put("savedAt", Instant.now().toString());
-        root.put("comment", "Written by the Kafka Explorer Settings page. Values here override "
+        root.put("comment", "Written by the Argos Explorer Settings page. Values here override "
             + "application.yml at startup, and are themselves overridden by environment variables.");
         ObjectNode settings = root.putObject("settings");
         values.forEach(settings::put);

@@ -28,7 +28,7 @@ Three checks, all offline, all on facts already in the repository.
 
 5. **The sibling projects' pins say one thing each.** SpectraLLM (`spectrallm` and
    `spectrallm-frontend`, which are built from one commit and only ever tested together) and the
-   Kex-anHarness agent (`kex-agent-ai`) are pinned by hand like the Explorer is, and nothing
+   Argos Supervisor agent (`kex-agent-ai`) are pinned by hand like the Explorer is, and nothing
    bumps them: no release of theirs opens a pull request here. Offline, every reference to one
    of them must carry the same tag; with `--published`, that tag must not be behind Docker Hub.
    SpectraLLM 0.11.0 was published while the hub stack went on pulling 0.10.0, and nothing said
@@ -171,10 +171,10 @@ DOCKER_HUB_TAGS = ("https://hub.docker.com/v2/repositories/"
 # and frontend are built from one commit and tested only together.
 SIBLINGS = {
     "SpectraLLM": ("spectrallm", "spectrallm-frontend"),
-    "Kex-anHarness": ("kex-agent-ai",),
+    "Argos Supervisor": ("kex-agent-ai",),
 }
 # The variable each sibling's pin is written as, in the compose defaults and in .env.example.
-SIBLING_VARS = {"SpectraLLM": "SPECTRA_IMAGE_TAG", "Kex-anHarness": "KEX_AGENT_IMAGE_TAG"}
+SIBLING_VARS = {"SpectraLLM": "SPECTRA_IMAGE_TAG", "Argos Supervisor": "KEX_AGENT_IMAGE_TAG"}
 
 
 def bump_siblings() -> list[str]:

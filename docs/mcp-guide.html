@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Guide visuel des Skills, Tools, Resources et Prompts MCP avec le graphe d'appel documenté de Kex-anHarness vers KafkaExplorer.">
-  <title>Skills & Services MCP · KafkaExplorer</title>
+  <meta name="description" content="Guide visuel des Skills, Tools, Resources et Prompts MCP avec le graphe d'appel documenté d'Argos Supervisor vers Argos Explorer.">
+  <title>Skills & Services MCP · Argos Explorer</title>
   <style>
     :root {
       color-scheme: light dark; --bg:#f3f6fb; --ink:#1c293a; --muted:#4a5b70; --line:#c9d4e1;
@@ -128,7 +128,7 @@
 </head>
 <body>
   <header class="header"><div class="wrap header-inner">
-    <a href="index.html" class="brand"><span class="brand-mark" aria-hidden="true">◇</span> KafkaExplorer <span style="color:var(--muted);font-weight:500">/ Guides</span></a>
+    <a href="index.html" class="brand"><span class="brand-mark" aria-hidden="true">◇</span> Argos Explorer <span style="color:var(--muted);font-weight:500">/ Guides</span></a>
     <nav class="header-links" aria-label="Navigation"><a href="index.html">Accueil</a><a href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/mcp-skills-services-guide.md">Texte complet</a></nav>
   </div></header>
 
@@ -138,7 +138,7 @@
         <div class="eyebrow">Architecture agentique · Guide pédagogique</div>
         <h1>Skills &amp; Services <span style="color:var(--brand)">via MCP</span></h1>
         <p class="lead">Choisir la bonne primitive, comprendre comment l’agent orchestre ses appels,
-          et visualiser le trajet d’une preuve entre <strong>Kex-anHarness</strong> et <strong>KafkaExplorer</strong>.</p>
+          et visualiser le trajet d’une preuve entre <strong>Argos Supervisor</strong> et <strong>Argos Explorer</strong>.</p>
         <div class="actions"><a class="pill primary" href="#graphe">Explorer le graphe</a><a class="pill" href="#pratiques">Bonnes pratiques</a></div>
       </div>
       <div class="hero-proof" aria-label="Contenu du guide">
@@ -186,8 +186,8 @@
         Le zoom et les touches fléchées facilitent l’exploration sur grand écran ; sur mobile et tablette, les étapes deviennent une liste verticale.
         Copiez le lien pour partager exactement un scénario, une étape et un focus.</p>
       <p class="subhead">Architecture reconstituée depuis le
-        <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md">parcours de Kex-anHarness</a>
-        et les <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/notes/mcp-server.md">services KafkaExplorer</a>.
+        <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md">parcours d'Argos Supervisor</a>
+        et les <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/notes/mcp-server.md">services Argos Explorer</a>.
         Cliquez sur les nœuds ou parcourez-les au clavier : les garanties de chaque étape apparaissent sous le graphe.</p>
       <div class="panel">
         <div class="panel-head"><strong>Explorateur d’architecture</strong><span>Vue de référence · pas une trace d’exécution</span></div>
@@ -228,9 +228,9 @@
           <div class="graph-wrap" id="graph-wrap">
           <div class="graph" id="graph-canvas">
             <span class="lane" style="left:28px">Demande</span>
-            <span class="lane" style="left:260px">Kex-anHarness · agent et gouvernance</span>
+            <span class="lane" style="left:260px">Argos Supervisor · agent et gouvernance</span>
             <span class="lane" style="left:925px">Client MCP</span>
-            <span class="lane" style="left:1145px">KafkaExplorer</span>
+            <span class="lane" style="left:1145px">Argos Explorer</span>
             <svg class="edges" viewBox="0 0 1380 478" aria-hidden="true">
               <defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="currentColor"/></marker></defs>
               <path class="edge" d="M218 163 H251 M441 163 H474 M664 163 H697 M887 163 H920 M1110 163 H1143 M1238 218 V317" marker-end="url(#arrow)"/>
@@ -250,7 +250,7 @@
           </div>
         </div>
         <div class="inspect" aria-live="polite" aria-atomic="true">
-          <div><span class="step-label" id="selected-step">Étape 6 / 9</span> · <span class="step-label" id="selected-phase">Demande et invocation</span><h3 id="selected-title">Serveur MCP KafkaExplorer</h3>
+          <div><span class="step-label" id="selected-step">Étape 6 / 9</span> · <span class="step-label" id="selected-phase">Demande et invocation</span><h3 id="selected-title">Serveur MCP Argos Explorer</h3>
             <p id="selected-desc">Les outils exposés appliquent leur contrôle de périmètre et leurs plafonds.</p>
             <a id="selected-source" target="_blank" rel="noopener noreferrer" href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/notes/mcp-server.md">Consulter la source ↗</a>
           </div>
@@ -263,7 +263,7 @@
         </div>
         <div class="notice"><strong>Transparence :</strong> ce graphe décrit des responsabilités documentées,
           pas une capture d’appels réels. Il n’invente ni traces, ni latences, ni verdict Kafka.
-          Les skills <code>read_skill</code> propres à Kex et les resources <code>skill://</code> de KafkaExplorer
+          Les skills <code>read_skill</code> propres à Argos Supervisor et les resources <code>skill://</code> d'Argos Explorer
           sont distincts et ne s’installent pas automatiquement l’un dans l’autre.</div>
       </div>
     </section>
@@ -289,7 +289,7 @@
           <li>Tool : capacité unitaire, mesures typées, scope explicite.</li>
           <li>Resource : contexte versionné, URI contrôlée, aucune action cachée.</li>
           <li>Prompt : cadrage et restitution, sans politique critique invisible.</li>
-          <li>Autorisations à deux niveaux : Kex puis KafkaExplorer.</li>
+          <li>Autorisations à deux niveaux : Argos Supervisor puis Argos Explorer.</li>
         </ul></article>
         <article class="box"><h3>× À éviter</h3><ul>
           <li>Un Skill présenté comme une super-permission.</li>
@@ -304,10 +304,10 @@
     <section id="faq" class="wrap">
       <div class="eyebrow">05 · Questions fréquentes</div><h2>Décider en connaissance de cause</h2>
       <details><summary>Un Skill peut-il déclencher un outil interdit ?</summary>
-        <p>Non. Les politiques de Kex-anHarness et de KafkaExplorer s’appliquent indépendamment à chaque invocation.</p></details>
+        <p>Non. Les politiques d'Argos Supervisor et d'Argos Explorer s’appliquent indépendamment à chaque invocation.</p></details>
       <details><summary>Quelle différence entre lire et activer un Skill ?</summary>
         <p>Une Resource MCP rend un SKILL.md lisible. Son import, sa revue et son activation dépendent du client.
-        Kex-anHarness dispose de son propre mécanisme de revue et de <code>read_skill</code>.</p></details>
+        Argos Supervisor dispose de son propre mécanisme de revue et de <code>read_skill</code>.</p></details>
       <details><summary>Le graphe montre-t-il des appels réellement exécutés ?</summary>
         <p>Non. Il synthétise les composants documentés. Pour une exécution réelle, consulter les traces et identifiants de corrélation.</p></details>
       <details><summary>Une valeur de lag inconnue vaut-elle zéro ?</summary>
@@ -318,11 +318,11 @@
   </main>
 
   <footer><div class="wrap">
-    <p>Sources de référence — Kex-anHarness et KafkaExplorer. Documentation indépendante de toute connexion MCP active.</p>
-    <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md">Kex · Architecture</a>
-    <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/TOOL-CONTROLS.md">Kex · Tool controls</a>
-    <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/GOVERNED-GENERAL-AGENT.md">Kex · Skills revus</a>
-    <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/mcp-skills.md">KafkaExplorer · Skills MCP</a>
+    <p>Sources de référence — Argos Supervisor et Argos Explorer. Documentation indépendante de toute connexion MCP active.</p>
+    <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/ARCHITECTURE.md">Argos Supervisor · Architecture</a>
+    <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/TOOL-CONTROLS.md">Argos Supervisor · Tool controls</a>
+    <a href="https://github.com/devdownin/Kex-anHarness/blob/main/docs/GOVERNED-GENERAL-AGENT.md">Argos Supervisor · Skills revus</a>
+    <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/mcp-skills.md">Argos Explorer · Skills MCP</a>
   </div></footer>
   <script defer src="mcp-guide.js"></script>
 </body>

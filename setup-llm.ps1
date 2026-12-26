@@ -1,5 +1,5 @@
-# setup-llm.ps1 - Automate LLM setup for Kafka SQL Explorer (Windows), on a local llama.cpp server
-# Default model: Qwen3.5-4B - one model for Process Mining, the SQL assistant and the Kex-anHarness
+# setup-llm.ps1 - Automate LLM setup for Argos Explorer (Windows), on a local llama.cpp server
+# Default model: Qwen3.5-4B - one model for Process Mining, the SQL assistant and the Argos Supervisor
 # agent. Gemma 4 E4B is the one measured best here (EMBEDDED-LLM-SCOPE.md 7.1-7.2); to use it:
 #   $env:LLAMA_CPP_HF_REPO = 'unsloth/gemma-4-E4B-it-GGUF:Q4_K_M'; $env:LLAMA_CPP_MODEL_NAME = 'gemma-4-e4b-it'
 
@@ -13,7 +13,7 @@ $Context   = if ($env:LLAMA_CPP_CONTEXT)    { $env:LLAMA_CPP_CONTEXT }    else {
 $ExtraArgs = if ($env:LLAMA_CPP_EXTRA_ARGS) { $env:LLAMA_CPP_EXTRA_ARGS } else { "--reasoning off" }
 $BaseUrl   = "http://localhost:$Port"
 
-Write-Host "--- LLM Setup for Kafka SQL Explorer (Windows) ---" -ForegroundColor Cyan
+Write-Host "--- LLM Setup for Argos Explorer (Windows) ---" -ForegroundColor Cyan
 
 # 1. Check if llama.cpp is installed
 if (!(Get-Command llama-server -ErrorAction SilentlyContinue)) {

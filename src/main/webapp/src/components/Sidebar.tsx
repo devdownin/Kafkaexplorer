@@ -62,7 +62,7 @@ const Sidebar: FC<SidebarProps> = ({ isCollapsed, onToggle, mobileOpen = false, 
         {!isCollapsed ? (
           <NavLink to="/" onClick={onMobileClose} className="flex items-center gap-2.5 animate-fade-in">
             <span className="text-primary shrink-0"><StreamMark size={20} /></span>
-            <span className="text-[15px] font-semibold tracking-tight text-on-surface leading-none">Kafka Explorer</span>
+            <span className="text-[15px] font-semibold tracking-tight text-on-surface leading-none">Argos Explorer</span>
           </NavLink>
         ) : (
           <span className="text-primary"><StreamMark size={20} /></span>

@@ -9,7 +9,7 @@ operational playbooks, not instructions to run automatically. See
 [docs/mcp-skills.md](docs/mcp-skills.md) for their prerequisites and the MCP
 resources/prompts catalog.
 
-Default to read-only cluster access. Do not bypass KafkaExplorer MCP scopes,
+Default to read-only cluster access. Do not bypass Argos Explorer MCP scopes,
 coverage reporting, tool allow/deny rules, DLP or approval gates.
 Before claiming a PR is green, check the required GitHub Actions runs for its
 current head SHA. Do not merge or publish without explicit user authorization.

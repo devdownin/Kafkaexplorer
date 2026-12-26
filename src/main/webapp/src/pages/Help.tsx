@@ -594,7 +594,7 @@ GROUP BY window_start, window_end`}
             </h3>
             <p className="text-[12px] text-on-surface-variant leading-relaxed">
               A hands-on walkthrough separating Skill, Tool, Resource, and Prompt.
-              The interactive graph connects Kex-anHarness&apos;s documented orchestration to KafkaExplorer services,
+              The interactive graph connects Argos Supervisor&apos;s documented orchestration to Argos Explorer services,
               without confusing architecture with live execution traces.
             </p>
           </Card>

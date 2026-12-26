@@ -5,12 +5,12 @@ description: Review Kafka topic configuration and MCP access posture with bounde
 
 # Kafka security and configuration review
 
-Use when reviewing a KafkaExplorer deployment's operational safety, topic configuration or MCP exposure. This is an **evidence-based review**, not a penetration test, credential scanner or Kafka ACL audit. It does not prove that a cluster is secure.
+Use when reviewing an Argos Explorer deployment's operational safety, topic configuration or MCP exposure. This is an **evidence-based review**, not a penetration test, credential scanner or Kafka ACL audit. It does not prove that a cluster is secure.
 
 ## Preconditions
 
 - Obtain the intended environment (development, staging or production), cluster identity and permitted topic prefixes. Never infer production policy from defaults.
-- Discover the **actually exposed** KafkaExplorer MCP tools with `tools/list`; the server is disabled by default and deployments may hide tools.
+- Discover the **actually exposed** Argos Explorer MCP tools with `tools/list`; the server is disabled by default and deployments may hide tools.
 - Obtain the operator's security/configuration baseline (replication, ISR, retention, cleanup policy, topic ownership and permitted access) before issuing compliance verdicts.
 - Confirm that all operations remain read-only and that no secrets or record payloads will be included in the report.
 

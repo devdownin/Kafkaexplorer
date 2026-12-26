@@ -1,11 +1,11 @@
-# KafkaExplorer project Agent Skills
+# Argos Explorer project Agent Skills
 
 Each directory in this tree contains a portable `SKILL.md` with a name and description,
 a task procedure, safeguards and acceptance checks.
 
 See [MCP and Skills guide](../../docs/mcp-skills.md) for supported MCP tools,
 setup, testing and client installation. The `kafka-*` skills use the scoped,
-read-only KafkaExplorer MCP server; `kafkaexplorer-*` skills operate on the
+read-only Argos Explorer MCP server; `kafkaexplorer-*` skills operate on the
 authorized repository and its CI. No skill makes cluster writes by default.
 Only the `kafka-*` skills are published over MCP; the `kafkaexplorer-*` ones are
 for agents working on this repository.

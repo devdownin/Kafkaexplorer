@@ -8,7 +8,7 @@ scopes, challenges, discovery and migration are in [`mcp-enterprise-auth.md`](mc
 ## MCP Tasks — planned protocol work, not yet available
 
 Long-running MCP Tasks require SDK support for task creation, polling, cancellation,
-expiry and result retrieval with a stable protocol-level contract. KafkaExplorer
+expiry and result retrieval with a stable protocol-level contract. Argos Explorer
 **does not currently expose** `tasks/create`, `tasks/get`, `tasks/result`
 or `tasks/cancel`. The existing forecasting and audit operations are not
 automatically converted into protocol Tasks.

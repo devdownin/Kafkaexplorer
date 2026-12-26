@@ -123,7 +123,7 @@ const ProcessGraph: FC<{
     <section className="space-y-5" aria-labelledby="graph">
       <SectionHeading id="graph" eyebrow="02 / How it works"
         title="The call graph — from question to evidence"
-        description="Documented architecture of Kex-anHarness connected to KafkaExplorer capabilities.
+        description="Documented architecture of Argos Supervisor connected to Argos Explorer capabilities.
           Pick a scenario and a node to inspect its responsibility and guardrail." />
       <div className="rounded-2xl border border-outline-variant/70 bg-surface-container-low overflow-hidden shadow-sm">
         <div className="flex flex-col gap-3 px-4 sm:px-6 py-4 border-b border-outline-variant/70 bg-surface-container/70">
@@ -251,9 +251,9 @@ const ProcessGraph: FC<{
               style={{ backgroundImage: 'radial-gradient(currentColor 0.65px, transparent 0.65px)', backgroundSize: '18px 18px' }} />
             <div className="absolute left-7 top-7 right-7 flex justify-between text-[10px] font-semibold tracking-[.12em] uppercase text-on-surface-variant">
               <span>User</span>
-              <span>Kex-anHarness · orchestrator &amp; policies</span>
+              <span>Argos Supervisor · orchestrator &amp; policies</span>
               <span>MCP Transport</span>
-              <span>KafkaExplorer</span>
+              <span>Argos Explorer</span>
             </div>
             <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 1390 495"
               preserveAspectRatio="xMinYMin meet" aria-hidden="true">
@@ -364,9 +364,9 @@ const ProcessGraph: FC<{
         </div>
         <div className="px-4 sm:px-6 py-3 border-t border-outline-variant/60 bg-surface-container-low text-[11px] text-on-surface-variant leading-relaxed">
           <strong className="text-on-surface">Scope of truth:</strong> this diagram illustrates the documented
-          responsibilities of Kex-anHarness and KafkaExplorer. It is not derived from a live run, provides
+          responsibilities of Argos Supervisor and Argos Explorer. It is not derived from a live run, provides
           neither measured latency nor OpenTelemetry traces, and proves no actual invocation.
-          Kex internal skills (review + read_skill) are not automatically installed from <Token>skill://</Token> URIs.
+          Argos Supervisor internal skills (review + read_skill) are not automatically installed from <Token>skill://</Token> URIs.
         </div>
       </div>
       <div className="rounded-xl border border-outline-variant/70 bg-surface-container px-4 py-3 flex gap-3">
@@ -391,8 +391,8 @@ const FAQ = [
     a: 'A Prompt frames a parameterized request or answer. A Skill describes an end-to-end procedure with preconditions, checks, and acceptance criteria. Both complement each other.',
   },
   {
-    q: 'Does Kex-anHarness load KafkaExplorer skills directly?',
-    a: 'Do not assume so. Kex maintains its own reviewed skills system loaded via read_skill. KafkaExplorer publishes its SKILL.md files as MCP Resources; importing or enabling them belongs to the client.',
+    q: 'Does Argos Supervisor load Argos Explorer skills directly?',
+    a: 'Do not assume so. Argos Supervisor maintains its own reviewed skills system loaded via read_skill. Argos Explorer publishes its SKILL.md files as MCP Resources; importing or enabling them belongs to the client.',
   },
   {
     q: 'Can you conclude a message is absent after a partial scan?',
@@ -400,7 +400,7 @@ const FAQ = [
   },
   {
     q: 'Does this graph reflect a real execution history?',
-    a: 'No. It is a documented reference view built from the components and sequences published by Kex-anHarness and KafkaExplorer. Real executions must be verified in their logs and correlated traces.',
+    a: 'No. It is a documented reference view built from the components and sequences published by Argos Supervisor and Argos Explorer. Real executions must be verified in their logs and correlated traces.',
   },
 ];
 
@@ -426,7 +426,7 @@ const McpGuide: FC = () => {
         <div className="space-y-4 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">PRACTICAL GUIDE</Badge>
-            <span className="text-[11px] text-on-surface-variant">MCP · Skills · Kex-anHarness</span>
+            <span className="text-[11px] text-on-surface-variant">MCP · Skills · Argos Supervisor</span>
           </div>
           <PageHeader kicker="Verifiable agentic architectures"
             title="Skills & Services via MCP"
@@ -644,11 +644,11 @@ const McpGuide: FC = () => {
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12px]">
         {[
-          [HARNESS_ARCHITECTURE, 'Kex-anHarness · Architecture'],
-          [HARNESS_CONTROLS, 'Kex-anHarness · Tool controls'],
-          [HARNESS_SKILLS, 'Kex-anHarness · Approved skills'],
-          [EXPLORER_MCP, 'KafkaExplorer · MCP'],
-          [EXPLORER_SKILLS, 'KafkaExplorer · Skills distribution'],
+          [HARNESS_ARCHITECTURE, 'Argos Supervisor · Architecture'],
+          [HARNESS_CONTROLS, 'Argos Supervisor · Tool controls'],
+          [HARNESS_SKILLS, 'Argos Supervisor · Approved skills'],
+          [EXPLORER_MCP, 'Argos Explorer · MCP'],
+          [EXPLORER_SKILLS, 'Argos Explorer · Skills distribution'],
         ].map(([href, label]) => (
           <a key={href} href={href} target="_blank" rel="noreferrer"
             className="text-primary hover:underline inline-flex items-center gap-1">

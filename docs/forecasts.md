@@ -15,10 +15,10 @@ The Dashboard already provides topic search, activity sparklines, refresh contro
 
 These changes are **proposed, not guaranteed to be present in a published image** until their PRs are merged and a new image is released. Saved views and recent topics use browser-local storage, not server-side profiles. They do not change TimesFM configuration or forecast calculation.
 
-## Companion agent: Kex-anHarness
+## Companion agent: Argos Supervisor
 
-[Kex-anHarness](https://github.com/devdownin/Kex-anHarness), formerly Kex Agent AI, reads
-Kafka SQL Explorer’s forecast tools through MCP. See its [forecast guide](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TIMESFM.md)
+[Argos Supervisor](https://github.com/devdownin/Kex-anHarness), formerly Kex, reads
+Argos Explorer’s forecast tools through MCP. See its [forecast guide](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TIMESFM.md)
 for the agent’s Forecasts page and MCP diagnostics. Its published image keeps its former name,
 [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai).
 
@@ -30,10 +30,10 @@ From a repository checkout with Docker Compose v2 and OpenSSL installed:
 bin/forecast-stack.sh
 ```
 
-This builds KafkaExplorer and the pinned CPU TimesFM adapter, starts the bundled Kafka broker and
+This builds Argos Explorer and the pinned CPU TimesFM adapter, starts the bundled Kafka broker and
 PostgreSQL, and generates random database, inference and MCP credentials in a private local file.
 Existing credentials and configuration are retained on subsequent runs. After the stack starts,
-the script restarts KafkaExplorer so changes to the mounted approval file take effect. The default TimesFM
+the script restarts Argos Explorer so changes to the mounted approval file take effect. The default TimesFM
 allocation is 4 CPUs and 8 GiB RAM; the first startup downloads the pinned checkpoint and verifies
 its SHA-256. The one-shot prefetch service has outbound access; the model worker runs on an
 internal network. PostgreSQL and TimesFM have no host ports. Named volumes retain Kafka data,

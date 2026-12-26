@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⚡ Kafka SQL Explorer
+# ⚡ Argos Explorer
 
 ### See your Kafka. Query it like a database. Audit it with AI.
 
@@ -20,7 +20,9 @@
 
 ---
 
-**Stop squinting at console consumers.** Kafka SQL Explorer is a web app that turns any Kafka cluster into something you can *see and query*: browse topics, click on a message field, and get a runnable Flink SQL query — no DDL to write, no schema to guess, no CLI gymnastics. One JAR, one URL, zero cluster-side installation.
+> **Argos Explorer is the new name of Kafka SQL Explorer.** It is one of the four [ARGOS](https://github.com/devdownin/Argos) applications (code `AS-EXP`). Only the displayed name changes: the `Kafkaexplorer` repository, the `kafkaexplorer` images and every `explorer.*` setting keep theirs.
+
+**Stop squinting at console consumers.** Argos Explorer is a web app that turns any Kafka cluster into something you can *see and query*: browse topics, click on a message field, and get a runnable Flink SQL query — no DDL to write, no schema to guess, no CLI gymnastics. One JAR, one URL, zero cluster-side installation.
 
 Built for data engineers, architects and anyone who has ever asked *"what's actually flowing through this topic?"*
 
@@ -75,7 +77,7 @@ These are generated, not photographed: `docs/screenshots/` drives the compiled S
 - 🤖 **AI-powered process mining** — reconstruct business flows as flowcharts and hunt anomalies with OpenRouter (the default: one key, most hosted vendors), Claude, any local LLM (llama.cpp…), or a private [SpectraLLM](https://github.com/devdownin/SpectraLLM).
 - 🔭 **Kafka 4 native** — KRaft controller quorum, KIP-848 consumer groups, share groups (KIP-932) and feature versions, visible in the UI and exported to Prometheus.
 - 🔌 **An MCP server for your agent** — expose the analysis layer, not a tenth translation of the `AdminClient`: SQL over vanilla Kafka, schema inference, and answers that say what they did **not** read. Off by default, read-only when on, and read-only is enforced at registration — a mutating tool is not registered at all, so it is neither listed nor invocable.
-- 🧩 **MCP Resources, prompts & Agent Skills** — bounded Kafka resource snapshots, six guided agent workflows and seven packaged skills with SHA-256 manifests, a catalogue in the MCP screen and standard MCP skill resources for incident diagnosis, forecasting, data architecture, security review, schema evolution, CI repair and releases. See the [MCP & Skills guide](docs/mcp-skills.md) and the [illustrated guide to using Skills & MCP Services](docs/mcp-guide.html) (including Kex-anHarness call graphs).
+- 🧩 **MCP Resources, prompts & Agent Skills** — bounded Kafka resource snapshots, six guided agent workflows and seven packaged skills with SHA-256 manifests, a catalogue in the MCP screen and standard MCP skill resources for incident diagnosis, forecasting, data architecture, security review, schema evolution, CI repair and releases. See the [MCP & Skills guide](docs/mcp-skills.md) and the [illustrated guide to using Skills & MCP Services](docs/mcp-guide.html) (including Argos Supervisor call graphs).
 - 🎁 **A batteries-included sandbox** — 79 demo topics seeded automatically, from a 6-step order pipeline to a 60-topic supply chain, all keyed and header-stamped: an order to trace across partitions, a header-only correlation to follow, a real time series to window, duplicates and poison records for the audit to find.
 
 ## 🚀 Quick Start
@@ -95,7 +97,7 @@ Then open **http://localhost:8080** and start clicking. That's it.
 - **With a local LLM pre-wired** (llama.cpp): `docker compose -f docker-compose.yml -f compose/llama-cpp.yml up -d`
 - **Everything local, fully configured** — Qwen3.5-4B on llama.cpp, TimesFM forecasts and the Timestral shadow: `bin/local-ai-stack.sh` (read the licence note at the top of `compose/local-ai.yml` first; ~16 GB of RAM)
 - **With the MCP server on** (for an agent): `docker compose -f docker-compose.yml -f compose/mcp.yml up -d` — the endpoint is `http://localhost:8080/mcp`, the console is the app's own **MCP** page, and every guard is an `.env` variable. `/mcp` requires a bearer token (`EXPLORER_MCP_AUTH_TOKEN`): the overlay ships a development default that protects nothing, so export your own (`export EXPLORER_MCP_AUTH_TOKEN="$(openssl rand -hex 32)"`) for anything reachable by more than you. The overlay also turns TLS enforcement off because it is a loopback stack — everywhere else, terminate TLS and leave `explorer.mcp.require-tls` true. The rest of the application still authenticates nobody: keep `BIND_ADDR` on the loopback. Check it answers with `MCP_AUTH_TOKEN=… docker compose -f docker-compose.yml -f compose/mcp.yml --profile probe run --rm mcp-probe`.
-- **With a private AI stack beside it** (SpectraLLM, images only — nothing built, no SpectraLLM checkout): `docker compose -f compose/spectra-hub.yml up -d` — Explorer on 8080, SpectraLLM UI on 8088. The first boot downloads ~4.8 GB of model weights in the background and nothing waits for it. Overlays next to it add a GPU (`.gpu.yml`), memory limits (`.limits.yml`), or have SpectraLLM index the topics themselves (`.ingest.yml`); `compose/ecosystem.yml`, with `.mcp.yml`, adds the Kex-anHarness agent on 8081 (see [Ecosystem](#-ecosystem)). For a laptop, four `.env` lines swap the 7B chat model for a 3B — see `.env.example`.
+- **With a private AI stack beside it** (SpectraLLM, images only — nothing built, no SpectraLLM checkout): `docker compose -f compose/spectra-hub.yml up -d` — Explorer on 8080, SpectraLLM UI on 8088. The first boot downloads ~4.8 GB of model weights in the background and nothing waits for it. Overlays next to it add a GPU (`.gpu.yml`), memory limits (`.limits.yml`), or have SpectraLLM index the topics themselves (`.ingest.yml`); `compose/ecosystem.yml`, with `.mcp.yml`, adds the Argos Supervisor agent on 8081 (see [Ecosystem](#-ecosystem)). For a laptop, four `.env` lines swap the 7B chat model for a 3B — see `.env.example`.
 - **The same stack, but pulling the published image instead of building it**: `docker compose -f docker-compose.yml -f compose/image.yml up -d`
 - **From source** (JDK 21 or newer): start Kafka with `docker compose up -d kafka`, then `./mvnw spring-boot:run`
 - **Build with nothing installed but Docker** — no JDK, no Maven, no Node:
@@ -148,7 +150,7 @@ review it even if Timestral shadow mode is disabled. See the
 
 ### 🎬 The whole suite in one command: `demo.sh`
 
-To try everything at once — Avro topics and Schema Registry, the MCP server, TimesFM forecasting, SpectraLLM and the Kex-anHarness agent, the Explorer and the agent on [OpenRouter](https://openrouter.ai/models):
+To try everything at once — Avro topics and Schema Registry, the MCP server, TimesFM forecasting, SpectraLLM and the Argos Supervisor agent, the Explorer and the agent on [OpenRouter](https://openrouter.ai/models):
 
 ```bash
 OPENROUTER_API_KEY=sk-or-... ./demo.sh                 # build, start, wait, print the endpoints
@@ -159,15 +161,15 @@ OPENROUTER_API_KEY=sk-or-... ./demo.sh --no-spectra    # the same without Spectr
 
 | Service | Address |
 |---|---|
-| Kafka SQL Explorer (UI, API, `/mcp`) | http://localhost:8080 |
-| Kex-anHarness (Control Center) | http://localhost:8081 |
+| Argos Explorer (UI, API, `/mcp`) | http://localhost:8080 |
+| Argos Supervisor (Control Center) | http://localhost:8081 |
 | SpectraLLM UI / API | http://localhost:8088 / http://localhost:8089 |
 | Schema Registry | http://localhost:8085 |
 | Kafka | `localhost:9092` |
 
 Every variable has a default; an exported one or a root `.env` overrides it. The secrets (PostgreSQL, TimesFM, MCP bearer) are generated once into `.forecast-stack/.env`. Without a key the stack still starts: Process Mining answers its counted half and the agent starts `DEGRADED`. The first run builds the Explorer and downloads the TimesFM checkpoint — `DEMO_PUBLISHED_IMAGE=true` pulls the release instead. Also `ps`, `logs [service]`, `probe` (both MCP servers) and `reset`.
 
-Use `demo-menu.sh` (`demo-menu.cmd` on Windows) for an interactive launcher; when a sibling [Kex Pocket](https://github.com/devdownin/kex-pocket) checkout is present (`KEX_POCKET_DIR`, default `../kex-pocket`), `--kex-pocket` (`-KexPocket`) builds its Android 15+ APK (`prod` wired to Kex-anHarness on 8081 via `adb reverse`, or `mock` without the agent) and installs/launches it via ADB when a device or emulator is connected.
+Use `demo-menu.sh` (`demo-menu.cmd` on Windows) for an interactive launcher; when a sibling [Kex Pocket](https://github.com/devdownin/kex-pocket) checkout is present (`KEX_POCKET_DIR`, default `../kex-pocket`), `--kex-pocket` (`-KexPocket`) builds its Android 15+ APK (`prod` wired to Argos Supervisor on 8081 via `adb reverse`, or `mock` without the agent) and installs/launches it via ADB when a device or emulator is connected.
 
 #### 🪟 On Windows 11
 
@@ -235,10 +237,10 @@ can alert on. `./demo.sh --forecast` runs it end to end with nothing to configur
 
 The **Metrics Forecast** panel includes preparation diagnostics, a candidate catalogue, a reviewed
 configuration assistant, live history progress and a result summary. Run `bin/forecast-stack.sh`
-to start the complete local KafkaExplorer/PostgreSQL/TimesFM stack with persistent storage and
+to start the complete local Argos Explorer, PostgreSQL and TimesFM stack with persistent storage and
 generated credentials. See the **[guided setup](docs/forecasts.md)** for approval and restart steps.
-The companion agent is **[Kex-anHarness](https://github.com/devdownin/Kex-anHarness)**
-(formerly Kex Agent AI); its [forecast guide](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TIMESFM.md)
+The companion agent is **[Argos Supervisor](https://github.com/devdownin/Kex-anHarness)**
+(formerly Kex); its [forecast guide](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TIMESFM.md)
 covers the agent’s Forecasts page and MCP diagnostics.
 
 Preparing TimesFM: an optional PostgreSQL journal now captures selected metrics as timestamped,
@@ -288,11 +290,11 @@ Three open-source projects, published under the same Docker Hub namespace, each 
 
 | Project | What it does | Image | License |
 |---|---|---|---|
-| **Kafka SQL Explorer** *(this project)* | Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
+| **Argos Explorer** *(this project)* | Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
 | [SpectraLLM](https://github.com/devdownin/SpectraLLM) | Turn your documents into a private, fine-tuned AI — local RAG, fine-tuning, and an MCP server over the corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
-| [Kex-anHarness](https://github.com/devdownin/Kex-anHarness) | A governed AI agent that works through MCP tools — supervision, human approvals, audit trail | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
+| [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | A governed AI agent that works through MCP tools — supervision, human approvals, audit trail | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
 
-How they fit: Kex-anHarness reads Kafka through Kafka SQL Explorer's MCP server and searches documents through SpectraLLM's; Kafka SQL Explorer can use SpectraLLM as its private LLM provider.
+How they fit: Argos Supervisor reads Kafka through Argos Explorer's MCP server and searches documents through SpectraLLM's; Argos Explorer can use SpectraLLM as its private LLM provider.
 
 **All three together**, from published images — nothing is built:
 
@@ -302,7 +304,7 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d
 ```
 
-Ports, one plan for the three: **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** SpectraLLM UI / API · **9092** Kafka. SpectraLLM's own stack keeps 80 / 8080 when it runs alone; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` puts it beside the other two.
+Ports, one plan for the three: **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** SpectraLLM UI / API · **9092** Kafka. SpectraLLM's own stack keeps 80 / 8080 when it runs alone; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` puts it beside the other two.
 <!-- ecosystem:end -->
 
 ## 🤝 Contributing

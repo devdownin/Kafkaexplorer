@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 
 ## What This App Does
 
-Kafka SQL Explorer is a Spring Boot + React web application for exploring Kafka clusters and
+Argos Explorer is a Spring Boot + React web application for exploring Kafka clusters and
 executing Flink SQL queries against Kafka topics. It provides schema inference, message
 navigation, lineage tracking, stream flow tracing, cluster auditing and LLM-assisted process
 mining.

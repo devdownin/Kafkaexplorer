@@ -108,7 +108,7 @@ def post(path: str, body: dict) -> tuple[int, dict]:
             "Authorization": f"Bearer {KEY}",
             # The two attribution headers the client sends, so this exercises the same request.
             "HTTP-Referer": "https://github.com/devdownin/Kafkaexplorer",
-            "X-Title": "Kafka SQL Explorer",
+            "X-Title": "Argos Explorer",
         },
     )
     try:

@@ -2,7 +2,7 @@
 
 **Explore → Schema Registry** (route `/schema-registry`) is a **read-only** view of a
 Confluent-compatible Schema Registry. It is independent of the Kafka broker connection:
-the rest of KafkaExplorer remains available when the registry is disabled or down.
+the rest of Argos Explorer remains available when the registry is disabled or down.
 
 ## What you can inspect
 
@@ -45,7 +45,7 @@ registry is shown as an actionable error on this page, not a startup dependency.
 
 ## REST API
 
-All endpoints are scoped to the KafkaExplorer server's configured registry;
+All endpoints are scoped to the Argos Explorer server's configured registry;
 the browser cannot choose an arbitrary upstream URL.
 
 | Method | Path | Response |

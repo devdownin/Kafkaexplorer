@@ -46,7 +46,7 @@
 # found where demo.ps1 looks (AUTOROUTES_DIR, else ..\autoroutes), never for the offline demo (it is built here
 # and reads the Internet); -Autoroutes adds it to a preset. "No" is the default: it is a build of its own.
 #
-# Kex Pocket (Android 15+ mobile client for Kex-anHarness, github.com/devdownin/kex-pocket): demo.ps1 -KexPocket.
+# Kex Pocket (Android 15+ mobile client for Argos Supervisor, github.com/devdownin/kex-pocket): demo.ps1 -KexPocket.
 # Asked only when a Gradle checkout is found where demo.ps1 looks (KEX_POCKET_DIR, else ..\kex-pocket), never for
 # the offline demo; -KexPocket adds it to a preset. "No" is the default: it runs a Gradle build and ADB install.
 #
@@ -259,7 +259,7 @@ function Ask-Demo {
         if ($script:Source -eq 'offline') {
             $script:Agent = 'no'
         } else {
-            $a = Ask 'Start the Kex-anHarness agent?' 1 @(
+            $a = Ask 'Start the Argos Supervisor agent?' 1 @(
                 'Yes (a model: an OpenRouter key, or the local kex-llm; degraded with neither)',
                 'No')
             $script:Agent = if ($a -eq 1) { 'yes' } else { 'no' }
@@ -502,12 +502,12 @@ function Show-Recap {
     Write-Host 'What will start:'
     $rows = @(
         @('Kafka + demo topics', ('localhost:' + (Get-Or 'KAFKA_PORT' '9092'))),
-        @('Kafka SQL Explorer + MCP', ('http://localhost:' + (Get-Or 'EXPLORER_PORT' '8080'))),
+        @('Argos Explorer + MCP', ('http://localhost:' + (Get-Or 'EXPLORER_PORT' '8080'))),
         @('Schema Registry', ('http://localhost:' + (Get-Or 'SCHEMA_REGISTRY_PORT' '8085'))),
         @('PostgreSQL + TimesFM + live traffic', ((Get-Or 'TIMESFM_CPUS' '4.0') + ' CPUs / ' + (Get-Or 'TIMESFM_MEM_LIMIT' '8g') + ' for TimesFM'))
     )
     if ($script:Agent -eq 'yes' -or $script:Mode -ne 'forecast') {
-        $rows += , @('Kex-anHarness agent', ('http://localhost:' + (Get-Or 'KEX_AGENT_PORT' '8081')))
+        $rows += , @('Argos Supervisor agent', ('http://localhost:' + (Get-Or 'KEX_AGENT_PORT' '8081')))
         # The supervision is pre-declared on the seeded flows (compose/ecosystem.yml): said here, so the
         # Control Center's processes are expected rather than a surprise, and their stalled group explained.
         $rows += , @('', 'supervises the seeded orders, reporting (stalled), validation and payments flows')
@@ -523,7 +523,7 @@ function Show-Recap {
         $kpFlavor = Get-KexPocketFlavorLabel
         $rows += , @('Kex Pocket (Android 15+)', ('built from ' + (Get-KexPocketDir) + ' (' + $kpFlavor + ' flavor, ADB install if connected)'))
         if ($kpFlavor -eq 'prod') {
-            $rows += , @('', ('connects to Kex-anHarness on localhost:' + (Get-Or 'KEX_AGENT_PORT' '8081') + ' via adb reverse'))
+            $rows += , @('', ('connects to Argos Supervisor on localhost:' + (Get-Or 'KEX_AGENT_PORT' '8081') + ' via adb reverse'))
         } else {
             $rows += , @('', 'standalone mock flavor (no agent in this demo)')
         }

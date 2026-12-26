@@ -1,9 +1,9 @@
 ---
 name: dlq-review
-description: Diagnose a dead-letter queue through the Kafka Explorer MCP server — why records land in a .dlq / .dlt topic, how many, since when, and from which source. Use when the user asks to analyse a DLQ/DLT, explain failing messages, or write a DLQ postmortem.
+description: Diagnose a dead-letter queue through the Argos Explorer MCP server — why records land in a .dlq / .dlt topic, how many, since when, and from which source. Use when the user asks to analyse a DLQ/DLT, explain failing messages, or write a DLQ postmortem.
 ---
 
-# Dead-letter queue review (Kafka Explorer MCP)
+# Dead-letter queue review (Argos Explorer MCP)
 
 Read-only. Nothing is replayed, moved or deleted.
 

@@ -1,6 +1,6 @@
 # Feature Tour
 
-The complete guided tour of everything Kafka SQL Explorer does. For the short version, see the [README](../README.md).
+The complete guided tour of everything Argos Explorer does. For the short version, see the [README](../README.md).
 
 > The screenshots below are generated, not photographed: [`docs/screenshots/`](screenshots/README.md) drives the compiled interface over canned API responses shaped like the dataset `setup-demo.sh` seeds. The UI is real; only the data is fixed. Re-run it after a UI change rather than re-photographing.
 
@@ -35,7 +35,7 @@ inspect schema IDs, formats and references, compare two saved versions side by s
 check the candidate against a selected baseline using the registry's effective compatibility
 policy. The check is read-only: it does not register or delete any schema. When no registry
 is reachable, the page explains how to start the optional Compose overlay; other
-KafkaExplorer features continue to work. [Operator guide](SCHEMA-REGISTRY.md).
+Argos Explorer features continue to work. [Operator guide](SCHEMA-REGISTRY.md).
 
 ## 1. Dashboard & Navigation
 - **Topic List**: Overview of all topics available on the Kafka cluster.
@@ -43,7 +43,7 @@ KafkaExplorer features continue to work. [Operator guide](SCHEMA-REGISTRY.md).
   - **Prefix Filter**: Allows quickly finding topics belonging to a domain (e.g., `order.*`).
   - **Full Name Match**: Exact search to isolate a specific topic.
   - **DLT Filtering**: Toggle to hide Dead Letter Topics (`*.dlt`) and focus on functional streams.
-  - **Hide internal**: Toggle to hide the topics Kafka Explorer writes for itself (audit history, field mappings, MCP audit trail…), read off the configured `explorer.internal-topic-prefix` rather than a literal `internal.`.
+  - **Hide internal**: Toggle to hide the topics Argos Explorer writes for itself (audit history, field mappings, MCP audit trail…), read off the configured `explorer.internal-topic-prefix` rather than a literal `internal.`.
 - **Flink Dynamic Tables**: Dedicated section to manage temporary tables and views registered in the local Flink engine.
 - **Command Palette**: `⌘K` / `Ctrl+K` global search over pages, quick actions, Kafka topics and Flink tables.
 - **Topic hierarchy**: From **Explore → Topic hierarchy**, group names under one selected separator (`.`, `-` or `_`). Filter and navigate the tree by keyboard; inspect names excluded for mixed separators, empty levels or no separator. The selected view persists within the browser tab, and long trees render only visible rows. This groups names, not actual data-flow relationships. [Guide](TOPIC-HIERARCHY.md) · [Guide en français](TOPIC-HIERARCHY.fr.md).
@@ -153,7 +153,7 @@ Pick a set of topics and read them as a schema. Each topic becomes an entity car
 - **Failures That Stay On Screen**: An error that needs acting on is shown as a panel with the server's own message — readable title, hint, raw text one click away — not a toast that fades in three seconds.
 
 ## 11. Process Mining & AI Analysis (LLM)
-Kafka Explorer integrates AI to analyze message flows and detect anomalies:
+Argos Explorer integrates AI to analyze message flows and detect anomalies:
 - **Automatic Field Profiling**: Detects `CORRELATION_ID`, `TIMESTAMP`, and `STATUS` fields across topics. A run that **could not happen** — no API key, an endpoint that did not answer, an answer that would not parse — is reported as that, with its cause, rather than as a profiling that found nothing: the two look identical from outside and send you to opposite places, one to the cluster and the other to the model.
 - **Flow Reconstruction**: Generates Mermaid flowcharts of your business processes.
 - **Anomaly Detection**: Identifies sequence breaks, temporal delays, and structural inconsistencies.
@@ -282,7 +282,7 @@ server also declares the Skills extension (`io.modelcontextprotocol/skills`) and
 and `skills/get` for its five `kafka-*` skills; 2025 clients read the same list from `kex://skills`.
 
 For an interactive, source-backed walkthrough of Skills, Tools, Resources, Prompts and
-the Kex-anHarness → KafkaExplorer call graph, open **MCP → MCP Guide** in the app,
+the Argos Supervisor → Argos Explorer call graph, open **MCP → MCP Guide** in the app,
 or read the [public illustrated guide](mcp-guide.html).
 
 Full specification: [`SPEC-MCP.md`](../SPEC-MCP.md). What has been built of it, and why:

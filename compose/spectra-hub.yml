@@ -1,10 +1,10 @@
-# Kafka Explorer + SpectraLLM — the whole stack from Docker Hub, nothing built locally.
+# Argos Explorer + SpectraLLM — the whole stack from Docker Hub, nothing built locally.
 #
 #     docker compose -f compose/spectra-hub.yml pull
 #     docker compose -f compose/spectra-hub.yml up -d
 #
 # Endpoints (loopback only by default — see BIND_ADDR)
-#   Kafka Explorer .......... http://localhost:8080
+#   Argos Explorer ......... http://localhost:8080
 #   SpectraLLM UI ........... http://localhost:8088
 #   SpectraLLM API .......... http://localhost:8089   (POST /api/query, Swagger on /swagger-ui)
 #   Kafka (from the host) ... localhost:9092
@@ -76,7 +76,7 @@
 #     it: Kafka, the Explorer and the Spectra UI are up in seconds. Do NOT add `--wait` — it
 #     would block on llm-chat's healthcheck for the length of that download.
 #
-# NO AUTHENTICATION ANYWHERE IN THIS STACK, on purpose and by default: Kafka Explorer has none
+# NO AUTHENTICATION ANYWHERE IN THIS STACK, on purpose and by default: Argos Explorer has none
 # at all, and SPECTRA_API_KEY is empty below. Setting that key costs Spectra's own UI, which
 # calls /api/** without the X-API-Key header and gets 401; the Explorer is unaffected as long
 # as it is given the same key (CLAUDE_API_KEY), since it sends it as X-API-Key. That pairing is
@@ -119,7 +119,7 @@ services:
       file: ../docker-compose.yml
       service: demo-setup
 
-  # ═══ Kafka Explorer ═════════════════════════════════════════════════════════
+  # ═══ Argos Explorer ═════════════════════════════════════════════════════════
 
   explorer:
     image: ${EXPLORER_IMAGE_NAMESPACE:-compagnonsdudev}/kafkaexplorer:${EXPLORER_IMAGE_TAG:-2.33.1}
@@ -210,7 +210,7 @@ services:
     ports:
       # The UI reaches the API through nginx (`/api/` → spectra-api:8080), so this publication
       # is for Swagger, curl and scripts. Host 8089 rather than 8080, which the Explorer owns, or
-      # 8081, which Kex-anHarness owns: the port plan the three projects' READMEs share, so this
+      # 8081, which Argos Supervisor owns: the port plan the three projects' READMEs share, so this
       # stack and the agent's run side by side (compose/ecosystem.yml puts all three together).
       - "${BIND_ADDR:-127.0.0.1}:${SPECTRA_API_PORT:-8089}:8080"
     depends_on:

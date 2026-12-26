@@ -399,7 +399,7 @@ jobs:
           # (This has to be a real YAML comment: every line of the block below is parsed as
           # a `name=value` label.)
           labels: |
-            org.opencontainers.image.title=Kafka SQL Explorer
+            org.opencontainers.image.title=Argos Explorer
             org.opencontainers.image.description=Explore Kafka, query it in Flink SQL, audit it with AI — one container, one URL.
             org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.documentation=https://github.com/devdownin/Kafkaexplorer/blob/main/docs/DOCKERHUB.md

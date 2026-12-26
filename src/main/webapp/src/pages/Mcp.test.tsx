@@ -140,7 +140,7 @@ function mockApi(
       content: '---\nname: kafka-incident-triage\n---\n# Triage',
     } });
     if (url.startsWith('/api/mcp/surfaces')) return Promise.resolve({ data: [
-      { kind: 'RESOURCE', name: 'KafkaExplorer measurement contract',
+      { kind: 'RESOURCE', name: 'Argos Explorer measurement contract',
         uri: 'kex://contract', description: 'Measured values and Coverage.' },
       { kind: 'RESOURCE_TEMPLATE', name: 'Kafka topic details',
         uri: 'kafka://topics/{topic}', description: 'One scoped topic.' },

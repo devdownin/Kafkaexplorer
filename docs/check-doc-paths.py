@@ -81,7 +81,7 @@ NOT_A_PATH = {
     'apache/kafka', 'compagnonsdudev/kafkaexplorer', 'docker.io/compagnonsdudev/kafkaexplorer',
     'ghcr.io/devdownin/kafkaexplorer', 'ghcr.io/devdownin/kex-forecast', 'ghcr.io/devdownin/kex-llm', 'ghcr.io/devdownin/kex-llm-qwen35', 'unknown/unknown',
     # The two sibling projects' images, named by the Ecosystem section the READMEs and the
-    # Docker Hub page share with SpectraLLM and Kex-anHarness.
+    # Docker Hub page share with SpectraLLM and Argos Supervisor.
     'compagnonsdudev/spectrallm', 'compagnonsdudev/kex-agent-ai',
     # A file of the Autoroutes checkout that `demo.sh --autoroutes` layers, not of this repository.
     'compose.kafka-partage.yaml',

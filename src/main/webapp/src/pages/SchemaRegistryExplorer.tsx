@@ -220,7 +220,7 @@ export default function SchemaRegistryExplorer() {
             <p>The registry is optional. Standard Kafka browsing, metrics and forecasts still work without it.</p>
             <p>To enable it with the bundled demo stack:</p>
             <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-surface-container-high p-3 font-mono text-[11px] text-on-surface">docker compose -f docker-compose.yml -f compose/schema-registry.yml up -d</code>
-            <p>For an external registry, configure <code className="font-mono">KAFKA_SCHEMA_REGISTRY_URL</code> on the KafkaExplorer server.</p>
+            <p>For an external registry, configure <code className="font-mono">KAFKA_SCHEMA_REGISTRY_URL</code> on the Argos Explorer server.</p>
           </div>
         </div>
       )}

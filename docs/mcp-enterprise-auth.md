@@ -1,6 +1,6 @@
 # Enterprise MCP authentication — OAuth 2.1 resource server (phase 5b)
 
-KafkaExplorer's HTTP MCP surface (`/mcp`, plus every state-changing `/api/mcp/**` call) has **two
+Argos Explorer's HTTP MCP surface (`/mcp`, plus every state-changing `/api/mcp/**` call) has **two
 mutually exclusive authentication modes**, chosen by `explorer.mcp.auth-mode`:
 
 | Mode | Credential | Default |
@@ -10,7 +10,7 @@ mutually exclusive authentication modes**, chosen by `explorer.mcp.auth-mode`:
 
 In `oauth2` mode the static token is **never** accepted, even as a fallback.
 
-KafkaExplorer is the **resource server** only. It does not issue tokens, register clients or run the
+Argos Explorer is the **resource server** only. It does not issue tokens, register clients or run the
 authorization-code + PKCE flow: your identity provider (Keycloak, Entra ID, Okta, Auth0…) does, and
 an MCP client finds it through the metadata below.
 

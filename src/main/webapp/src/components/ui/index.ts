@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kafka Explorer Contributors
 
 /**
- * Kafka Explorer UI — kit de composants du design system (aligné sur Spectra).
+ * Argos Explorer UI — kit de composants du design system (aligné sur Spectra).
  * Basé sur les tokens de `tailwind.config.js` + `index.css` ; à privilégier
  * pour toute nouvelle surface afin d'uniformiser boutons, cartes, badges,
  * tables, formulaires et états vides.

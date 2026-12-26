@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Kafka SQL Explorer are documented here.
+All notable changes to Argos Explorer (formerly Kafka SQL Explorer) are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -23,6 +23,11 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Kafka SQL Explorer is now called Argos Explorer** (code `AS-EXP`), in the interface, the docs, the demo
+  scripts and the MCP descriptions. Kex-anHarness is shown as Argos Supervisor and MyArchitect as Argos
+  Architect. Only displayed names change: the repository, the `kafkaexplorer` images, the `explorer.*`
+  settings, the `kex_*` tools and the `kex://` resources keep their identifiers. The packaged skills name
+  the new product, so their SHA-256 digests change and an agent that pins them has to review them again.
 - **Qwen3.5-4B is the default local model, the same as the Kex-anHarness agent's.** It replaces Gemma 4
   E4B in `compose/llama-cpp.yml`, `setup-llm.sh` / `.ps1` and the llama.cpp provider's proposed name, and
   Qwen 2.5 7B in `compose/local-ai.yml`. The first start downloads ~3 GB. It has not been through this

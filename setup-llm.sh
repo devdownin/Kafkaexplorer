@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# setup-llm.sh - Automate LLM setup for Kafka SQL Explorer, on a local llama.cpp server
-# Default model: Qwen3.5-4B — one model for Process Mining, the SQL assistant and the Kex-anHarness
+# setup-llm.sh - Automate LLM setup for Argos Explorer, on a local llama.cpp server
+# Default model: Qwen3.5-4B — one model for Process Mining, the SQL assistant and the Argos Supervisor
 # agent. Gemma 4 E4B is the one measured best here (EMBEDDED-LLM-SCOPE.md §7.1-7.2); to use it:
 #   LLAMA_CPP_HF_REPO=unsloth/gemma-4-E4B-it-GGUF:Q4_K_M LLAMA_CPP_MODEL_NAME=gemma-4-e4b-it
 #
@@ -17,7 +17,7 @@ CONTEXT="${LLAMA_CPP_CONTEXT:-16384}"
 # Qwen3.5 thinks before every answer unless told not to. Setting this replaces it.
 EXTRA_ARGS="${LLAMA_CPP_EXTRA_ARGS:---reasoning off}"
 
-echo "--- LLM Setup for Kafka SQL Explorer ---"
+echo "--- LLM Setup for Argos Explorer ---"
 
 # 1. Check for curl
 if ! command -v curl >/dev/null 2>&1; then

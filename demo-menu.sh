@@ -51,7 +51,7 @@
 # found where demo.sh looks (AUTOROUTES_DIR, else ../autoroutes), never for the offline demo (it is built here
 # and reads the Internet); --autoroutes adds it to a preset. "No" is the default: it is a build of its own.
 #
-# Kex Pocket (Android 15+ mobile client for Kex-anHarness, github.com/devdownin/kex-pocket): demo.sh --kex-pocket.
+# Kex Pocket (Android 15+ mobile client for Argos Supervisor, github.com/devdownin/kex-pocket): demo.sh --kex-pocket.
 # Asked only when a Gradle checkout is found where demo.sh looks (KEX_POCKET_DIR, else ../kex-pocket), never for
 # the offline demo; --kex-pocket adds it to a preset. "No" is the default: it runs a Gradle build and ADB install.
 set -euo pipefail
@@ -268,7 +268,7 @@ ask_demo() {
     if [[ $source_kind == offline ]]; then
       agent=no
     else
-      ask 'Start the Kex-anHarness agent?' 1 \
+      ask 'Start the Argos Supervisor agent?' 1 \
         'Yes (a model: an OpenRouter key, or the local kex-llm; degraded with neither)' \
         'No'
       [[ $REPLY_INDEX == 1 ]] && agent=yes || agent=no
@@ -539,11 +539,11 @@ recap() {
   title "Demo: $(describe "$mode" "$source_kind" "$agent" "$autoroutes" "$kex_pocket")"
   echo 'What will start:'
   printf '  %-36s %s\n' 'Kafka + demo topics' "localhost:${KAFKA_PORT:-9092}"
-  printf '  %-36s %s\n' 'Kafka SQL Explorer + MCP' "http://localhost:${EXPLORER_PORT:-8080}"
+  printf '  %-36s %s\n' 'Argos Explorer + MCP' "http://localhost:${EXPLORER_PORT:-8080}"
   printf '  %-36s %s\n' 'Schema Registry' "http://localhost:${SCHEMA_REGISTRY_PORT:-8085}"
   printf '  %-36s %s\n' 'PostgreSQL + TimesFM + live traffic' "${TIMESFM_CPUS:-4.0} CPUs / ${TIMESFM_MEM_LIMIT:-8g} for TimesFM"
   if [[ $agent == yes || $mode != forecast ]]; then
-    printf '  %-36s %s\n' 'Kex-anHarness agent' "http://localhost:${KEX_AGENT_PORT:-8081}"
+    printf '  %-36s %s\n' 'Argos Supervisor agent' "http://localhost:${KEX_AGENT_PORT:-8081}"
     # The supervision is pre-declared on the seeded flows (compose/ecosystem.yml): said here, so the
     # Control Center's processes are expected rather than a surprise, and their stalled group explained.
     printf '  %-36s %s\n' '' 'supervises the seeded orders, reporting (stalled), validation and payments flows'
@@ -562,7 +562,7 @@ recap() {
     kp_flavor=$(kex_pocket_flavor_label)
     printf '  %-36s %s\n' 'Kex Pocket (Android 15+)' "built from $(kex_pocket_dir) ($kp_flavor flavor, ADB install if connected)"
     if [[ $kp_flavor == prod ]]; then
-      printf '  %-36s %s\n' '' "connects to Kex-anHarness on localhost:${KEX_AGENT_PORT:-8081} via adb reverse"
+      printf '  %-36s %s\n' '' "connects to Argos Supervisor on localhost:${KEX_AGENT_PORT:-8081} via adb reverse"
     else
       printf '  %-36s %s\n' '' 'standalone mock flavor (no agent in this demo)'
     fi

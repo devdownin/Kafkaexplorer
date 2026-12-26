@@ -1,6 +1,6 @@
 # Spatial light and dark themes
 
-Kafka Explorer uses two application-wide color schemes. **Light is the initial default**, regardless of the operating-system preference. The floating header has an accessible **Dark mode** switch (`src/theme.ts`) that changes to dark immediately and back to light without cycling through an intermediate system mode. Only the dark override is persisted under `kse.theme`; switching back to light clears the key. An inline head script applies the selected scheme and the `theme-color` meta before the first paint.
+Argos Explorer uses two application-wide color schemes. **Light is the initial default**, regardless of the operating-system preference. The floating header has an accessible **Dark mode** switch (`src/theme.ts`) that changes to dark immediately and back to light without cycling through an intermediate system mode. Only the dark override is persisted under `kse.theme`; switching back to light clears the key. An inline head script applies the selected scheme and the `theme-color` meta before the first paint.
 
 ## Architecture
 

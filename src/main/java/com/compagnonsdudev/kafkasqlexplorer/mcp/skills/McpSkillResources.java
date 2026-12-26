@@ -31,7 +31,7 @@ public final class McpSkillResources {
         this.properties = properties;
     }
 
-    @McpResource(uri = "kex://skills", name = "KafkaExplorer Agent Skills catalogue",
+    @McpResource(uri = "kex://skills", name = "Argos Explorer Agent Skills catalogue",
             description = "Immutable skill manifests, SHA-256 digests and skill:// URIs. "
                     + "MCP 2026-07-28 clients get the same entries through skills/list and skills/get.",
             mimeType = "application/json")
@@ -43,7 +43,7 @@ public final class McpSkillResources {
         }
     }
 
-    @McpResource(uri = "skill://{name}/SKILL.md", name = "KafkaExplorer Agent Skill",
+    @McpResource(uri = "skill://{name}/SKILL.md", name = "Argos Explorer Agent Skill",
             description = "Read a versioned SKILL.md by its exact catalogue name. Reading a "
                     + "resource does not activate the skill: loading and consent belong to the host.",
             mimeType = "text/markdown")

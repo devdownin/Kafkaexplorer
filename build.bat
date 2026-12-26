@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 REM ============================================================
-REM Kafka SQL Explorer - build script (Windows)
+REM Argos Explorer - build script (Windows)
 REM Compiles the React/Vite frontend and the Spring Boot backend.
 REM Usage:
 REM   build.bat            -> full build (frontend + backend), runs tests

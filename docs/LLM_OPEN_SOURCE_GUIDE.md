@@ -1,4 +1,4 @@
-# Configuration & Usage — Open Source LLM for Kafka Explorer
+# Configuration & Usage — Open Source LLM for Argos Explorer
 
 Ce guide explique comment configurer et exploiter des modèles d'IA **Open Source** et **légers** pour l'analyse de flux Kafka (Process Mining).
 
@@ -13,7 +13,7 @@ Ce guide explique comment configurer et exploiter des modèles d'IA **Open Sourc
 
 ## 🏗️ Architecture d'Inférence Locale
 
-Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI. Vous pouvez utiliser plusieurs moteurs d'inférence :
+Argos Explorer communique avec vos modèles locaux via une API compatible OpenAI. Vous pouvez utiliser plusieurs moteurs d'inférence :
 
 1.  **llama.cpp** (Recommandé) : `llama-server`, un seul binaire, tourne sur Windows/Mac/Linux, CPU ou GPU.
 2.  **vLLM** : Idéal pour les serveurs Linux avec GPU.
@@ -51,7 +51,7 @@ Kafka Explorer communique avec vos modèles locaux via une API compatible OpenAI
 *Revu le 2026-12-25. Tous sont sous licence Apache 2.0.*
 
 **Par défaut, sur CPU** (16 Go de RAM, sans GPU) : **Qwen3.5-4B** (Q4_K_M, ~3 Go), le même modèle pour
-l'Explorer et pour l'agent Kex-anHarness.
+l'Explorer et pour l'agent Argos Supervisor.
 
 **En option, avec un GPU de 8 Go** : **Qwen3.5-9B** (Q4_K_M, 5,68 Go), pour les deux également.
 
@@ -64,7 +64,7 @@ place sont dans `.env.example`. Sources, commandes et limites : [guide des fourn
 
 ## 🛠️ Optimisations pour les Petits Modèles
 
-Les petits modèles (1B à 7B) sont plus sensibles à la structure des prompts. Kafka Explorer a été optimisé pour :
+Les petits modèles (1B à 7B) sont plus sensibles à la structure des prompts. Argos Explorer a été optimisé pour :
 
 1.  **Prompts Concis** : Réduction du bruit pour focaliser l'attention du modèle.
 2.  **Sortie JSON contrainte, pas seulement demandée** : un schéma JSON voyage avec la requête
@@ -88,7 +88,7 @@ Les petits modèles (1B à 7B) sont plus sensibles à la structure des prompts. 
 
 ### Le modèle répond avec du texte avant/après le JSON
 Si vous utilisez un modèle très petit (ex: Llama 3.2 1B), il peut arriver qu'il "discute".
-- **Solution** : Kafka Explorer nettoie automatiquement les balises markdown (```json ... ```), mais privilégiez les versions "Instruct" ou "Coder" des modèles.
+- **Solution** : Argos Explorer nettoie automatiquement les balises markdown (```json ... ```), mais privilégiez les versions "Instruct" ou "Coder" des modèles.
 
 ### Latence élevée en mode LIVE
 - **Solution** : Utilisez un modèle quantizé (Q4_K_M ou Q8_0) ou réduisez la `snapshot-window-size` dans la configuration.

@@ -237,7 +237,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     @McpTool(name = "kex_diagnose_consumer", annotations = @McpTool.McpAnnotations(
             readOnlyHint = true, destructiveHint = false, openWorldHint = true),
             description = """
-            Diagnose one consumer group on one topic using Kafka Explorer's measured lag verdict.
+            Diagnose one consumer group on one topic using Argos Explorer's measured lag verdict.
 
             The result says whether the group is caught up, merely behind, stalled with no assigned
             member, partial because some partitions were never committed, ahead of the log, in a
@@ -458,7 +458,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
             Verify a process after an action by comparing a stored measurementId with a fresh
             Kafka measurement, or by using the legacy caller-supplied baseline.
 
-            The baseline is explicit because Kafka Explorer does not invent historical state.
+            The baseline is explicit because Argos Explorer does not invent historical state.
             verdict is RESOLVED, IMPROVED, UNCHANGED, DEGRADED or UNKNOWN. UNKNOWN wins whenever
             the fresh process state is not fully measurable.""")
     public ToolResult<OperationalView.ProcessComparison> compareProcessState(

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kafka SQL Explorer — See your Kafka. Query it like a database. Audit it with AI.</title>
+    <title>Argos Explorer — See your Kafka. Query it like a database. Audit it with AI.</title>
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
@@ -506,10 +506,10 @@
                     <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">LLM Guide</h4>
                     <p class="text-sm text-muted">Every provider, what each one costs you in privacy, and how to keep it all local.</p>
                 </a>
-                <a href="mcp-guide.html" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group" aria-label="Skills and MCP Services guide with interactive Kex-anHarness call graph">
+                <a href="mcp-guide.html" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group" aria-label="Skills and MCP Services guide with interactive Argos Supervisor call graph">
                     <span class="material-symbols-outlined text-primary mb-4">account_tree</span>
                     <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Skills &amp; MCP Guide</h4>
-                    <p class="text-sm text-muted">Learn Skills, Tools, Resources and Prompts, then explore a documented interactive call graph from Kex-anHarness to KafkaExplorer.</p>
+                    <p class="text-sm text-muted">Learn Skills, Tools, Resources and Prompts, then explore a documented interactive call graph from Argos Supervisor to Argos Explorer.</p>
                     <span class="inline-block mt-4 text-sm font-semibold text-primary">Explore the guide →</span>
                 </a>
             </div>
@@ -527,7 +527,7 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <a href="https://hub.docker.com/r/compagnonsdudev/kafkaexplorer" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group">
                     <span class="material-symbols-outlined text-primary mb-4">terminal</span>
-                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Kafka SQL Explorer <span class="text-xs text-primary align-middle">· This project</span></h4>
+                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Argos Explorer <span class="text-xs text-primary align-middle">· This project</span></h4>
                     <p class="text-sm text-muted mb-4">Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server.</p>
                     <p class="text-xs text-muted font-mono">compagnonsdudev/kafkaexplorer · AGPL-3.0</p>
                 </a>
@@ -539,7 +539,7 @@
                 </a>
                 <a href="https://github.com/devdownin/Kex-anHarness" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group">
                     <span class="material-symbols-outlined text-primary mb-4">smart_toy</span>
-                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Kex-anHarness</h4>
+                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Argos Supervisor</h4>
                     <p class="text-sm text-muted mb-4">A governed AI agent that works through MCP tools — it reads this cluster through the MCP server above, with supervision, human approvals and an audit trail.</p>
                     <p class="text-xs text-muted font-mono">compagnonsdudev/kex-agent-ai · GPL-3.0</p>
                 </a>
@@ -551,7 +551,7 @@
 docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d</code>
                 </div>
-                <p class="text-sm text-muted mt-4">One port plan for the three: <span class="font-mono text-ink/80">8080</span> Kafka SQL Explorer · <span class="font-mono text-ink/80">8081</span> Kex-anHarness · <span class="font-mono text-ink/80">8088 / 8089</span> SpectraLLM UI / API · <span class="font-mono text-ink/80">9092</span> Kafka.</p>
+                <p class="text-sm text-muted mt-4">One port plan for the three: <span class="font-mono text-ink/80">8080</span> Argos Explorer · <span class="font-mono text-ink/80">8081</span> Argos Supervisor · <span class="font-mono text-ink/80">8088 / 8089</span> SpectraLLM UI / API · <span class="font-mono text-ink/80">9092</span> Kafka.</p>
             </div>
         </div>
     </section>
@@ -617,7 +617,7 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
             <div class="flex flex-col md:flex-row justify-between items-center gap-8">
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-primary">terminal</span>
-                    <span class="text-lg font-bold text-ink tracking-tighter">Kafka SQL Explorer</span>
+                    <span class="text-lg font-bold text-ink tracking-tighter">Argos Explorer</span>
                 </div>
                 <div class="text-muted text-sm">
                     &copy; 2026 Compagnons du dev. Released under <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/LICENSE" class="text-muted hover:text-primary underline">AGPL v3</a>.

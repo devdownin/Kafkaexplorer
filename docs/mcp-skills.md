@@ -2,7 +2,7 @@
 
 **New to Skills & MCP?** Start with the [illustrated interactive guide](mcp-guide.html)
 or its [text version with a Mermaid call graph](mcp-skills-services-guide.md).
-They show how Kex-anHarness orchestrates KafkaExplorer capabilities, without claiming
+They show how Argos Supervisor orchestrates Argos Explorer capabilities, without claiming
 that an architectural diagram is a recorded trace. Both guides now offer a nine-step
 reference journey with explicit invocation/return phases, source-backed node details
 and role lenses. Desktop readers can jump between steps, zoom and share deep links;
@@ -10,7 +10,7 @@ mobile/tablet readers get a complete vertical list. On GitHub Pages, the guide
 requires the adjacent `mcp-guide.js` file; `docs/check-mcp-guide.py` checks its
 HTML integration in PR preflight. Neither guide makes Kafka or MCP API calls.
 
-KafkaExplorer exposes three distinct surfaces when `explorer.mcp.enabled=true`:
+Argos Explorer exposes three distinct surfaces when `explorer.mcp.enabled=true`:
 
 | Surface | How to use it | Operational contract |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ When the stack uses the Compose demo's loopback-only HTTP mode, leave it inacces
 
 ## Enterprise OAuth JWT mode (opt-in)
 
-For deployments with a trusted OAuth identity provider, KafkaExplorer can validate
+For deployments with a trusted OAuth identity provider, Argos Explorer can validate
 signed JWT access tokens (`explorer.mcp.auth-mode=oauth2`, one block `explorer.mcp.oauth.*`): signature
 against `jwk-set-uri` or keys discovered from the issuer, issuer, expiry, RFC 8707 audience, the
 `mcp.read` / `mcp.admin` / `mcp.audit` scopes and RFC 9728 protected-resource metadata; an unreachable

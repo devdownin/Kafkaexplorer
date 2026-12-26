@@ -302,7 +302,7 @@ Three workflows beyond `ci.yml` / `release.yml` / `dockerhub-description.yml`:
   cannot read those settings, so without it that one check reports unknown while the rest score
   normally; it stays optional so a fork is not failed on a secret it cannot have.
 
-- **`image-pins.yml`** — `check-image-pins.py --published`, daily plus `workflow_dispatch` (weekly until the Kex-anHarness agent, which publishes several times a week, left the demo on 0.31.0 while Docker Hub served 0.43.0). The
+- **`image-pins.yml`** — `check-image-pins.py --published`, daily plus `workflow_dispatch` (weekly until the Argos Supervisor agent, which publishes several times a week, left the demo on 0.31.0 while Docker Hub served 0.43.0). The
   Explorer pin of the published-image stacks is hand-written as `${EXPLORER_IMAGE_TAG:-<version>}`,
   which Dependabot cannot read, so the only thing that moves it is `release.yml`'s bump pull
   request — and that step is `continue-on-error` by design, the image being published by the time

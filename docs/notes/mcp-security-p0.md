@@ -4,7 +4,7 @@ This change closes the two P0 findings from the MCP audit.
 
 ## HTTP authentication
 
-Spring AI's HTTP MCP transport does not authenticate requests by itself. When `explorer.mcp.enabled=true`, Kafka Explorer now installs a fail-closed bearer-token boundary:
+Spring AI's HTTP MCP transport does not authenticate requests by itself. When `explorer.mcp.enabled=true`, Argos Explorer now installs a fail-closed bearer-token boundary:
 
 - `POST/GET /mcp` requires `Authorization: Bearer <token>`.
 - privileged console actions under `/api/mcp/**` (`try`, runtime toggles, quarantine, approval minting) require the same token.

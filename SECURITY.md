@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Kafka SQL Explorer is developed on `main` and released as `vMAJOR.MINOR.PATCH` tags.
+Argos Explorer is developed on `main` and released as `vMAJOR.MINOR.PATCH` tags.
 Security fixes land on `main` and ship in the next release; there are no long-lived
 maintenance branches, so **only the latest release is supported**.
 
@@ -16,7 +16,7 @@ before reporting a vulnerability — it may already be fixed.
 
 ## Reporting a Vulnerability
 
-We take the security of Kafka SQL Explorer seriously. If you believe you have found a
+We take the security of Argos Explorer seriously. If you believe you have found a
 security vulnerability, please report it as described below.
 
 **Please do not report security vulnerabilities through public GitHub issues.**
@@ -32,7 +32,7 @@ Either of these works:
 Please include as much information as possible to help us reproduce and understand the
 vulnerability:
 
-- The version (or commit) of Kafka SQL Explorer you are using, and how you run it
+- The version (or commit) of Argos Explorer you are using, and how you run it
   (JAR, Docker image, one of the bundled compose stacks).
 - A description of the vulnerability and its potential impact.
 - Steps to reproduce it.
@@ -90,7 +90,7 @@ docker run ghcr.io/devdownin/kafkaexplorer@sha256:<digest>
 This is a property of the product rather than a vulnerability, and it is worth stating
 plainly because it decides how the app must be deployed:
 
-- Kafka SQL Explorer ships with **no authentication and no authorization**.
+- Argos Explorer ships with **no authentication and no authorization**.
 - `POST /api/config` can **repoint the application at another Kafka cluster at runtime**,
   and it accepts credentials for that cluster.
 - Those settings are **kept across restarts**, in `data/settings.json`, and that includes the
@@ -126,4 +126,4 @@ application" describe the documented design; reports that a deployed instance le
 credentials, escalates beyond the configured cluster, or bypasses the masking applied to
 generated DDL are very much in scope.
 
-Thank you for helping us keep Kafka SQL Explorer secure!
+Thank you for helping us keep Argos Explorer secure!

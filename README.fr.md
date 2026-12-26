@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⚡ Kafka SQL Explorer
+# ⚡ Argos Explorer
 
 ### Voyez votre Kafka. Interrogez-le comme une base de données. Auditez-le avec l'IA.
 
@@ -20,7 +20,9 @@
 
 ---
 
-**Arrêtez de plisser les yeux devant un console consumer.** Kafka SQL Explorer est une application web qui transforme n'importe quel cluster Kafka en quelque chose que l'on peut *voir et interroger* : parcourez les topics, cliquez sur un champ d'un message, et obtenez une requête Flink SQL prête à exécuter — pas de DDL à écrire, pas de schéma à deviner, pas de gymnastique CLI. Un JAR, une URL, zéro installation côté cluster.
+> **Argos Explorer est le nouveau nom de Kafka SQL Explorer.** C'est l'une des quatre applications d'[ARGOS](https://github.com/devdownin/Argos) (code `AS-EXP`). Seul le nom affiché change : le dépôt `Kafkaexplorer`, les images `kafkaexplorer` et les réglages `explorer.*` gardent le leur.
+
+**Arrêtez de plisser les yeux devant un console consumer.** Argos Explorer est une application web qui transforme n'importe quel cluster Kafka en quelque chose que l'on peut *voir et interroger* : parcourez les topics, cliquez sur un champ d'un message, et obtenez une requête Flink SQL prête à exécuter — pas de DDL à écrire, pas de schéma à deviner, pas de gymnastique CLI. Un JAR, une URL, zéro installation côté cluster.
 
 Pensé pour les data engineers, les architectes, et tous ceux qui se sont un jour demandé *« qu'est-ce qui circule vraiment dans ce topic ? »*
 
@@ -94,7 +96,7 @@ Ouvrez ensuite **http://localhost:8080** et commencez à cliquer. C'est tout.
 - **Avec un LLM local pré-câblé** (llama.cpp) : `docker compose -f docker-compose.yml -f compose/llama-cpp.yml up -d`
 - **Tout en local, entièrement configuré** — Qwen3.5-4B sur llama.cpp, les prévisions TimesFM et le modèle fantôme Timestral : `bin/local-ai-stack.sh` (lisez d'abord la note de licence en tête de `compose/local-ai.yml` ; ~16 Go de RAM)
 - **Avec le serveur MCP activé** (pour un agent) : `docker compose -f docker-compose.yml -f compose/mcp.yml up -d` — l'endpoint est `http://localhost:8080/mcp`, la console est la page **MCP** de l'application, et chaque garde est une variable `.env`. `/mcp` exige un jeton bearer (`EXPLORER_MCP_AUTH_TOKEN`) : l'overlay livre une valeur de développement qui ne protège rien, donc exportez la vôtre (`export EXPLORER_MCP_AUTH_TOKEN="$(openssl rand -hex 32)"`) dès que la pile est joignable par quelqu'un d'autre que vous. L'overlay désactive aussi l'exigence de TLS parce que c'est une pile loopback — partout ailleurs, terminez le TLS et laissez `explorer.mcp.require-tls` à true. Le reste de l'application n'authentifie toujours personne : garder `BIND_ADDR` sur la loopback. Vérifier qu'il répond : `MCP_AUTH_TOKEN=… docker compose -f docker-compose.yml -f compose/mcp.yml --profile probe run --rm mcp-probe`.
-- **Avec une IA privée à côté** (SpectraLLM, images seules — rien n'est construit, aucun checkout de SpectraLLM) : `docker compose -f compose/spectra-hub.yml up -d` — l'explorateur sur 8080, l'interface SpectraLLM sur 8088. Le premier démarrage télécharge ~4,8 Go de poids en arrière-plan, et rien ne l'attend. Des overlays voisins ajoutent le GPU (`.gpu.yml`), les limites mémoire (`.limits.yml`), ou font indexer les topics eux-mêmes par SpectraLLM (`.ingest.yml`) ; `compose/ecosystem.yml`, avec `.mcp.yml`, ajoute l'agent Kex-anHarness sur 8081 (voir [Écosystème](#-écosystème)). Pour un portable, quatre lignes de `.env` remplacent le modèle 7B par un 3B — voir `.env.example`.
+- **Avec une IA privée à côté** (SpectraLLM, images seules — rien n'est construit, aucun checkout de SpectraLLM) : `docker compose -f compose/spectra-hub.yml up -d` — l'explorateur sur 8080, l'interface SpectraLLM sur 8088. Le premier démarrage télécharge ~4,8 Go de poids en arrière-plan, et rien ne l'attend. Des overlays voisins ajoutent le GPU (`.gpu.yml`), les limites mémoire (`.limits.yml`), ou font indexer les topics eux-mêmes par SpectraLLM (`.ingest.yml`) ; `compose/ecosystem.yml`, avec `.mcp.yml`, ajoute l'agent Argos Supervisor sur 8081 (voir [Écosystème](#-écosystème)). Pour un portable, quatre lignes de `.env` remplacent le modèle 7B par un 3B — voir `.env.example`.
 - **La même stack, mais en tirant l'image publiée au lieu de la construire** : `docker compose -f docker-compose.yml -f compose/image.yml up -d`
 - **Depuis les sources** (JDK 21 ou supérieur) : lancez Kafka avec `docker compose up -d kafka`, puis `./mvnw spring-boot:run`
 - **Builder sans rien installer d'autre que Docker** — ni JDK, ni Maven, ni Node :
@@ -149,7 +151,7 @@ Voir les [scénarios de démonstration](docs/metrics-demo-scenarios.md) pour les
 
 ### 🎬 Toute la suite en une commande : `demo.sh`
 
-Pour tout essayer d'un coup — topics Avro et Schema Registry, serveur MCP, prévisions TimesFM, SpectraLLM et l'agent Kex-anHarness, l'explorateur et l'agent sur [OpenRouter](https://openrouter.ai/models) :
+Pour tout essayer d'un coup — topics Avro et Schema Registry, serveur MCP, prévisions TimesFM, SpectraLLM et l'agent Argos Supervisor, l'explorateur et l'agent sur [OpenRouter](https://openrouter.ai/models) :
 
 ```bash
 OPENROUTER_API_KEY=sk-or-... ./demo.sh                 # build, démarrage, attente, affichage des URLs
@@ -160,15 +162,15 @@ OPENROUTER_API_KEY=sk-or-... ./demo.sh --no-spectra    # la même chose sans Spe
 
 | Service | Adresse |
 |---|---|
-| Kafka SQL Explorer (UI, API, `/mcp`) | http://localhost:8080 |
-| Kex-anHarness (Control Center) | http://localhost:8081 |
+| Argos Explorer (UI, API, `/mcp`) | http://localhost:8080 |
+| Argos Supervisor (Control Center) | http://localhost:8081 |
 | SpectraLLM UI / API | http://localhost:8088 / http://localhost:8089 |
 | Schema Registry | http://localhost:8085 |
 | Kafka | `localhost:9092` |
 
 Chaque variable a une valeur par défaut ; une variable exportée ou un `.env` à la racine la remplace. Les secrets (PostgreSQL, TimesFM, jeton MCP) sont générés une fois dans `.forecast-stack/.env`. Sans clé, la stack démarre quand même : Process Mining répond sa moitié calculée et l'agent démarre `DEGRADED`. Le premier lancement construit l'explorateur et télécharge le checkpoint TimesFM — `DEMO_PUBLISHED_IMAGE=true` tire la release à la place. Aussi `ps`, `logs [service]`, `probe` (les deux serveurs MCP) et `reset`.
 
-Utilisez `demo-menu.sh` (`demo-menu.cmd` sous Windows) pour un lanceur interactif ; lorsqu'un checkout voisin [Kex Pocket](https://github.com/devdownin/kex-pocket) est présent (`KEX_POCKET_DIR`, par défaut `../kex-pocket`), `--kex-pocket` (`-KexPocket`) compile son APK Android 15+ (`prod` relié à Kex-anHarness sur 8081 via `adb reverse`, ou `mock` sans l'agent) puis l'installe et la lance par ADB si un appareil ou émulateur est connecté.
+Utilisez `demo-menu.sh` (`demo-menu.cmd` sous Windows) pour un lanceur interactif ; lorsqu'un checkout voisin [Kex Pocket](https://github.com/devdownin/kex-pocket) est présent (`KEX_POCKET_DIR`, par défaut `../kex-pocket`), `--kex-pocket` (`-KexPocket`) compile son APK Android 15+ (`prod` relié à Argos Supervisor sur 8081 via `adb reverse`, ou `mock` sans l'agent) puis l'installe et la lance par ADB si un appareil ou émulateur est connecté.
 
 #### 🪟 Sous Windows 11
 
@@ -244,11 +246,11 @@ laquelle vous pouvez alerter. `./demo.sh --forecast` la fait tourner de bout en 
 
 Le panneau **Metrics Forecast** propose un diagnostic, un catalogue de métriques candidates,
 un assistant de configuration avec approbation, le suivi de l’historique et une synthèse des résultats.
-Lancez `bin/forecast-stack.sh` pour démarrer KafkaExplorer, PostgreSQL et TimesFM avec stockage
+Lancez `bin/forecast-stack.sh` pour démarrer Argos Explorer, PostgreSQL et TimesFM avec stockage
 persistant et secrets générés. Consultez le **[parcours guidé](docs/forecasts.md)** avant de valider
 la configuration et de redémarrer.
-L’agent compagnon est **[Kex-anHarness](https://github.com/devdownin/Kex-anHarness)**
-(anciennement Kex Agent AI) ; son [guide des prévisions](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TIMESFM.md)
+L’agent compagnon est **[Argos Supervisor](https://github.com/devdownin/Kex-anHarness)**
+(anciennement Kex) ; son [guide des prévisions](https://github.com/devdownin/Kex-anHarness/blob/main/docs/TIMESFM.md)
 présente la page Prévisions de l’agent et les diagnostics MCP.
 
 Le journal PostgreSQL optionnel capture les métriques sélectionnées et prépare des contextes
@@ -294,11 +296,11 @@ Trois projets open source, publiés sous le même espace Docker Hub, utilisables
 
 | Projet | Ce qu'il fait | Image | Licence |
 |---|---|---|---|
-| **Kafka SQL Explorer** *(ce projet)* | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
+| **Argos Explorer** *(ce projet)* | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
 | [SpectraLLM](https://github.com/devdownin/SpectraLLM) | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
-| [Kex-anHarness](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
+| [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
 
-Comment ils s'emboîtent : Kex-anHarness lit Kafka par le serveur MCP de Kafka SQL Explorer et cherche dans les documents par celui de SpectraLLM ; Kafka SQL Explorer peut prendre SpectraLLM comme fournisseur de LLM privé.
+Comment ils s'emboîtent : Argos Supervisor lit Kafka par le serveur MCP d'Argos Explorer et cherche dans les documents par celui de SpectraLLM ; Argos Explorer peut prendre SpectraLLM comme fournisseur de LLM privé.
 
 **Les trois ensemble**, depuis les images publiées — rien n'est construit :
 
@@ -308,7 +310,7 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d
 ```
 
-Les ports, un seul plan pour les trois : **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** interface / API SpectraLLM · **9092** Kafka. La stack propre de SpectraLLM garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
+Les ports, un seul plan pour les trois : **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** interface / API SpectraLLM · **9092** Kafka. La stack propre de SpectraLLM garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
 <!-- ecosystem:end -->
 
 ## 🤝 Contribuer

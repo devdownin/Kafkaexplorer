@@ -1,9 +1,9 @@
 ---
 name: kafka-incident
-description: Triage a Kafka incident through the Kafka Explorer MCP server — a topic that stopped moving, a consumer falling behind, a process stage gone quiet. Use when the user reports lag, a stuck consumer, missing data downstream, or asks "what is wrong with topic X / group Y".
+description: Triage a Kafka incident through the Argos Explorer MCP server — a topic that stopped moving, a consumer falling behind, a process stage gone quiet. Use when the user reports lag, a stuck consumer, missing data downstream, or asks "what is wrong with topic X / group Y".
 ---
 
-# Kafka incident triage (Kafka Explorer MCP)
+# Kafka incident triage (Argos Explorer MCP)
 
 Read-only. Every step uses `kex_*` tools; nothing is reset, replayed or reconfigured.
 

@@ -71,7 +71,7 @@ services:
       - ./scripts/llama-cpp/fetch-model.sh:/opt/llama-cpp/fetch-model.sh:ro
       - llama_cpp_models:/models
     # One model for both consumers, Process Mining and the assistant, and the same one as the
-    # Kex-anHarness agent (its `ollama` profile): one download, one model resident. Qwen3.5-4B is
+    # Argos Supervisor agent (its `ollama` profile): one download, one model resident. Qwen3.5-4B is
     # chosen for tool calling, which the agent depends on, on its publisher's scores. It has NOT been
     # through EMBEDDED-LLM-SCOPE.md §7's evals, where Gemma 4 E4B is the model measured best;
     # .env.example has the three values that bring Gemma back.

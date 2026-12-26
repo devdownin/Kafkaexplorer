@@ -26,7 +26,7 @@ name: Image pins
 on:
   schedule:
     # Daily, 06:41 UTC — off the hour. It was weekly, on the reasoning that a pin only moves when a
-    # release publishes; but the Kex-anHarness agent publishes several times a week, and the demo
+    # release publishes; but the Argos Supervisor agent publishes several times a week, and the demo
     # sat on 0.31.0 while Docker Hub served 0.43.0. A day is the staleness this can afford. The
     # cost is one registry round trip; the bump job below updates one standing pull request
     # rather than opening one per day.
@@ -73,7 +73,7 @@ jobs:
       - name: Is the shared ecosystem script still identical across the three repositories?
         run: python3 docs/check-ecosystem.py --siblings
 
-  # The sibling projects' pins (SpectraLLM, the Kex-anHarness agent) have no release of theirs
+  # The sibling projects' pins (SpectraLLM, the Argos Supervisor agent) have no release of theirs
   # opening a pull request here, so when Docker Hub has overtaken one this job opens it instead
   # of only turning the job above red. Same shape as release.yml's follow-up: a branch, a pull
   # request, a reviewed merge — never a push to main. The pull request touches the hub files, so

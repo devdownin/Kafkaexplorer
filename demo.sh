@@ -3,8 +3,8 @@
 # Copyright (C) 2026 Kafka Explorer Contributors
 #
 # The whole suite in one command: Kafka (KRaft) + demo topics, Schema Registry + Avro topics,
-# Kafka Explorer (MCP on, read-only), TimesFM forecasting + PostgreSQL history, SpectraLLM
-# (local llama.cpp model, MCP on, indexing the demo topics) and the Kex-anHarness agent — the
+# Argos Explorer (MCP on, read-only), TimesFM forecasting + PostgreSQL history, SpectraLLM
+# (local llama.cpp model, MCP on, indexing the demo topics) and the Argos Supervisor agent — the
 # Explorer and the agent on OpenRouter. See compose/demo.yml for how the files are layered.
 #
 #   OPENROUTER_API_KEY=sk-or-... ./demo.sh          # build, start, wait, print the endpoints
@@ -22,7 +22,7 @@
 #
 # --forecast (DEMO_MODE=forecast) is the stack the forecast demo needs and nothing else: Kafka and the
 # demo topics, Schema Registry, the Explorer with MCP, PostgreSQL, TimesFM, the live traffic and its
-# seeded history (compose/demo-forecast.yml), and the Kex-anHarness agent. No LLM key needed (the agent
+# seeded history (compose/demo-forecast.yml), and the Argos Supervisor agent. No LLM key needed (the agent
 # starts degraded without one), no SpectraLLM: every variable has a default, so `./demo.sh --forecast`
 # is the whole command. See docs/metrics-demo-scenarios.md.
 #
@@ -41,7 +41,7 @@
 #
 # --kex-pocket (DEMO_KEX_POCKET=true) builds the Kex Pocket Android 15+ client (github.com/devdownin/kex-pocket)
 # from its sibling checkout, KEX_POCKET_DIR (../kex-pocket by default), using Gradle (prod flavor wired to the
-# local Kex-anHarness agent via adb reverse when the agent runs, or mock flavor otherwise) and installs/launches
+# local Argos Supervisor agent via adb reverse when the agent runs, or mock flavor otherwise) and installs/launches
 # it over ADB when an Android device or emulator is connected. Not with --offline (Gradle resolves dependencies).
 #
 # Precedence: exported variable > .env at the root > .forecast-stack/.env > default below.
@@ -115,7 +115,7 @@ fi
 if [[ $DEMO_PREBUILT == true ]]; then
   export DEMO_PUBLISHED_IMAGE=true
 fi
-# The forecast demo loads the Kex-anHarness agent by default (tokens defaulted below, no key needed:
+# The forecast demo loads the Argos Supervisor agent by default (tokens defaulted below, no key needed:
 # without OPENROUTER_API_KEY it starts degraded and says so). --no-agent / DEMO_AGENT=false drops it.
 # --offline keeps it off: the agent image is not baked into the forecast image, so it needs a pull.
 if [[ $DEMO_MODE == forecast && $DEMO_OFFLINE != true ]]; then
@@ -281,7 +281,7 @@ autoroutes_up() {
   wait_for_http 'Autoroutes' "http://127.0.0.1:${AUTOROUTES_PORT}/" 900 || true
   cat <<EOF
 Autoroutes ............ http://localhost:${AUTOROUTES_PORT}   (backend http://localhost:${AUTOROUTES_BACKEND_PORT})
-  Its topics in Kafka SQL Explorer: toll-events (simulated tolls), tra.* (live road traffic, Bison Fute)
+  Its topics in Argos Explorer: toll-events (simulated tolls), tra.* (live road traffic, Bison Fute)
   Logs: docker compose -p ${COMPOSE_PROJECT_NAME}-autoroutes logs -f collector
 EOF
 }
@@ -363,7 +363,7 @@ kex_pocket_up() {
     "$adb_bin" -s "$device" shell am start -n "${app_id}/com.kex.pocket.MainActivity" >/dev/null 2>&1 || true
     echo "Kex Pocket ............ Android ($flavor, $app_id) launched on $device"
     if [[ $flavor == prod ]]; then
-      echo "  Wired to Kex-anHarness via adb reverse tcp:${agent_port} -> http://127.0.0.1:${agent_port}/"
+      echo "  Wired to Argos Supervisor via adb reverse tcp:${agent_port} -> http://127.0.0.1:${agent_port}/"
     else
       echo "  Standalone mock flavor (APK: $apk)"
     fi
@@ -547,7 +547,7 @@ up() {
   fi
   # The agent's bearer, before the long part (build, pulls): it is what the Control Center asks for.
   if [[ $DEMO_MODE == full || $DEMO_AGENT == true ]]; then
-    echo "Kex-anHarness bearer (KEX_AGENT_API_KEY): ${KEX_AGENT_API_KEY} -- http://localhost:${KEX_AGENT_PORT}"
+    echo "Argos Supervisor bearer (KEX_AGENT_API_KEY): ${KEX_AGENT_API_KEY} -- http://localhost:${KEX_AGENT_PORT}"
   fi
   if [[ ($DEMO_MODE == full || $DEMO_AGENT == true) && $DEMO_LLM == openrouter && -z $OPENROUTER_API_KEY ]]; then
     echo 'WARN: OPENROUTER_API_KEY is empty — Process Mining answers without its LLM half and the' >&2
@@ -574,7 +574,7 @@ up() {
     doctor
     local with_agent=''
     [[ $DEMO_AGENT != true && $DEMO_MODE != full ]] || with_agent=' and the agent'
-    echo "Prebuilt demo: published KafkaExplorer and TimesFM images${with_agent}; no local build or model download."
+    echo "Prebuilt demo: published Argos Explorer and TimesFM images${with_agent}; no local build or model download."
     echo "TimesFM resources: ${TIMESFM_CPUS} CPUs / ${TIMESFM_MEM_LIMIT}. Model licence: services/timesfm/licenses/NOTICE.md"
     compose config --quiet
     if [[ $DEMO_OFFLINE != true ]]; then compose pull --quiet --ignore-buildable; fi
@@ -593,7 +593,7 @@ up() {
     # --remove-orphans: switching to --no-spectra stops the SpectraLLM containers a previous run left.
     compose up -d --build --remove-orphans
   fi
-  wait_for_http 'Kafka Explorer' "http://127.0.0.1:${EXPLORER_PORT}/actuator/health" 900
+  wait_for_http 'Argos Explorer' "http://127.0.0.1:${EXPLORER_PORT}/actuator/health" 900
   # The server is healthy once the weights are loaded: until then the first answer of either app would
   # only queue. Informational, like SpectraLLM's wait below.
   if [[ $DEMO_LLM == local && ($DEMO_MODE == full || $DEMO_AGENT == true) ]]; then
@@ -603,14 +603,14 @@ up() {
     wait_forecast_ready
     local agent_line='LLM, agent, SpectraLLM  not started (--no-agent / --offline): nothing to configure'
     if [[ $DEMO_AGENT == true ]]; then
-      wait_for_http 'Kex-anHarness' "http://127.0.0.1:${KEX_AGENT_PORT}/api/agent/mcp/servers" 300 \
+      wait_for_http 'Argos Supervisor' "http://127.0.0.1:${KEX_AGENT_PORT}/api/agent/mcp/servers" 300 \
         -H "Authorization: Bearer ${KEX_AGENT_API_KEY}" || true
-      agent_line="Kex-anHarness ......... http://localhost:${KEX_AGENT_PORT}     (Bearer ${KEX_AGENT_API_KEY})
+      agent_line="Argos Supervisor ..... http://localhost:${KEX_AGENT_PORT}     (Bearer ${KEX_AGENT_API_KEY})
 LLM ................... ${llm_line}; SpectraLLM not started"
     fi
     cat <<EOF
 
-Kafka SQL Explorer .... http://localhost:${EXPLORER_PORT}   -> Metrics
+Argos Explorer ....... http://localhost:${EXPLORER_PORT}   -> Metrics
   MCP ................. http://localhost:${EXPLORER_PORT}/mcp   (Bearer in .forecast-stack/.env or EXPLORER_MCP_AUTH_TOKEN)
 Schema Registry ....... http://localhost:${SCHEMA_REGISTRY_PORT}
 Kafka ................. localhost:${KAFKA_PORT}
@@ -626,7 +626,7 @@ The forecast demo: Metrics has five live metrics (demo.live.*: orders, requests,
 EOF
     return 0
   fi
-  wait_for_http 'Kex-anHarness' "http://127.0.0.1:${KEX_AGENT_PORT}/api/agent/mcp/servers" 300 \
+  wait_for_http 'Argos Supervisor' "http://127.0.0.1:${KEX_AGENT_PORT}/api/agent/mcp/servers" 300 \
     -H "Authorization: Bearer ${KEX_AGENT_API_KEY}" || true
   # spectra-api waits for the embedding model and the demo seed; its chat answers once llm-chat
   # has its weights, which `./demo.sh logs spectra-models llm-chat` follows.
@@ -638,9 +638,9 @@ EOF
 SpectraLLM API ........ http://localhost:${SPECTRA_API_PORT}/swagger-ui   (/mcp, X-API-Key ${SPECTRA_API_KEY}) · ${LLM_CHAT_MODEL_NAME} local"
   cat <<EOF
 
-Kafka SQL Explorer .... http://localhost:${EXPLORER_PORT}
+Argos Explorer ....... http://localhost:${EXPLORER_PORT}
   MCP ................. http://localhost:${EXPLORER_PORT}/mcp   (Bearer in .forecast-stack/.env or EXPLORER_MCP_AUTH_TOKEN)
-Kex-anHarness ......... http://localhost:${KEX_AGENT_PORT}     (Bearer ${KEX_AGENT_API_KEY})
+Argos Supervisor ..... http://localhost:${KEX_AGENT_PORT}     (Bearer ${KEX_AGENT_API_KEY})
 ${spectra}
 Schema Registry ....... http://localhost:${SCHEMA_REGISTRY_PORT}
 Kafka ................. localhost:${KAFKA_PORT}

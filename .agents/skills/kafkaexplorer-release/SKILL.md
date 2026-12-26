@@ -1,9 +1,9 @@
 ---
 name: kafkaexplorer-release
-description: Prepare KafkaExplorer releases with changelog validation, CI checks, documentation screenshots and bounded publishing verification.
+description: Prepare Argos Explorer releases with changelog validation, CI checks, documentation screenshots and bounded publishing verification.
 ---
 
-# KafkaExplorer release
+# Argos Explorer release
 
 Use when preparing a release PR, checking readiness, or diagnosing publication on GitHub Pages, GHCR and Docker Hub.
 

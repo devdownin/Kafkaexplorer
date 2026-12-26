@@ -1,15 +1,15 @@
 # Architecture - C4 Models
 
-This document describes the architecture of Kafka SQL Explorer using the C4 model.
+This document describes the architecture of Argos Explorer using the C4 model.
 
 ## 1. System Context Diagram
 
 ```mermaid
 C4Context
-    title System Context Diagram for Kafka SQL Explorer
+    title System Context Diagram for Argos Explorer
 
     Person(user, "Data Engineer / Architect", "Uses the explorer to analyze Kafka data and monitor flows.")
-    System(explorer, "Kafka SQL Explorer", "Provides a web interface to query Kafka topics via Flink SQL and perform audits.")
+    System(explorer, "Argos Explorer", "Provides a web interface to query Kafka topics via Flink SQL and perform audits.")
     System_Ext(kafka, "Kafka Cluster", "Source of data and metadata.")
     System_Ext(llm, "LLM provider", "OpenRouter (the default), Anthropic, an OpenAI-compatible endpoint (llama.cpp, vLLM, LM Studio) or SpectraLLM. Optional: Process Mining is the only feature that calls it.")
 
@@ -33,12 +33,12 @@ to the endpoint's own terms and the UI says so instead of guessing.
 
 ```mermaid
 C4Container
-    title Container Diagram for Kafka SQL Explorer
+    title Container Diagram for Argos Explorer
 
     Person(user, "Data Engineer / Architect", "Uses the explorer")
     System_Ext(agent, "LLM agent", "Claude Code, Claude Desktop, Cursor — off by default.")
 
-    System_Boundary(c1, "Kafka SQL Explorer") {
+    System_Boundary(c1, "Argos Explorer") {
         Container(web_ui, "Web UI", "React 19, Tailwind CSS, Monaco Editor", "Visualizes topics, query results, and lineage graphs.")
         Container(spring_app, "Spring Boot Application", "Java 21 target / Java 25 Docker runtime, Spring Boot 4.2", "Handles business logic, security, and integration.")
         Container(mcp, "MCP server", "Spring AI 2.1, in-process, MCP 2025-11-25 and 2026-07-28 on /mcp", "Exposes the analysis layer to agents. Same services, same budgets, same caches.")

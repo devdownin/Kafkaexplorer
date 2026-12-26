@@ -1,9 +1,9 @@
 ---
 name: trace-message
-description: Follow one business key (order id, customer id, correlation id…) across Kafka topics through the Kafka Explorer MCP server — where it went, how long each hop took, where it stopped. Use when the user asks "where is order X", "did message Y reach topic Z", or why two keys behaved differently.
+description: Follow one business key (order id, customer id, correlation id…) across Kafka topics through the Argos Explorer MCP server — where it went, how long each hop took, where it stopped. Use when the user asks "where is order X", "did message Y reach topic Z", or why two keys behaved differently.
 ---
 
-# Trace a message across topics (Kafka Explorer MCP)
+# Trace a message across topics (Argos Explorer MCP)
 
 Read-only.
 

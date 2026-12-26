@@ -11,7 +11,7 @@
 	<artifactId>kafka-sql-explorer</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>kafka-sql-explorer</name>
-	<description>Kafka SQL Explorer with Flink Embedded</description>
+	<description>Argos Explorer with Flink Embedded</description>
 	<licenses>
 		<license>
 			<name>GNU Affero General Public License, Version 3.0</name>
