@@ -1,5 +1,7 @@
 # MCP Resources, prompts and Agent Skills
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 **New to Skills & MCP?** Start with the [illustrated interactive guide](mcp-guide.html)
 or its [text version with a Mermaid call graph](mcp-skills-services-guide.md).
 They show how Argos Supervisor orchestrates Argos Explorer capabilities, without claiming

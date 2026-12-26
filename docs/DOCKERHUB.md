@@ -6,6 +6,8 @@
 
 ### See your Kafka. Query it like a database. Audit it with AI.
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 [![Docker Pulls](https://img.shields.io/docker/pulls/compagnonsdudev/kafkaexplorer?logo=docker&logoColor=white)](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer)
 [![Image Size](https://img.shields.io/docker/image-size/compagnonsdudev/kafkaexplorer/latest?logo=docker&logoColor=white)](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer/tags)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://github.com/devdownin/Kafkaexplorer/blob/main/LICENSE)
@@ -15,13 +17,13 @@
 something you can *see and query*: browse topics, click on a message field, and get a
 runnable Flink SQL query — no DDL to write, no schema to guess, no CLI gymnastics.
 
-One container, one URL, no broker-side installation. The interface starts in light mode, with a persistent dark-mode switch and six accent colours and a compact density for dense screens.
+One container, one URL, nothing on the broker. Light and dark.
 
 ![The dashboard: every topic, its message count, its state and when it last received something](https://devdownin.github.io/Kafkaexplorer/img/dashboard.png)
 
 ---
 
-**Kafka Strata 3D (source):** a read-only spatial topic view with 30-minute offset activity, local WebGL diagnostics, guided evidence review, bounded selected-group lag signals and safe local JSON snapshots (no message keys or payloads). Family colours, pipeline lanes, and links whose particles follow measured flow. [Operator guide](https://github.com/devdownin/Kafkaexplorer/blob/main/docs/STRATA-3D.md), [screenshot](https://devdownin.github.io/Kafkaexplorer/img/strata.png). Tagged images can lag behind `main` — check the [published tags](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer/tags).
+**Kafka Strata 3D (source):** a read-only spatial topic view with 30-minute offset activity, lag signals for selected groups and links whose particles follow measured flow. [Operator guide](https://github.com/devdownin/Kafkaexplorer/blob/main/docs/STRATA-3D.md), [screenshot](https://devdownin.github.io/Kafkaexplorer/img/strata.png). Tagged images can lag behind `main` — check the [published tags](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer/tags).
 
 ## 🚀 Try it in one command
 

@@ -23,6 +23,8 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The documentation says where Argos Explorer sits in the Argos suite**: a section in both READMEs, and a line
+  at the top of each guide, on Docker Hub and on the site, linking to the three other applications.
 - **Kafka SQL Explorer is now called Argos Explorer** (code `AS-EXP`), in the interface, the docs, the demo
   scripts and the MCP descriptions. Kex-anHarness is shown as Argos Supervisor and MyArchitect as Argos
   Architect. Only displayed names change: the repository, the `kafkaexplorer` images, the `explorer.*`

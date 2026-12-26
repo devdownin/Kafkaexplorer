@@ -20,7 +20,7 @@
 
 ---
 
-> **Argos Explorer est le nouveau nom de Kafka SQL Explorer.** C'est l'une des quatre applications d'[ARGOS](https://github.com/devdownin/Argos) (code `AS-EXP`). Seul le nom affiché change : le dépôt `Kafkaexplorer`, les images `kafkaexplorer` et les réglages `explorer.*` gardent le leur.
+> **Argos Explorer est le nouveau nom de Kafka SQL Explorer.** Il fait partie de la [suite Argos](#-la-suite-argos) (code `AS-EXP`). Seul le nom affiché change : le dépôt `Kafkaexplorer`, les images `kafkaexplorer` et les réglages `explorer.*` gardent le leur.
 
 **Arrêtez de plisser les yeux devant un console consumer.** Argos Explorer est une application web qui transforme n'importe quel cluster Kafka en quelque chose que l'on peut *voir et interroger* : parcourez les topics, cliquez sur un champ d'un message, et obtenez une requête Flink SQL prête à exécuter — pas de DDL à écrire, pas de schéma à deviner, pas de gymnastique CLI. Un JAR, une URL, zéro installation côté cluster.
 
@@ -288,6 +288,17 @@ Si vous souhaitez compiler l'intégralité du projet localement (sans Docker pou
 ```bash
 ./mvnw clean package
 ```
+
+## 🧭 La suite Argos
+
+Argos Explorer est l'une des quatre applications de la [suite Argos](https://devdownin.github.io/Argos/), dont le but est de vérifier que ce qui tourne en production est bien ce que l'architecture prévoyait. Chaque application fonctionne aussi seule. Voir [la présentation du projet](https://github.com/devdownin/Argos/blob/main/argos.md).
+
+| Application | Code | Rôle dans la suite | Liens |
+|---|---|---|---|
+| Argos Portal | `AS-PTL` | **Point d'entrée.** Présente la suite et la démarre en une seule pile | [site](https://devdownin.github.io/Argos/) · [dépôt](https://github.com/devdownin/Argos) |
+| **Argos Explorer** *(celle-ci)* | `AS-EXP` | **Observation.** Explore Kafka, mesure les flux et les sert aux agents, en lecture seule | [site](https://devdownin.github.io/Kafkaexplorer/) · [dépôt](https://github.com/devdownin/Kafkaexplorer) |
+| Argos Supervisor | `AS-SUP` | **Supervision.** Traduit la conception en supervision à mettre en place, et agit sous validation humaine | [site](https://devdownin.github.io/Kex-anHarness/) · [dépôt](https://github.com/devdownin/Kex-anHarness) |
+| Argos Architect | `AS-ARC` | **Conception.** Documente et audite l'architecture à partir du code, et exporte le manifeste de supervision | [site](https://devdownin.github.io/myarchitect/) · [dépôt](https://github.com/devdownin/myarchitect) |
 
 <!-- ecosystem:start -->
 ## 🧩 Écosystème
