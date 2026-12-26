@@ -75,7 +75,12 @@ public class TopicMcpTools implements ReadOnlyMcpTools {
             count arrives as {"value": N, "measured": true} or as
             {"measured": false, "reason": "..."} — the second is NOT zero, it means the broker did
             not answer for that topic, and a topic reported as empty on that basis is a wrong
-            answer, not a cautious one.""")
+            answer, not a cautious one.
+
+            Dead-letter topics (*.dlt / *.dlq) are left out unless includeDeadLetters is true, and
+            an EXHAUSTED coverage is complete only for what was asked: the DEAD_LETTERS_EXCLUDED
+            warning names the ones left out, so a dead-letter topic absent from `data` is not
+            absent from the cluster.""")
     public ToolResult<List<TopicView.TopicSummary>> listTopics(
             @McpToolParam(required = false, description = "Only topics whose name starts with this")
             String prefix,
@@ -95,11 +100,24 @@ public class TopicMcpTools implements ReadOnlyMcpTools {
             throw dependencyUnavailable("listing topics", e);
         }
 
-        List<String> matching = all.stream()
+        List<String> prefixed = all.stream()
                 .filter(name -> prefix == null || prefix.isBlank() || name.startsWith(prefix))
-                .filter(name -> Boolean.TRUE.equals(includeDeadLetters) || !isDeadLetter(name))
                 .sorted()
                 .toList();
+        List<String> matching = prefixed.stream()
+                .filter(name -> Boolean.TRUE.equals(includeDeadLetters) || !isDeadLetter(name))
+                .toList();
+        // Left out by the caller's default, not by the cluster: said by name, as Coverage names
+        // what it did not reach. An agent comparing a declared .dlq with this list otherwise reads
+        // "EXHAUSTED, not there" and reports a topic missing that exists. Only names in scope:
+        // naming an out-of-scope topic here would leak what the scope hides.
+        List<String> deadLettersLeftOut = Boolean.TRUE.equals(includeDeadLetters) ? List.of()
+                : prefixed.stream().filter(TopicMcpTools::isDeadLetter).filter(this::inTopicScope).toList();
+        if (!deadLettersLeftOut.isEmpty()) {
+            warnings.add(Warning.info("DEAD_LETTERS_EXCLUDED",
+                    "%d dead-letter topic(s) left out because includeDeadLetters is not true: %s"
+                            .formatted(deadLettersLeftOut.size(), String.join(", ", deadLettersLeftOut))));
+        }
         // Scope is applied to what would be returned, not by refusing the call: an agent asking
         // "what is there?" on a scoped deployment should get its slice, not a -32041 it cannot act on.
         List<String> inScope = matching.stream().filter(this::inTopicScope).toList();
