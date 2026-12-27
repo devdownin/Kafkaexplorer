@@ -1,5 +1,7 @@
 # Enterprise MCP authentication — OAuth 2.1 resource server (phase 5b)
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 Argos Explorer's HTTP MCP surface (`/mcp`, plus every state-changing `/api/mcp/**` call) has **two
 mutually exclusive authentication modes**, chosen by `explorer.mcp.auth-mode`:
 

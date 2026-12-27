@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Argos Explorer — See your Kafka. Query it like a database. Audit it with AI.</title>
+    <link rel="icon" type="image/svg+xml" href="img/brand/explorer.svg">
+    <link rel="alternate icon" type="image/png" href="img/brand/explorer-32.png">
+    <link rel="apple-touch-icon" href="img/brand/explorer-180.png">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
@@ -91,8 +94,8 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-16 items-center">
                 <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-primary text-3xl">terminal</span>
-                    <span class="text-xl font-bold tracking-tight text-ink">Kafka <span class="text-primary">SQL</span> Explorer</span>
+                    <picture><source media="(prefers-color-scheme: dark)" srcset="img/brand/explorer-dark.svg"><img src="img/brand/explorer.svg" alt="" width="36" height="36"></picture>
+                    <span class="text-xl font-bold tracking-tight text-ink">Argos Explorer</span>
                 </div>
 
                 <!-- Desktop Menu -->
@@ -519,6 +522,16 @@
     <!-- Ecosystem -->
     <section id="ecosystem" class="py-24">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div id="argos-suite" class="glass-effect p-6 rounded-2xl mb-12 text-center">
+                <h3 class="text-xl font-bold text-ink mb-2">Part of the Argos suite</h3>
+                <p class="text-sm text-muted mb-4">Argos Explorer is one of the four applications of <a href="https://devdownin.github.io/Argos/" class="text-primary underline">Argos</a>, whose goal is to check that what runs in production is what the architecture said would run.</p>
+                <p class="text-sm text-muted">
+                    <a href="https://devdownin.github.io/Argos/" class="text-primary underline">Argos Portal</a> ·
+                    <strong class="text-ink">Argos Explorer</strong> ·
+                    <a href="https://devdownin.github.io/Kex-anHarness/" class="text-primary underline">Argos Supervisor</a> ·
+                    <a href="https://devdownin.github.io/myarchitect/" class="text-primary underline">Argos Architect</a>
+                </p>
+            </div>
             <div class="text-center mb-16">
                 <h2 class="text-primary font-bold text-sm mb-4">Ecosystem</h2>
                 <h3 class="text-4xl font-bold text-ink mb-4">Three projects, one MCP wiring</h3>
@@ -526,7 +539,7 @@
             </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <a href="https://hub.docker.com/r/compagnonsdudev/kafkaexplorer" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group">
-                    <span class="material-symbols-outlined text-primary mb-4">terminal</span>
+                    <picture class="block mb-4"><source media="(prefers-color-scheme: dark)" srcset="img/brand/explorer-dark.svg"><img src="img/brand/explorer.svg" alt="" width="32" height="32"></picture>
                     <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Argos Explorer <span class="text-xs text-primary align-middle">· This project</span></h4>
                     <p class="text-sm text-muted mb-4">Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server.</p>
                     <p class="text-xs text-muted font-mono">compagnonsdudev/kafkaexplorer · AGPL-3.0</p>
@@ -616,8 +629,9 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col md:flex-row justify-between items-center gap-8">
                 <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-primary">terminal</span>
+                    <picture><source media="(prefers-color-scheme: dark)" srcset="img/brand/explorer-dark.svg"><img src="img/brand/explorer.svg" alt="" width="28" height="28"></picture>
                     <span class="text-lg font-bold text-ink tracking-tighter">Argos Explorer</span>
+                    <a href="https://devdownin.github.io/Argos/" class="text-muted hover:text-ink text-sm underline">Argos suite</a>
                 </div>
                 <div class="text-muted text-sm">
                     &copy; 2026 Compagnons du dev. Released under <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/LICENSE" class="text-muted hover:text-primary underline">AGPL v3</a>.

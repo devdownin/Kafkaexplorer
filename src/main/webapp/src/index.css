@@ -162,6 +162,13 @@ body { background: rgb(var(--kse-background)); }
 }
 
 /* ═══ Layer 2 — floating navigation ═══ */
+/* The Argos Explorer icon. The tile follows the theme, never the accent: it is an identity, not a state. */
+.brand-icon {
+  display: inline-block; flex: none; width: 28px; height: 28px;
+  background: url('/brand/explorer-dark.svg') center / contain no-repeat;
+}
+:root[data-theme="light"] .brand-icon { background-image: url('/brand/explorer.svg'); }
+
 .kse-sidebar {
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-panel);

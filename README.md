@@ -1,6 +1,11 @@
 <div align="center">
 
-# ⚡ Argos Explorer
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/brand/explorer-dark.svg">
+  <img src="docs/img/brand/explorer.svg" alt="" width="96">
+</picture>
+
+# Argos Explorer
 
 ### See your Kafka. Query it like a database. Audit it with AI.
 
@@ -282,6 +287,17 @@ If you prefer to compile the entire project locally without Docker, Maven handle
 ```bash
 ./mvnw clean package
 ```
+
+## 🧭 The Argos suite
+
+Argos Explorer is one of the four applications of the [Argos suite](https://devdownin.github.io/Argos/), whose goal is to check that what runs in production is what the architecture said would run. Each application also works on its own. See the [project overview (French)](https://github.com/devdownin/Argos/blob/main/argos.md).
+
+| Application | Code | Role in the suite | Links |
+|---|---|---|---|
+| Argos Portal | `AS-PTL` | **Entry point.** Presents the suite and starts it as one stack | [website](https://devdownin.github.io/Argos/) · [repository](https://github.com/devdownin/Argos) |
+| **Argos Explorer** *(this one)* | `AS-EXP` | **Observation.** Explores Kafka, measures flows and serves them to agents, read-only | [website](https://devdownin.github.io/Kafkaexplorer/) · [repository](https://github.com/devdownin/Kafkaexplorer) |
+| Argos Supervisor | `AS-SUP` | **Supervision.** Turns the design into the monitoring it needs, and acts under human approval | [website](https://devdownin.github.io/Kex-anHarness/) · [repository](https://github.com/devdownin/Kex-anHarness) |
+| Argos Architect | `AS-ARC` | **Design.** Documents and audits the architecture from the code, and exports the supervision manifest | [website](https://devdownin.github.io/myarchitect/) · [repository](https://github.com/devdownin/myarchitect) |
 
 <!-- ecosystem:start -->
 ## 🧩 Ecosystem

@@ -1,5 +1,7 @@
 # Hiérarchie des topics
 
+> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) : [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 Ouvrez **Explore → Topic hierarchy** (ou `/topics/hierarchy`) pour parcourir les topics selon leur nom. Il s'agit d'une aide à la navigation : les topics Kafka restent plats et un préfixe commun ne prouve aucun lien de parenté ni de circulation des données. Utilisez Lineage ou Stream Flow pour examiner ces relations.
 
 ## Règles de nommage

@@ -1,5 +1,7 @@
 # Metrics demo test scenarios
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 ## Forecast Demo Control Center (P2)
 
 The **Metrics** page shows a Demo Control Center only when the Explorer runs with

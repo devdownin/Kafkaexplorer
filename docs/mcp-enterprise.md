@@ -1,5 +1,7 @@
 # Enterprise MCP authentication and task lifecycle
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+
 ## OAuth 2.1 resource-server integration (opt-in)
 
 `explorer.mcp.auth-mode: oauth2` makes the MCP surface an OAuth 2.1 resource server: configuration,
