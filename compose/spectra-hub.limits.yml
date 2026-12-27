@@ -43,8 +43,8 @@ services:
 
   # Grows with the indexed corpus: the one service here whose consumption is decided by the
   # data rather than by the configuration.
-  chromadb:
-    mem_limit: ${CHROMADB_MEM_LIMIT:-4g}
+  qdrant:
+    mem_limit: ${QDRANT_MEM_LIMIT:-4g}
 
   # Must exceed -Xmx (1024m by default): the heap is only part of a JVM's footprint —
   # metaspace, thread stacks, direct buffers, and the NATIVE allocations of ONNX Runtime when

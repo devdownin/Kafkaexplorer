@@ -32,8 +32,8 @@ services:
   spectra-data-init:
     extends: { file: compose/spectra-hub.yml, service: spectra-data-init }
 
-  chromadb:
-    extends: { file: compose/spectra-hub.yml, service: chromadb }
+  qdrant:
+    extends: { file: compose/spectra-hub.yml, service: qdrant }
 
   spectra-api:
     extends: { file: compose/spectra-hub.yml, service: spectra-api }
@@ -52,4 +52,4 @@ services:
 
 volumes:
   spectra_data:
-  spectra_chroma:
+  spectra_qdrant:
