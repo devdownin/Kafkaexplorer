@@ -20,7 +20,7 @@
 
 ---
 
-> **Argos Explorer est le nouveau nom de Kafka SQL Explorer.** C'est l'une des quatre applications d'[ARGOS](https://github.com/devdownin/Argos) (code `AS-EXP`). Seul le nom affiché change : le dépôt `Kafkaexplorer`, les images `kafkaexplorer` et les réglages `explorer.*` gardent le leur.
+> **Argos Explorer est le nouveau nom de Kafka SQL Explorer.** C'est l'une des cinq applications d'[ARGOS](https://github.com/devdownin/Argos) (code `AS-EXP`). Seul le nom affiché change : le dépôt `Kafkaexplorer`, les images `kafkaexplorer` et les réglages `explorer.*` gardent le leur.
 
 **Arrêtez de plisser les yeux devant un console consumer.** Argos Explorer est une application web qui transforme n'importe quel cluster Kafka en quelque chose que l'on peut *voir et interroger* : parcourez les topics, cliquez sur un champ d'un message, et obtenez une requête Flink SQL prête à exécuter — pas de DDL à écrire, pas de schéma à deviner, pas de gymnastique CLI. Un JAR, une URL, zéro installation côté cluster.
 
@@ -297,10 +297,10 @@ Trois projets open source, publiés sous le même espace Docker Hub, utilisables
 | Projet | Ce qu'il fait | Image | Licence |
 |---|---|---|---|
 | **Argos Explorer** *(ce projet)* | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
-| [SpectraLLM](https://github.com/devdownin/SpectraLLM) | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
+| [Argos RAG](https://github.com/devdownin/SpectraLLM) | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
 | [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
 
-Comment ils s'emboîtent : Argos Supervisor lit Kafka par le serveur MCP d'Argos Explorer et cherche dans les documents par celui de SpectraLLM ; Argos Explorer peut prendre SpectraLLM comme fournisseur de LLM privé.
+Comment ils s'emboîtent : Argos Supervisor lit Kafka par le serveur MCP d'Argos Explorer et cherche dans les documents par celui d'Argos RAG ; Argos Explorer peut prendre Argos RAG comme fournisseur de LLM privé.
 
 **Les trois ensemble**, depuis les images publiées — rien n'est construit :
 
@@ -310,7 +310,7 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d
 ```
 
-Les ports, un seul plan pour les trois : **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** interface / API SpectraLLM · **9092** Kafka. La stack propre de SpectraLLM garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
+Les ports, un seul plan pour les trois : **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** interface / API Argos RAG · **9092** Kafka. La stack propre d'Argos RAG garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
 <!-- ecosystem:end -->
 
 ## 🤝 Contribuer
