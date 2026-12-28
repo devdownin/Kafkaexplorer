@@ -158,4 +158,41 @@ class ClaudeConfigTest {
         withKey.setApiKey("sk-or-v1-something");
         assertNull(withKey.configurationProblem());
     }
+
+    @Test
+    void openAiAndGeminiAreFirstClassHostedProviders() {
+        ClaudeConfig openai = at(ClaudeConfig.Provider.OPENAI, "");
+        org.junit.jupiter.api.Assertions.assertEquals("OpenAI", openai.getProviderLabel());
+        org.junit.jupiter.api.Assertions.assertEquals("https://api.openai.com/v1", openai.getResolvedBaseUrl());
+        org.junit.jupiter.api.Assertions.assertEquals("gpt-4o-mini", ClaudeConfig.defaultModel(ClaudeConfig.Provider.OPENAI));
+        assertTrue(openai.isApiKeyRequired());
+        assertTrue(openai.isStructuredOutputEnabled());
+        assertFalse(openai.isLocalDeployment());
+        assertNotNull(openai.configurationProblem());
+        openai.setApiKey("sk-openai-test");
+        assertNull(openai.configurationProblem());
+
+        ClaudeConfig gemini = at(ClaudeConfig.Provider.GEMINI, "");
+        org.junit.jupiter.api.Assertions.assertEquals("Google Gemini", gemini.getProviderLabel());
+        org.junit.jupiter.api.Assertions.assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/openai", gemini.getResolvedBaseUrl());
+        org.junit.jupiter.api.Assertions.assertEquals("gemini-2.5-flash", ClaudeConfig.defaultModel(ClaudeConfig.Provider.GEMINI));
+        assertTrue(gemini.isApiKeyRequired());
+        assertTrue(gemini.isStructuredOutputEnabled());
+        assertFalse(gemini.isLocalDeployment());
+        assertNotNull(gemini.configurationProblem());
+        gemini.setApiKey("AIza-test");
+        assertNull(gemini.configurationProblem());
+
+        ClaudeConfig mistral = at(ClaudeConfig.Provider.MISTRAL, "");
+        org.junit.jupiter.api.Assertions.assertEquals("Mistral AI", mistral.getProviderLabel());
+        org.junit.jupiter.api.Assertions.assertEquals("https://api.mistral.ai/v1", mistral.getResolvedBaseUrl());
+        org.junit.jupiter.api.Assertions.assertEquals("mistral-small-latest", ClaudeConfig.defaultModel(ClaudeConfig.Provider.MISTRAL));
+        assertTrue(mistral.isApiKeyRequired());
+        assertTrue(mistral.isStructuredOutputEnabled());
+        assertFalse(mistral.isLocalDeployment());
+        assertNotNull(mistral.configurationProblem());
+        mistral.setApiKey("mistral-test");
+        assertNull(mistral.configurationProblem());
+    }
 }

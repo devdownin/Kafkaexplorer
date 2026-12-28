@@ -57,7 +57,7 @@ interface ClusterConfig {
    * d'une réponse plus ancienne.
    */
   connectionError?: string | null;
-  llmProvider: 'ANTHROPIC' | 'OPENAI_COMPATIBLE' | 'LLAMA_CPP' | 'OPENROUTER' | 'SPECTRA';
+  llmProvider: 'ANTHROPIC' | 'OPENAI' | 'GEMINI' | 'MISTRAL' | 'OPENAI_COMPATIBLE' | 'LLAMA_CPP' | 'OPENROUTER' | 'SPECTRA';
   llmProviderLabel?: string;
   llmApiKey?: string;
   llmApiKeyConfigured?: boolean;
@@ -158,6 +158,9 @@ const DATA_COLLECTION = [
 
 const LLM_PROVIDERS = [
   { value: 'ANTHROPIC', label: 'Anthropic', description: 'Hosted Claude models' },
+  { value: 'OPENAI', label: 'OpenAI', description: 'Hosted OpenAI models (GPT)' },
+  { value: 'GEMINI', label: 'Google Gemini', description: 'Hosted Google Gemini models' },
+  { value: 'MISTRAL', label: 'Mistral AI', description: 'Hosted Mistral AI models' },
   { value: 'OPENROUTER', label: 'OpenRouter', description: 'One key, many hosted models (vendor/model)' },
   { value: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible', description: 'vLLM, LM Studio or compatible gateways' },
   { value: 'LLAMA_CPP', label: 'llama.cpp', description: 'Local open-source models (GGUF) on a llama-server' },
@@ -171,7 +174,7 @@ const LLM_PROVIDERS = [
  * décrit le fournisseur *en vigueur*, pas celui qu'on est en train de choisir dans le formulaire :
  * la question posée ici porte sur la valeur non encore enregistrée.
  */
-const API_KEY_REQUIRED: ReadonlySet<ClusterConfig['llmProvider']> = new Set(['ANTHROPIC', 'OPENROUTER']);
+const API_KEY_REQUIRED: ReadonlySet<ClusterConfig['llmProvider']> = new Set(['ANTHROPIC', 'OPENAI', 'GEMINI', 'MISTRAL', 'OPENROUTER']);
 
 /**
  * Base URL et modèle par défaut de chaque fournisseur, **servis par `GET /api/config`**.

@@ -214,6 +214,40 @@ CLAUDE_MODEL=claude-3-5-sonnet-20241022
 The base URL fills itself in (`https://api.anthropic.com`) when you switch provider and have not
 set one.
 
+## Option B2: OpenAI (direct)
+```bash
+CLAUDE_PROVIDER=OPENAI
+OPENAI_API_KEY=sk-…
+CLAUDE_BASE_URL=https://api.openai.com/v1
+CLAUDE_MODEL=gpt-4o-mini
+```
+Structured output (`response_format: json_schema`) is enabled under `AUTO`, and the API key is
+required. When you switch to **OpenAI** in the Config page, the base URL and default model fill
+themselves in.
+
+## Option B3: Google Gemini (direct)
+```bash
+CLAUDE_PROVIDER=GEMINI
+GEMINI_API_KEY=AIza…
+CLAUDE_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+CLAUDE_MODEL=gemini-2.5-flash
+```
+Argos Explorer calls Google Gemini's official OpenAI-compatible endpoint
+(`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`), with structured
+output enabled under `AUTO` and `GEMINI_API_KEY` required. When you switch to **Google Gemini** in
+the Config page, the base URL and default model fill themselves in.
+
+## Option B4: Mistral AI (direct)
+```bash
+CLAUDE_PROVIDER=MISTRAL
+MISTRAL_API_KEY=…
+CLAUDE_BASE_URL=https://api.mistral.ai/v1
+CLAUDE_MODEL=mistral-small-latest
+```
+Structured output (`response_format: json_schema`) is enabled under `AUTO`, and `MISTRAL_API_KEY` is
+required. When you switch to **Mistral AI** in the Config page, the base URL and default model fill
+themselves in.
+
 ## Option C: Open Source / Local (llama.cpp, vLLM, LM Studio)
 
 This is the option that keeps every byte on your machine, and the one to pick if the hosted

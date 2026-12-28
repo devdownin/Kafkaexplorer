@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "claude")
 public class ClaudeConfig {
 
-    public enum Provider { ANTHROPIC, OPENAI_COMPATIBLE, LLAMA_CPP, OPENROUTER, SPECTRA }
+    public enum Provider { ANTHROPIC, OPENAI, GEMINI, MISTRAL, OPENAI_COMPATIBLE, LLAMA_CPP, OPENROUTER, SPECTRA }
 
     /**
      * Whether to constrain the model's answer to a JSON Schema rather than merely asking for JSON
@@ -390,19 +390,27 @@ public class ClaudeConfig {
             case ON -> true;
             case OFF -> false;
             case AUTO -> provider == Provider.ANTHROPIC
+                || provider == Provider.OPENAI
+                || provider == Provider.GEMINI
+                || provider == Provider.MISTRAL
                 || provider == Provider.LLAMA_CPP
                 || provider == Provider.OPENROUTER;
         };
     }
 
     /**
-     * Whether a call can be made at all without a key. OpenRouter is a hosted gateway that answers
-     * 401 to an anonymous request, so an empty key there is not "optional credentials" as it is on
-     * a local llama.cpp server — it is a deployment that cannot analyse anything, and the Process Mining page
-     * says so up front rather than after the first failed window.
+     * Whether a call can be made at all without a key. Hosted vendors (Anthropic, OpenAI, Google
+     * Gemini, Mistral AI, OpenRouter) answer 401 to an anonymous request, so an empty key there is
+     * not "optional credentials" as it is on a local llama.cpp server — it is a deployment that
+     * cannot analyse anything, and the Process Mining page says so up front rather than after the
+     * first failed window.
      */
     public boolean isApiKeyRequired() {
-        return provider == Provider.ANTHROPIC || provider == Provider.OPENROUTER;
+        return provider == Provider.ANTHROPIC
+            || provider == Provider.OPENAI
+            || provider == Provider.GEMINI
+            || provider == Provider.MISTRAL
+            || provider == Provider.OPENROUTER;
     }
 
     public boolean isApiKeyConfigured() {
@@ -491,6 +499,9 @@ public class ClaudeConfig {
     public String getProviderLabel() {
         return switch (provider) {
             case ANTHROPIC -> "Anthropic";
+            case OPENAI -> "OpenAI";
+            case GEMINI -> "Google Gemini";
+            case MISTRAL -> "Mistral AI";
             case OPENAI_COMPATIBLE -> "OpenAI-compatible";
             case LLAMA_CPP -> "llama.cpp";
             case OPENROUTER -> "OpenRouter";
@@ -501,6 +512,9 @@ public class ClaudeConfig {
     public static String defaultBaseUrl(Provider provider) {
         return switch (provider) {
             case ANTHROPIC -> "https://api.anthropic.com";
+            case OPENAI -> "https://api.openai.com/v1";
+            case GEMINI -> "https://generativelanguage.googleapis.com/v1beta/openai";
+            case MISTRAL -> "https://api.mistral.ai/v1";
             case OPENAI_COMPATIBLE -> "";
             // Not llama-server's own default port, 8080: that one is this application's. 8083 is
             // what compose/llama-cpp.yml publishes and what setup-llm.sh starts the server on.
@@ -544,6 +558,9 @@ public class ClaudeConfig {
     public static String defaultModel(Provider provider) {
         return switch (provider) {
             case ANTHROPIC -> "claude-3-5-sonnet-20241022";
+            case OPENAI -> "gpt-4o-mini";
+            case GEMINI -> "gemini-2.5-flash";
+            case MISTRAL -> "mistral-small-latest";
             case OPENAI_COMPATIBLE -> "";
             // The alias compose/llama-cpp.yml and setup-llm.sh serve the model under (`--alias`).
             case LLAMA_CPP -> "qwen3.5-4b";
