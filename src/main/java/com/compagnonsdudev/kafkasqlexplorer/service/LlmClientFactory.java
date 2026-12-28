@@ -18,10 +18,10 @@ public final class LlmClientFactory {
         return switch (config.getProvider()) {
             case ANTHROPIC -> new AnthropicLlmClient(config);
             case SPECTRA -> new SpectraLlmClient(config);
-            // OpenRouter speaks the OpenAI /chat/completions API verbatim; what is specific to it
-            // (its base URL, its required key, its attribution headers) is carried by the config
-            // and by that client, not by a class of its own.
-            case OPENAI_COMPATIBLE, LLAMA_CPP, OPENROUTER -> new OpenAiCompatibleLlmClient(config);
+            // OpenAI, Google Gemini, Mistral AI and OpenRouter speak the OpenAI /chat/completions
+            // API; what is specific to each (base URL, required key, attribution headers, routing
+            // policy) is carried by the config and by that client, not by separate classes.
+            case OPENAI, GEMINI, MISTRAL, OPENAI_COMPATIBLE, LLAMA_CPP, OPENROUTER -> new OpenAiCompatibleLlmClient(config);
         };
     }
 }

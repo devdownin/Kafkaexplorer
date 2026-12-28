@@ -126,10 +126,10 @@ final class LlmHttpSupport {
      */
     static String v1Url(ClaudeConfig config, String path) {
         String baseUrl = config.getResolvedBaseUrl();
-        if (baseUrl.endsWith("/v1")) {
+        if (baseUrl.endsWith("/v1") || baseUrl.endsWith("/openai")) {
             return baseUrl + "/" + path;
         }
-        if (baseUrl.endsWith("/v1/")) {
+        if (baseUrl.endsWith("/v1/") || baseUrl.endsWith("/openai/")) {
             return baseUrl + path;
         }
         return baseUrl + "/v1/" + path;
