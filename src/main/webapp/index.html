@@ -18,11 +18,17 @@
         font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0;
       }
     </style>
+    <script src="/argos-ui/dist/theme.js"></script>
     <script>
       // Apply the chosen color scheme before first paint to prevent a theme flash.
       (() => {
         let theme;
-        try { theme = localStorage.getItem('kse.theme'); } catch { /* restricted storage */ }
+        const shared = window.argosTheme ? window.argosTheme.get() : null;
+        if (shared === 'light' || shared === 'dark') {
+          theme = shared;
+        } else {
+          try { theme = localStorage.getItem('kse.theme'); } catch { /* restricted storage */ }
+        }
         // A new browser session is light even if the OS is in dark mode.
         if (theme !== 'dark') theme = 'light';
         document.documentElement.dataset.theme = theme;

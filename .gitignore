@@ -51,6 +51,7 @@ src/main/resources/static/favicon.svg
 # Node.js
 node_modules/
 dist/
+!src/main/webapp/public/argos-ui/dist/
 .env
 .env.local
 .env.development.local

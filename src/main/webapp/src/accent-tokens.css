@@ -1,6 +1,30 @@
 /* Accent colours. Generated values, verified: light — primary vs white/page ≥ 4.5:1 and white-on-primary ≥ 4.5:1;
-   dark — primary vs card/page ≥ 4.5:1 and dark-on-primary ≥ 4.5:1; container text ≥ 4.5:1. Indigo is the default (spatial-tokens.css).
+   dark — primary vs card/page ≥ 4.5:1 and dark-on-primary ≥ 4.5:1; container text ≥ 4.5:1. Argos is the default (spatial-tokens.css).
    Selectors outrank the scheme blocks in spatial-tokens.css by one attribute. */
+:root[data-theme="light"][data-accent="indigo"] {
+  --kse-primary: 68 83 184;
+  --kse-on-primary: 255 255 255;
+  --kse-primary-foreground: 255 255 255;
+  --kse-primary-container: 227 232 255;
+  --kse-on-primary-container: 37 50 121;
+  --kse-primary-dim: 52 68 162;
+  --kse-surface-tint: 70 85 200;
+  --focus-ring: #4453b8;
+  --viz-primary: #4453b8;
+  --viz-edge: #4453b8;
+}
+:root[data-accent="indigo"]:not([data-theme="light"]), :root[data-theme="dark"][data-accent="indigo"] {
+  --kse-primary: 163 173 255;
+  --kse-on-primary: 20 24 51;
+  --kse-primary-foreground: 20 24 51;
+  --kse-primary-container: 39 46 85;
+  --kse-on-primary-container: 201 208 255;
+  --kse-primary-dim: 136 146 245;
+  --kse-surface-tint: 163 173 255;
+  --focus-ring: #a3adff;
+  --viz-primary: #a3adff;
+  --viz-edge: #a3adff;
+}
 :root[data-theme="light"][data-accent="blue"] {
   --kse-primary: 0 102 204;
   --kse-on-primary: 255 255 255;

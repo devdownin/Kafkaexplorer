@@ -15,13 +15,13 @@ beforeEach(() => {
 
 describe('accent', () => {
   it('reads an absent or unknown value as the default', () => {
-    expect(readAccent()).toBe('indigo');
+    expect(readAccent()).toBe('argos');
     localStorage.setItem(ACCENT_STORAGE_KEY, 'chartreuse');
-    expect(readAccent()).toBe('indigo');
+    expect(readAccent()).toBe('argos');
   });
 
   it('sets the attribute and remembers every accent but the default', () => {
-    for (const { id } of ACCENTS.filter(a => a.id !== 'indigo')) {
+    for (const { id } of ACCENTS.filter(a => a.id !== 'argos')) {
       applyAccent(id);
       expect(document.documentElement.dataset.accent).toBe(id);
       expect(readAccent()).toBe(id);
@@ -29,8 +29,8 @@ describe('accent', () => {
   });
 
   it('stores the default as absence', () => {
-    applyAccent('teal');
     applyAccent('indigo');
+    applyAccent('argos');
     expect(document.documentElement.dataset.accent).toBeUndefined();
     expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBeNull();
   });

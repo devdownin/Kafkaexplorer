@@ -69,6 +69,14 @@ describe('Header connection pill', () => {
     expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Help' })).toBeNull();
   });
+
+  it('opens the Argos suite switcher and highlights Argos Explorer as current', async () => {
+    const user = userEvent.setup();
+    renderHeader({ isHealthy: true, clusterName: 'Orders prod', bootstrapServers: 'kafka:9092' });
+    await user.click(screen.getByRole('button', { name: 'Argos applications' }));
+    expect(screen.getByRole('navigation', { name: 'Argos applications' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Argos Explorer/i })).toHaveAttribute('aria-current', 'page');
+  });
 });
 
 describe('Header topic breadcrumb and quick switcher', () => {
