@@ -17,6 +17,7 @@ export default tseslint.config(
     ignores: [
       'dist',
       'node_modules',
+      'public/argos-ui/**',
       '../resources/static',
       '*.cjs',
       'tailwind.config.js',

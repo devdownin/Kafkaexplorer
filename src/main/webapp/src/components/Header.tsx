@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { resolvePageName } from '../navigation';
 import { useCatalog } from '../catalogStore';
 import { Switch } from './ui/Switch';
+import ArgosSwitcher from './ArgosSwitcher';
 import { connectionLabel, connectionTitle, connectionTone, type Health } from './connectionStatus';
 
 const PILL_TONES = {
@@ -224,6 +225,8 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick, isHealthy, cluste
           <span className="hidden sm:inline text-[13px] w-24 md:w-40 text-left text-outline">Search…</span>
           <kbd className="hidden sm:inline text-[11px] text-outline border border-outline-variant rounded px-1 py-0.5">⌘K</kbd>
         </button>
+
+        <ArgosSwitcher theme={theme} />
 
         <div
           className="kse-header-action inline-flex items-center gap-1.5 px-1.5 text-on-surface-variant"
