@@ -87,8 +87,8 @@ class AssistantLlmTest {
         assertTrue(llm.problem().contains("explorer.assistant.enabled"), llm.problem());
 
         properties.setEnabled(true);
-        properties.setProvider("gemini");
-        assertTrue(llm.problem().contains("'gemini'"), llm.problem());
+        properties.setProvider("unknown-vendor");
+        assertTrue(llm.problem().contains("'unknown-vendor'"), llm.problem());
 
         properties.setProvider("openrouter");
         properties.setBaseUrl("https://gateway.example/v1");
