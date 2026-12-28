@@ -10,6 +10,24 @@ on your own network, and the Config page states which of the two you are on — 
 resolved address, not off the provider's name, so a llama.cpp server on another box counts as
 remote.
 
+## Quick reference — supported providers
+
+| Provider (`CLAUDE_PROVIDER`) | Kind | API key env var | Default base URL | Default model | `structured-output: AUTO` | API key required |
+|---|---|---|---|---|---|---|
+| `OPENROUTER` *(default)* | Hosted gateway | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` | Yes | Yes |
+| `ANTHROPIC` | Direct vendor | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` | `claude-3-5-sonnet-20241022` | Yes | Yes |
+| `OPENAI` | Direct vendor | `OPENAI_API_KEY` | `https://api.openai.com/v1` | `gpt-4o-mini` | Yes | Yes |
+| `GEMINI` | Direct vendor | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` | Yes | Yes |
+| `MISTRAL` | Direct vendor | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` | `mistral-small-latest` | Yes | Yes |
+| `LLAMA_CPP` | Local server | *(optional)* | `http://localhost:8083/v1` | `qwen3.5-4b` | Yes | No |
+| `OPENAI_COMPATIBLE` | Custom gateway | *(optional)* | *(none — required)* | *(none)* | No (use `ON` if supported) | No |
+| `SPECTRA` | Local RAG + LLM | *(optional)* | `http://localhost:8080` | *(served by SpectraLLM)* | No | No |
+
+> **Fastest way to switch & verify:** open **Config** (`http://localhost:8080`), pick the provider
+> (base URL and default model auto-fill), paste your API key, click **Save**, then click
+> **Test LLM**. When multiple vendor key environment variables exist on the same host, set
+> `CLAUDE_API_KEY` explicitly — it outranks all vendor-specific fallbacks.
+
 ## Option A: OpenRouter (default — one key, many hosted models)
 
 [OpenRouter](https://openrouter.ai) is a gateway in front of most hosted vendors, which makes it
@@ -33,14 +51,15 @@ The shipped values, for reference — nothing here needs to be written out unles
 ```yaml
 claude:
   provider: OPENROUTER
-  api-key: ${OPENROUTER_API_KEY:${ANTHROPIC_API_KEY:}}
+  api-key: ${OPENROUTER_API_KEY:${OPENAI_API_KEY:${GEMINI_API_KEY:${MISTRAL_API_KEY:${ANTHROPIC_API_KEY:}}}}}
   base-url: https://openrouter.ai/api/v1
   model: openai/gpt-4o-mini        # OpenRouter names models vendor/model
 ```
 
-`ANTHROPIC_API_KEY` is read when `OPENROUTER_API_KEY` is unset — it is the historical name of this
-one setting, not a second key — and `CLAUDE_API_KEY` outranks both, which is the unambiguous form
-on a machine that exports several. Pick any slug from
+Each vendor's conventional environment variable is read in fallback order
+(`OPENROUTER_API_KEY` → `OPENAI_API_KEY` → `GEMINI_API_KEY` → `MISTRAL_API_KEY` →
+`ANTHROPIC_API_KEY`) so a key exported under its vendor's name works out of the box, and
+`CLAUDE_API_KEY` outranks all of them on a machine that exports several. Pick any slug from
 [openrouter.ai/models](https://openrouter.ai/models); the default is cheap, current and supports
 schemas, which makes it a starting point rather than a recommendation.
 
@@ -204,49 +223,111 @@ important one: such a refusal is **not remembered against the model**, where a s
 endpoint itself issues still is — one provider's bad afternoon must not leave every later analysis
 running with unconstrained decoding and nothing on screen saying why.
 
-## Option B: Anthropic Claude
-Set the provider and your API key:
+## Option B: Anthropic Claude (direct)
+
+Create a key at https://console.anthropic.com/ and set:
+
 ```bash
 CLAUDE_PROVIDER=ANTHROPIC
 ANTHROPIC_API_KEY=sk-ant-…
 CLAUDE_MODEL=claude-3-5-sonnet-20241022
 ```
+
+```bash
+docker run -p 127.0.0.1:8080:8080 \
+  -e KAFKA_BOOTSTRAP_SERVERS=host.docker.internal:9092 \
+  -e CLAUDE_PROVIDER=ANTHROPIC \
+  -e ANTHROPIC_API_KEY=sk-ant-… \
+  -e CLAUDE_MODEL=claude-3-5-sonnet-20241022 \
+  compagnonsdudev/kafkaexplorer:latest
+```
+
 The base URL fills itself in (`https://api.anthropic.com`) when you switch provider and have not
 set one.
 
 ## Option B2: OpenAI (direct)
+
+Create a key at https://platform.openai.com/api-keys and set:
+
 ```bash
 CLAUDE_PROVIDER=OPENAI
 OPENAI_API_KEY=sk-…
 CLAUDE_BASE_URL=https://api.openai.com/v1
 CLAUDE_MODEL=gpt-4o-mini
 ```
+
+```bash
+docker run -p 127.0.0.1:8080:8080 \
+  -e KAFKA_BOOTSTRAP_SERVERS=host.docker.internal:9092 \
+  -e CLAUDE_PROVIDER=OPENAI \
+  -e OPENAI_API_KEY=sk-… \
+  -e CLAUDE_BASE_URL=https://api.openai.com/v1 \
+  -e CLAUDE_MODEL=gpt-4o-mini \
+  compagnonsdudev/kafkaexplorer:latest
+```
+
 Structured output (`response_format: json_schema`) is enabled under `AUTO`, and the API key is
 required. When you switch to **OpenAI** in the Config page, the base URL and default model fill
 themselves in.
 
 ## Option B3: Google Gemini (direct)
+
+Create a key at https://aistudio.google.com/apikey and set:
+
 ```bash
 CLAUDE_PROVIDER=GEMINI
 GEMINI_API_KEY=AIza…
 CLAUDE_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 CLAUDE_MODEL=gemini-2.5-flash
 ```
+
+```bash
+docker run -p 127.0.0.1:8080:8080 \
+  -e KAFKA_BOOTSTRAP_SERVERS=host.docker.internal:9092 \
+  -e CLAUDE_PROVIDER=GEMINI \
+  -e GEMINI_API_KEY=AIza… \
+  -e CLAUDE_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai \
+  -e CLAUDE_MODEL=gemini-2.5-flash \
+  compagnonsdudev/kafkaexplorer:latest
+```
+
 Argos Explorer calls Google Gemini's official OpenAI-compatible endpoint
-(`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`), with structured
-output enabled under `AUTO` and `GEMINI_API_KEY` required. When you switch to **Google Gemini** in
-the Config page, the base URL and default model fill themselves in.
+(`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`, without appending
+`/v1`), with structured output enabled under `AUTO` and `GEMINI_API_KEY` required. When you switch
+to **Google Gemini** in the Config page, the base URL and default model fill themselves in.
 
 ## Option B4: Mistral AI (direct)
+
+Create a key at https://console.mistral.ai/api-keys and set:
+
 ```bash
 CLAUDE_PROVIDER=MISTRAL
 MISTRAL_API_KEY=…
 CLAUDE_BASE_URL=https://api.mistral.ai/v1
 CLAUDE_MODEL=mistral-small-latest
 ```
+
+```bash
+docker run -p 127.0.0.1:8080:8080 \
+  -e KAFKA_BOOTSTRAP_SERVERS=host.docker.internal:9092 \
+  -e CLAUDE_PROVIDER=MISTRAL \
+  -e MISTRAL_API_KEY=… \
+  -e CLAUDE_BASE_URL=https://api.mistral.ai/v1 \
+  -e CLAUDE_MODEL=mistral-small-latest \
+  compagnonsdudev/kafkaexplorer:latest
+```
+
 Structured output (`response_format: json_schema`) is enabled under `AUTO`, and `MISTRAL_API_KEY` is
 required. When you switch to **Mistral AI** in the Config page, the base URL and default model fill
 themselves in.
+
+### Dedicated model for the SQL Assistant
+
+By default the Flink SQL Assistant reuses `claude.*`. To point it at a different model or provider
+(for example `GEMINI` or `MISTRAL` while Process Mining uses `ANTHROPIC` or `OPENAI`), override
+`EXPLORER_ASSISTANT_PROVIDER` / `EXPLORER_ASSISTANT_MODEL` (remember that switching to a different
+endpoint drops the inherited `claude.api-key` by design for security, so configure the provider on
+the same endpoint or set `claude.api-key` for that host).
 
 ## Option C: Open Source / Local (llama.cpp, vLLM, LM Studio)
 
