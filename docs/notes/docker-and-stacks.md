@@ -189,13 +189,13 @@ file wires the pair. There were two, and the deletion of the other is the point:
   The request timeouts follow (`CLAUDE_REQUEST_TIMEOUT_SECONDS` / Spectra's generation timeout,
   300 s each): a 7B Q4 model on CPU takes minutes, and a request timeout is *terminal* on that
   path. Every image is pinned and overridable (`SPECTRA_IMAGE_TAG`, `EXPLORER_IMAGE_TAG`,
-  `LLAMA_CPP_IMAGE_TAG`, `CHROMADB_IMAGE_TAG`), and only three ports are published — chromadb's
+  `LLAMA_CPP_IMAGE_TAG`, `QDRANT_IMAGE_TAG`), and only three ports are published — Qdrant's
   is read *and write* access to the ingested corpus and llama-server has no authentication.
 
-  **Do not set `SPECTRA_API_KEY` in that stack.** Spectra's `ApiKeyFilter` reads `X-API-Key`
-  while `SpectraLlmClient` sends `Authorization: Bearer`, so a key there leaves the whole stack
-  looking healthy while every Process Mining call answers 401. Neither application authenticates:
-  what protects the stack is `BIND_ADDR` on the loopback.
+  **Keep `SPECTRA_API_KEY` unset unless you also pass it as `CLAUDE_API_KEY`.** Spectra's
+  `ApiKeyFilter` accepts `X-API-Key` and `Authorization: Bearer` (which `SpectraLlmClient` sends),
+  and the Spectra UI signs in through `/api/auth/session`. In the default loopback stack neither
+  application requires authentication; `BIND_ADDR` keeps everything on `127.0.0.1`.
 
   **Three overlays sit beside it**, and each survives for one reason: what it changes cannot be expressed as a variable, which is the test the fourth failed.
   `compose/spectra-hub.gpu.yml` swaps both llama.cpp servers for the CUDA image *pinned to

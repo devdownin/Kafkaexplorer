@@ -186,18 +186,15 @@ services:
       - spectra_data:/app/data
     entrypoint: ["sh", "-c", "mkdir -p /app/data/models && chown -R spectra:spectra /app/data"]
 
-  # Vector store. Pinned, like every image here: chromadb's `latest` moved its persistence path
-  # from /chroma/chroma to /data without a word, and the volume mounted on the old path stayed
-  # empty for months — the index started from scratch on every `down`, silently.
-  chromadb:
-    image: chromadb/chroma:${CHROMADB_IMAGE_TAG:-1.5.9}
+  # Vector store aligned with Argos RAG (SpectraLLM) and Argos/compose.rag.yml: Qdrant pinned to v1.20.3.
+  qdrant:
+    image: qdrant/qdrant:${QDRANT_IMAGE_TAG:-v1.20.3}
     volumes:
-      - spectra_chroma:/data
+      - spectra_qdrant:/qdrant/storage
     environment:
-      - ANONYMIZED_TELEMETRY=FALSE
-      - CHROMA_OTEL_EXPORTER_OTLP_ENDPOINT=
+      - QDRANT__TELEMETRY_DISABLED=true
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8000 && echo -e 'GET /api/v2/heartbeat HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 20s
       timeout: 5s
       retries: 3
@@ -216,18 +213,19 @@ services:
     depends_on:
       spectra-data-init:
         condition: service_completed_successfully
-      chromadb:
+      qdrant:
         condition: service_healthy
     environment:
       # Heap explicitly, not MaxRAMPercentage: without a container limit that flag reads the
       # HOST's memory. -Xmx is what bounds this JVM in a stack that ships no limits.
       - JAVA_OPTS=${SPECTRA_JAVA_OPTS:--Xms256m -Xmx1024m -XX:+UseZGC}
-      # These three default to exactly these values in the image's application.yml. Passed
+      # These default to exactly these values in the image's application.yml. Passed
       # anyway, so that renaming a service here cannot leave the API talking to nothing.
       - SPECTRA_LLM_PROVIDER=llama-cpp
       - SPECTRA_LLM_CHAT_BASE_URL=http://llm-chat:8081
       - SPECTRA_LLM_EMBEDDING_BASE_URL=http://llm-embed:8082
-      - SPECTRA_CHROMADB_BASE_URL=http://chromadb:8000
+      - SPECTRA_VECTOR_STORE=qdrant
+      - SPECTRA_QDRANT_BASE_URL=http://qdrant:6333
       # The alias the model answers under, and the GGUF actually served — the pair is what lets
       # the local registry tie the default model to a servable source, and what llm-chat falls
       # back to before the registry pointer exists (first boot).
@@ -432,4 +430,4 @@ volumes:
   # Documents, H2 database, GGUF models, fine-tuning jobs — and the registry pointer llm-chat
   # reads. `down` keeps it, `down -v` throws away the 4.8 GB of weights with everything else.
   spectra_data:
-  spectra_chroma:
+  spectra_qdrant:
