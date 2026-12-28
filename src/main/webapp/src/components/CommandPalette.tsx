@@ -27,7 +27,7 @@ interface Command {
   label: string;
   hint?: string;
   icon: string;
-  group: 'Actions' | 'Pages' | 'Recent topics' | 'Topics' | 'Tables';
+  group: 'Actions' | 'Pages' | 'Recent topics' | 'Topics' | 'Tables' | 'Suite ARGOS';
   keywords?: string;
   run: () => void;
 }
@@ -70,6 +70,10 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
   }, []);
 
   const go = (path: string) => { navigate(path); onClose(); };
+  const openExternal = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    onClose();
+  };
 
   const commands = useMemo<Command[]>(() => {
     const actions: Command[] = [
@@ -78,6 +82,10 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
       { id: 'act-audit',   label: 'Run cluster audit', icon: 'fact_check',   group: 'Actions', keywords: 'health scan', run: () => go('/audit') },
       { id: 'act-flow',    label: 'Trace stream flow', icon: 'waves',        group: 'Actions', keywords: 'message key lineage', run: () => go('/stream-flow') },
       { id: 'act-config',  label: 'Open settings',   icon: 'settings',       group: 'Actions', keywords: 'config kafka llm connection', run: () => go(CONFIG_ITEM.path) },
+      { id: 'suite-sup',   label: 'Open Argos Supervisor', hint: 'SUP', icon: 'apps', group: 'Suite ARGOS', keywords: 'argos suite supervisor incidents amis agent', run: () => openExternal('http://localhost:8081/') },
+      { id: 'suite-arc',   label: 'Open Argos Architect Studio', hint: 'ARC', icon: 'apps', group: 'Suite ARGOS', keywords: 'argos suite architect dat audit manifests', run: () => openExternal('http://localhost:8765/') },
+      { id: 'suite-rag',   label: 'Open Argos RAG', hint: 'RAG', icon: 'apps', group: 'Suite ARGOS', keywords: 'argos suite rag knowledge documents models', run: () => openExternal('http://localhost:8088/') },
+      { id: 'suite-ptl',   label: 'Open Argos Portal', hint: 'PTL', icon: 'apps', group: 'Suite ARGOS', keywords: 'argos suite portal documentation', run: () => openExternal('https://devdownin.github.io/Argos/') },
     ];
     const pages: Command[] = [
       ...[...NAV_ITEMS, CONFIG_ITEM, HELP_ITEM].map(item => ({
@@ -115,6 +123,19 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
         run: () => go(buildTraceLinkForKey(typed)),
       });
     }
+    if (typed) {
+      let supervisorBase = 'http://localhost:8081';
+      try { supervisorBase = localStorage.getItem('argos.supervisor.url') || supervisorBase; } catch { /* default local */ }
+      actions.push({
+        id: 'act-ask-supervisor',
+        label: `Investigate "${typed}" in Argos Supervisor`,
+        hint: 'SUP ↗',
+        icon: 'support_agent',
+        group: 'Suite ARGOS',
+        keywords: `${typed} argos supervisor investigate incident`,
+        run: () => openExternal(`${supervisorBase.replace(/\/+$/, '')}/#/chat?q=${encodeURIComponent(`Investigue "${typed}" (lag, DLQ, incidents récents et services impactés).`)}`),
+      });
+    }
 
     const q = query.toLowerCase().trim();
     // Les topics/tables ne s'affichent qu'à la recherche (trop nombreux sinon).
@@ -140,7 +161,7 @@ const CommandPalette: FC<CommandPaletteProps> = ({ onClose, topics, tables }) =>
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
-    if (!q) return commands.filter(c => c.group === 'Actions' || c.group === 'Pages' || c.group === 'Recent topics');
+    if (!q) return commands.filter(c => c.group === 'Actions' || c.group === 'Pages' || c.group === 'Recent topics' || c.group === 'Suite ARGOS');
     return commands.filter(c =>
       c.label.toLowerCase().includes(q) || c.keywords?.toLowerCase().includes(q) || c.group === 'Topics' || c.group === 'Tables',
     );
