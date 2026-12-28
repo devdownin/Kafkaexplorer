@@ -13,7 +13,7 @@ C4Context
     Person(user, "Data Engineer / Architect", "Uses the explorer to analyze Kafka data and monitor flows.")
     System(explorer, "Argos Explorer", "Provides a web interface to query Kafka topics via Flink SQL and perform audits.")
     System_Ext(kafka, "Kafka Cluster", "Source of data and metadata.")
-    System_Ext(llm, "LLM provider", "OpenRouter (the default), Anthropic, an OpenAI-compatible endpoint (llama.cpp, vLLM, LM Studio) or SpectraLLM. Optional: Process Mining is the only feature that calls it.")
+    System_Ext(llm, "LLM provider", "OpenRouter (the default), Anthropic, OpenAI, Google Gemini, Mistral AI, an OpenAI-compatible endpoint (llama.cpp, vLLM, LM Studio) or SpectraLLM. Optional: Process Mining and SQL Assistant use it.")
 
     Rel(user, explorer, "Uses", "HTTPS/8080")
     Rel(explorer, kafka, "Queries metadata and samples records", "Kafka Protocol")
