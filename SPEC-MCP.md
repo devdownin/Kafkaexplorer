@@ -139,20 +139,24 @@ public record Warning(Severity severity, String code, String message) {
 
 > Sérialisation : `Measured` est aplati par un `JsonSerializer` dédié en `{"value": 12, "measured": true}` ou `{"value": null, "measured": false, "reason": "partition 3 illisible : timeout 8 s"}`. Le modèle voit la raison, pas un `null` nu qu'il interpréterait comme zéro. Le frontend applique la même règle : un composant `<MeasuredValue>` unique rend « non mesuré + raison », jamais un tiret ambigu.
 
-### 5.4 Surface — Outils
+### 5.4 Surface — Outils (`42` implémentés : `41` lecture seule + `1` écriture opt-in)
 
-#### Lecture / exploration
+> Tous les outils en lecture seule portent les annotations MCP `readOnlyHint = true`, `destructiveHint = false`, `idempotentHint = true`.
+
+#### Lecture / exploration & santé du cluster
 
 | Outil | Entrée | Sortie | Notes |
 |---|---|---|---|
+| `kex_cluster_health` | — | verdict de santé du cluster, brokers en ligne/attendus, couverture | schéma de sortie structuré |
 | `kex_list_topics` | `prefix?`, `includeDlt=false`, `activeSince?`, `limit≤200` | topics + partitions + count + dernière activité + type détecté | point d'entrée de tout agent |
 | `kex_describe_topic` | `topic` | partitions, offsets min/max, taille estimée, format détecté, groupes, badge DLT | |
 | `kex_preview_messages` | `topic`, `partition?`, `n≤50`, `readMode` | échantillon formaté (pretty JSON/XML), DLP appliquée | remplace `consume_messages`, borné |
 | `kex_infer_schema` | `topics[]≤30`, `sampleSize≤500` | colonnes + type + confiance + format + DDL Flink prêt | Avro via Schema Registry si dispo |
-| `kex_sql_query` | `sql`, `readMode=earliest\|latest`, `maxRows≤1000`, `timeoutMs≤30000` | lignes + schéma + moteur ayant répondu | lecture seule : `SELECT`/`EXPLAIN`/`SHOW`/`DESCRIBE` ; `CREATE TABLE` refusé ici, disponible dans l'éditeur Web ; annulation du job Flink garantie sur timeout |
+| `kex_schema_drift` | `topic`, `baselineSchema`, `sampleSize?` | diff structurel (ajouts, suppressions, changements de type) + incertitude d'échantillon | |
+| `kex_sql_query` | `sql`, `readMode=earliest\|latest`, `maxRows≤1000`, `timeoutMs≤30000` | lignes + schéma + moteur ayant répondu | lecture seule : `SELECT`/`EXPLAIN`/`SHOW`/`DESCRIBE` ; annulation du job Flink garantie sur timeout |
 | `kex_list_tables` | — | tables Flink enregistrées + DDL **avec secrets rédigés** | |
 
-#### Corrélation / diagnostic — le cœur différenciant
+#### Corrélation, diagnostic opérationnel & impact consommateur
 
 | Outil | Entrée | Sortie |
 |---|---|---|
@@ -163,53 +167,74 @@ public record Warning(Severity severity, String code, String message) {
 | `kex_build_join` | `entities[]` | requête SQL joignant l'ensemble — **refuse et nomme l'entité inatteignable** plutôt que d'inventer un prédicat |
 | `kex_run_audit` | `scope?`, `async=true` | `runId` |
 | `kex_get_audit` | `runId` | score, findings gradués (poison, doublons, drop-off, latence, upgrade KRaft non finalisé), scope du run |
-| `kex_analyze_dead_letters` | `window`, `queues[]?` | par file : arrivées bucketisées, **part du topic source**, appariement (`exact`\|`inferred`\|`ambiguous` + candidats nommés), verdict `quiet\|retrying\|receiving\|surging\|not_measured`, top champs d'échec |
+| `kex_dlq_diagnosis` | `dlqTopic`, `sourceTopic?`, `window?` | diagnostic borné d'une file DLQ (remplace le nom de conception initial `kex_analyze_dead_letters`) |
+| `kex_dlq_review` | `dlqTopic`, `sourceTopic?`, `window?` | revue opérationnelle d'une DLQ contre sa politique et son topic source |
 | `kex_consumer_lag` | `groups[]?`, `topics[]?`, `includeTimeLag=true` | par partition : `Measured<Long>` en offsets **et** `Measured<Duration>` en temps |
+| `kex_consumer_lag_trend` | `topic`, `groupId`, `window?` | évolution mesurée du lag entre deux relevés horodatés |
+| `kex_diagnose_consumer` | `topic`, `groupId` | diagnostic consolidé d'un groupe consommateur (état, membres, lag, verrous) |
+| `kex_catch_up_estimate` | `topic`, `groupId` | estimation de rattrapage (taux production/consommation, horizon `estimatedCatchUpAt`) |
+| `kex_pending_business_keys` | `topic`, `groupId`, `limit?` | échantillon borné de clés métier en attente derrière l'offset commité |
+| `kex_consumer_progress` | `topic`, `groupId` | progression mesurée des offsets commités sur plusieurs relevés |
+| `kex_topic_activity` | `topic`, `window?` | volume et rythme récents mesurés sur un topic |
+| `kex_compare_windows` | `topic`, `windowMinutes` | comparaison de deux fenêtres consécutives issues d'un même relevé borné |
+| `kex_process_health` | `topics[]`, `groups[]?`, `window?` | santé opérationnelle d'un processus métier (avec preuves et couverture) |
+| `kex_flow_health` | `topics[]`, `window?` | comparaison d'activité le long d'une chaîne de topics |
+| `kex_compare_process_state` | `topics[]`, `groups[]?`, `baseline` | vérification avant/après par nouvelle mesure comparable |
+| `kex_incident_evidence` | `topics[]`, `groups[]?`, `key?`, `window?` | dossier de preuves corrélé pour un incident |
+| `kex_topic_configuration` | `topic` | lecture bornée de la configuration d'un topic (rétention, compaction, ISR…) |
+| `kex_topic_policy_review` | `topic`, `policy` | contrôle de conformité d'un topic par rapport aux attentes opérateur |
+| `kex_recent_changes` | `topics[]?`, `window?` | changements récents observés (configuration topic, départs de membres de groupe) |
+| `kex_deployment_events` | `service?`, `window?` | événements de déploiement lus sur le topic dédié (`explorer.mcp.deployments-topic`) |
 | `kex_suggest_kpis` | — | KPI proposés, chacun citant la mesure et le run dont il dérive ; aucun seuil inventé |
+
+#### Prévisions (TimesFM 2.5 & Shadow Timestral — lecture seule, opt-in)
+
+| Outil | Entrée | Sortie |
+|---|---|---|
+| `kex_list_forecastable_metrics` | — | catalogue des métriques approuvées visibles dans le scope |
+| `kex_metric_history` | `metricId` | jusqu'à 512 points préparés d'historique mesuré |
+| `kex_forecast_metric` | `metricId` | prévision durable existante (sans lancer d'inférence) |
+| `kex_get_forecast_quality` | `metricId` | erreurs réalisées, MAE baseline et éligibilité d'activation |
+| `kex_list_predicted_threshold_breaches` | — | évaluation explicite de la politique de seuils sur chaque série autorisée |
+| `kex_list_forecast_threshold_reaches` | — | horizon estimé d'atteinte des seuils warning/critical par série |
+| `kex_get_shadow_comparison` | `metricId?` | comparaison du modèle shadow (Timestral) face à TimesFM sur les cohortes communes |
 
 #### Écriture — désactivés par défaut
 
-| Outil | Garde |
-|---|---|
-| `kex_register_table` | `readonly=false` |
-| `kex_create_metric` | `readonly=false` + approval token |
-| `kex_produce_message` | `readonly=false` + scope préfixe + contrôle d'exfiltration DLP (`-32045`) |
-| `kex_set_cluster_target` | `readonly=false` + refus 409 si audit/job/session en cours, override explicite |
-| `kex_dlq_replay` | `readonly=false` + approval token + cible = source déclarée dans `dlq-routes` + `planDigest` de la simulation + clé d'idempotence |
+| Outil | Statut | Garde |
+|---|---|---|
+| `kex_dlq_replay` | **Implémenté** (`readonly=false`) | `readonly=false` + approval token + cible = source déclarée dans `dlq-routes` + `planDigest` de la simulation + clé d'idempotence |
+| `kex_register_table` | *Prévu / non implémenté* | `readonly=false` |
+| `kex_create_metric` | *Prévu / non implémenté* | `readonly=false` + approval token |
+| `kex_produce_message` | *Prévu / non implémenté* | `readonly=false` + scope préfixe + contrôle d'exfiltration DLP (`-32045`) |
+| `kex_set_cluster_target` | *Prévu / non implémenté* | `readonly=false` + refus 409 si audit/job/session en cours, override explicite |
 
 Les mutations d'administration (`create_topic`, `delete_topic`, ACLs, reassignments) sont **hors périmètre**. Délégation à KIP-1318 ou `mcp-confluent`. Justification : aucun apport KafkaExplorer, et les exposer double la surface d'attaque pour zéro différenciation.
 
-### 5.5 Surface — Ressources
+### 5.5 Surface — Ressources (`5` implémentées : `3` statiques + `2` templates)
+
+#### Implémentées (`KafkaMcpResources` & `McpSkillResources`)
 
 ```
-kafka://cluster                      id, contrôleur, brokers
-kafka://cluster/metadata-quorum      leader, epoch, high watermark, lag par réplique
-kafka://cluster/features             versions finalisées vs supportées + badge de retard
-kafka://topics                       liste
-kafka://topics/{name}                description
-kafka://topics/{name}/offsets        earliest/latest par partition
-kafka://groups                       tous types : CLASSIC, CONSUMER, SHARE, STREAMS
-kafka://groups/{id}                  membres, assignations, état
-kafka://groups/{id}/lag              lag offsets + temps, Measured
-kex://audit/latest                   dernier rapport d'audit avec son scope
-kex://tables                         tables Flink enregistrées (DDL rédigé)
-kex://metrics                        métriques configurées + état + seuils
-kex://dead-letters                   inventaire des files avec appariement source
-kex://health                         santé par module (data-plane, control-plane, flink, llm)
-kex://usage/recent                   N derniers appels MCP (§6.4) — lecture seule, DLP appliquée
+kex://contract                       contrat de lecture (Measured, Coverage, refus, honnêteté)
+kafka://topics                       inventaire borné des 20 premiers topics hors DLQ dans le scope
+kafka://topics/{topic}               description détaillée d'un topic dans le scope (template)
+kex://skills                         catalogue des Agent Skills (nom, description, URI, SHA-256)
+skill://{name}/SKILL.md              contenu d'une compétence Agent Skill (template, SEP-2640 en 2026-07-28)
 ```
 
-`kex://usage/recent` permet à un agent de relire ses propres actions — utile pour la reprise de contexte, et symétrique de `kafka://audit/recent` de KIP-1318.
+> Les ressources additionnelles envisagées initialement (`kafka://cluster`, `kafka://groups/*`, `kex://audit/latest`, `kex://usage/recent`, etc.) restent couvertes aujourd'hui par les outils scopés équivalents (`kex_cluster_health`, `kex_consumer_lag`, `kex_get_audit`, console `/api/mcp/calls`).
 
-### 5.6 Surface — Prompts
+### 5.6 Surface — Prompts (`6` implémentés)
 
 | Prompt | Arguments | Enchaînement |
 |---|---|---|
-| `kex_incident_triage` | `key`, `window` | `trace_key` → `resume_trace` si budget épuisé → `consumer_lag` sur les groupes touchés → `analyze_dead_letters` → synthèse citant la couverture |
-| `kex_dlq_postmortem` | `queue`, `window` | `analyze_dead_letters` → `preview_messages` → `trace_key` sur 3 clés échantillonnées → hypothèse de cause |
-| `kex_onboard_domain` | `prefix` | `list_topics` → `infer_schema` → `deduce_data_model` → `build_join` → note d'architecture |
-| `kex_schema_drift_check` | `topic`, `baselineSchema` | `infer_schema` → diff structurel → champs apparus/disparus/retypés |
-| `kex_flow_health` | `prefix` | `run_audit` scopé → `get_audit` → `suggest_kpis` |
+| `kex_incident_triage` | `key`, `window` | `kex_incident_evidence` / `kex_trace_key` → `kex_resume_trace` si budget épuisé → `kex_consumer_lag` + `kex_dlq_diagnosis` → synthèse citant la couverture |
+| `kex_dlq_postmortem` | `queue`, `window` | `kex_dlq_diagnosis` → `kex_preview_messages` → `kex_trace_key` sur clés représentatives → hypothèse de cause |
+| `kex_onboard_domain` | `prefix` | `kex_list_topics` → `kex_infer_schema` → `kex_deduce_data_model` → `kex_build_join` → note d'architecture |
+| `kex_schema_drift_check` | `topic`, `baselineSchema` | `kex_infer_schema` → diff structurel → champs apparus/disparus/retypés |
+| `kex_flow_health` | `prefix` | `kex_run_audit` scopé → `kex_get_audit` → `kex_suggest_kpis` |
+| `kex_forecast_analysis` | `metricId?` | `kex_list_forecastable_metrics` → `kex_forecast_metric` + `kex_get_forecast_quality` + `kex_list_predicted_threshold_breaches` → synthèse calibrée |
 
 ### 5.7 Sécurité
 

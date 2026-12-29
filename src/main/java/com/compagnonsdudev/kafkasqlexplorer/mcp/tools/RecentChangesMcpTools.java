@@ -92,6 +92,7 @@ public class RecentChangesMcpTools implements ReadOnlyMcpTools {
 
     @McpTool(name = "kex_recent_changes", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+                    idempotentHint = true,
                     openWorldHint = true),
             description = """
             What changed on these topics since an instant: a configuration key (old and new value),

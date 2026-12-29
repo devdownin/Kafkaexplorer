@@ -49,7 +49,7 @@ public class DeadLetterMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_dlq_diagnosis", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Diagnose a DLQ/DLT from an aligned offset activity window and at most 20 recent records.
             Supply sourceTopic explicitly to measure its share of source traffic; no source is

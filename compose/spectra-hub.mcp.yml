@@ -5,9 +5,9 @@
 #     --profile probe run --rm spectra-mcp-probe
 #
 # The endpoint is `http://localhost:${SPECTRA_API_PORT:-8089}/mcp` (Streamable HTTP) and it wants
-# `X-API-Key: $SPECTRA_API_KEY` on every call. Five tools, none of which writes: spectra_search
+# `X-API-Key: $SPECTRA_API_KEY` on every call. Six tools, none of which writes: spectra_search
 # (passages and scores, no model call), spectra_ask (a RAG answer with its sources),
-# spectra_list_documents, spectra_preview_document and spectra_status. Point an agent at both
+# spectra_list_documents, spectra_preview_document, spectra_read_document and spectra_status. Point an agent at both
 # servers and it can trace a record through the cluster with kex_* and look it up in the indexed
 # corpus with spectra_*.
 #

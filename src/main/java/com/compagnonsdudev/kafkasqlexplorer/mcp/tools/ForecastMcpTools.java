@@ -103,6 +103,7 @@ public final class ForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<List<Metric>> catalog() {
     var rows =
@@ -129,6 +130,7 @@ public final class ForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<Measured<PreparedMetricSeries>> history(
       @McpToolParam(description = "Approved series id") String seriesId) {
@@ -150,6 +152,7 @@ public final class ForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<Measured<ForecastRecord>> get(
       @McpToolParam(description = "Approved series id") String seriesId) {
@@ -181,6 +184,7 @@ public final class ForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<Measured<Quality>> quality(
       @McpToolParam(description = "Approved series id") String seriesId) {
@@ -218,6 +222,7 @@ public final class ForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<List<ForecastPilotService.BreachEvaluation>> breaches() {
     var rows = new ArrayList<ForecastPilotService.BreachEvaluation>();
@@ -288,6 +293,7 @@ public final class ForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<List<ThresholdReach>> thresholdReaches() {
     if (metrics == null) {

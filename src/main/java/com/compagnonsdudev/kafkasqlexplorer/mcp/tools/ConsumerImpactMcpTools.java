@@ -116,6 +116,7 @@ public class ConsumerImpactMcpTools implements ReadOnlyMcpTools {
 
     @McpTool(name = "kex_catch_up_estimate", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+                    idempotentHint = true,
                     openWorldHint = true),
             description = """
             Will a consumer group's backlog be absorbed, and when — at the current rates.
@@ -251,6 +252,7 @@ public class ConsumerImpactMcpTools implements ReadOnlyMcpTools {
 
     @McpTool(name = "kex_pending_business_keys", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+                    idempotentHint = true,
                     openWorldHint = true),
             description = """
             How many business objects wait for a consumer group, not how many messages.
@@ -387,6 +389,7 @@ public class ConsumerImpactMcpTools implements ReadOnlyMcpTools {
 
     @McpTool(name = "kex_consumer_progress", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+                    idempotentHint = true,
                     openWorldHint = true),
             description = """
             Have a group's committed offsets advanced since an instant — typically the moment an

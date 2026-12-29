@@ -76,7 +76,7 @@ public class SqlMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_sql_query", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Run a read-only SQL statement against the Kafka topics of this cluster and return the
             rows. A topic can be queried by name with no DDL: the table is inferred from a sample of
@@ -158,7 +158,7 @@ public class SqlMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_list_tables", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             List the Flink tables this application currently has registered, with their columns and
             the CREATE TABLE that defines them.

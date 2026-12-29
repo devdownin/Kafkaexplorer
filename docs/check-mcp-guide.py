@@ -37,4 +37,33 @@ assert scenario_ids == {"incident", "forecast", "skill"}, (
     f"Unexpected scenario buttons: {sorted(scenario_ids)}"
 )
 
-print("Public MCP guide: external script and required controls are consistent")
+# Guard code <-> SPEC-MCP.md consistency and read-only tool annotation completeness.
+repo_root = ROOT.parent
+spec_text = (repo_root / "SPEC-MCP.md").read_text(encoding="utf-8")
+mcp_root = repo_root / "src/main/java/com/compagnonsdudev/kafkasqlexplorer/mcp"
+
+code_tools: set[str] = set()
+missing_idempotent: list[str] = []
+for java_file in sorted((mcp_root / "tools").glob("*.java")):
+    src = java_file.read_text(encoding="utf-8")
+    for match in re.finditer(r'@McpTool\s*\((.*?)\)\s*(?:public|private|protected)', src, re.S):
+        block = match.group(1)
+        name_m = re.search(r'name\s*=\s*"([^"]+)"', block)
+        assert name_m, f"Unnamed @McpTool in {java_file.name}"
+        tool_name = name_m.group(1)
+        code_tools.add(tool_name)
+        if "readOnlyHint = true" in block and "idempotentHint = true" not in block:
+            missing_idempotent.append(f"{java_file.name}:{tool_name}")
+
+assert not missing_idempotent, f"Read-only @McpTool missing idempotentHint=true: {missing_idempotent}"
+missing_from_spec = sorted(t for t in code_tools if f"`{t}`" not in spec_text)
+assert not missing_from_spec, f"MCP tools missing from SPEC-MCP.md: {missing_from_spec}"
+
+for res_file in sorted(mcp_root.rglob("*.java")):
+    src = res_file.read_text(encoding="utf-8")
+    for uri in re.findall(r'@McpResource\s*\([^)]*uri\s*=\s*"([^"]+)"', src, re.S):
+        assert uri in spec_text, f"MCP resource URI missing from SPEC-MCP.md: {uri}"
+    for pname in re.findall(r'@McpPrompt\s*\([^)]*name\s*=\s*"([^"]+)"', src, re.S):
+        assert f"`{pname}`" in spec_text, f"MCP prompt missing from SPEC-MCP.md: {pname}"
+
+print(f"Public MCP guide & SPEC-MCP.md: {len(code_tools)} tools, resources, prompts and annotations are consistent")

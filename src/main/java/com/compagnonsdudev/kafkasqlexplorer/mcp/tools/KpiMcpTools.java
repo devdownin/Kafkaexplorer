@@ -52,7 +52,7 @@ public class KpiMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_suggest_kpis", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Propose KPIs for this cluster, each citing the measurement and the audit run it derives
             from. Returns the Flink SQL each metric would run.

@@ -59,7 +59,7 @@ public class StreamFlowMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_trace_key", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Follow one business key across the whole Kafka cluster and return the ordered hops with
             the latency between each. One call replaces reading every topic yourself.
@@ -110,7 +110,7 @@ public class StreamFlowMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_resume_trace", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Continue a trace that stopped before it had read everything, using the `resumeToken`
             from a previous kex_trace_key or kex_resume_trace response.
@@ -147,7 +147,7 @@ public class StreamFlowMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_compare_traces", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Trace two keys and compare their paths: which topics both reached, which only one
             reached, and how the per-hop latency differs.
