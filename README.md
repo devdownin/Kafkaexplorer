@@ -240,7 +240,7 @@ Contributions are welcome: start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and t
 
 ## License and status
 
-Actively developed, latest release `v2.33.1`, images for `linux/amd64` and `linux/arm64`. [GNU Affero General Public License v3.0 or later](LICENSE). Argos Explorer was formerly named Kafka SQL Explorer: the repository, the `kafkaexplorer` images and the `explorer.*` settings keep that name.
+Actively developed, latest release `v2.34.0`, images for `linux/amd64` and `linux/arm64`. [GNU Affero General Public License v3.0 or later](LICENSE). Argos Explorer was formerly named Kafka SQL Explorer: the repository, the `kafkaexplorer` images and the `explorer.*` settings keep that name.
 
 ---
 
