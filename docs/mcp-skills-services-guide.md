@@ -1,6 +1,6 @@
 # Guide pédagogique · Skills et services via MCP
 
-> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) : [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · [Argos RAG](https://github.com/devdownin/SpectraLLM) · [Argos Pocket](https://github.com/devdownin/kex-pocket)
+> Guide d'[Argos Explorer](../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
 
 > **Objectif.** Choisir la bonne primitive (Skill, Tool, Resource ou Prompt), orchestrer
 > des appels vérifiables, et comprendre le trajet d’une requête entre

@@ -1,6 +1,6 @@
 # Schema Registry Explorer
 
-> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · [Argos RAG](https://github.com/devdownin/SpectraLLM) · [Argos Pocket](https://github.com/devdownin/kex-pocket)
+> Guide to [Argos Explorer](../README.md), part of the [ARGOS suite](https://devdownin.github.io/Argos/).
 
 **Explore → Schema Registry** (route `/schema-registry`) is a **read-only** view of a
 Confluent-compatible Schema Registry. It is independent of the Kafka broker connection:

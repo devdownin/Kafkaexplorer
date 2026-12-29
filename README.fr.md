@@ -5,14 +5,14 @@
   <img src="docs/img/brand/explorer.svg" alt="Argos Explorer" width="96">
 </picture>
 
-# ARGOS Explorer (`AS-EXP`)
+# Argos Explorer
 
 ### Explore. Investigate. Understand.
 
-**Voyez votre Kafka. Interrogez-le comme une base de données. Tracez chaque message. Auditez-le avec l'IA.**
+**Voyez votre Kafka. Interrogez-le comme une base de données. Suivez un message de bout en bout.**
 
 [![CI](https://github.com/devdownin/Kafkaexplorer/actions/workflows/ci.yml/badge.svg)](https://github.com/devdownin/Kafkaexplorer/actions/workflows/ci.yml)
-[![Licence : AGPL v3](https://img.shields.io/badge/License-AGPL_v3-008BF8.svg)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-008BF8.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/devdownin/Kafkaexplorer/badge)](https://scorecard.dev/viewer/?uri=github.com/devdownin/Kafkaexplorer)
 [![Docker Hub](https://img.shields.io/docker/pulls/compagnonsdudev/kafkaexplorer?logo=docker&logoColor=white&label=docker%20pulls)](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer)
 [![GHCR](https://img.shields.io/badge/ghcr.io-kafkaexplorer-2496ED?logo=github&logoColor=white)](https://github.com/devdownin/Kafkaexplorer/pkgs/container/kafkaexplorer)
@@ -21,352 +21,227 @@
 [![Flink 2.4](https://img.shields.io/badge/Flink-2.4-E6526F?logo=apacheflink&logoColor=white)](https://flink.apache.org/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Site web](https://devdownin.github.io/Kafkaexplorer/) · [Présentation](#présentation-produit) · [Capacités clés](#capacités-clés) · [Écosystème ARGOS](#écosystème-argos) · [Captures](#captures--démonstrations) · [Démarrage rapide](#démarrage-rapide) · [Feuille de route](#feuille-de-route) · [Documentation](#documentation) · [English](README.md)
+[Site](https://devdownin.github.io/Kafkaexplorer/) · [Démarrage rapide](#démarrage-rapide) · [Visite guidée](#visite-guidée) · [Pour les agents IA](#kafka-pour-vos-agents-ia) · [Sous le capot](#sous-le-capot) · [Documentation](#documentation) · [English](README.md)
 
 </div>
 
 ---
 
-> **Argos Explorer** (code `AS-EXP`) est le nom produit de **Kafka SQL Explorer** au sein de la [suite ARGOS](#écosystème-argos). Seul le nom affiché change : le dépôt `Kafkaexplorer`, les images `compagnonsdudev/kafkaexplorer` et `ghcr.io/devdownin/kafkaexplorer`, ainsi que tous les paramètres `explorer.*` conservent leurs identifiants techniques.
+*Qu'est-ce qui circule réellement dans ce topic ? Où cette commande s'est-elle bloquée ? Qui prend du retard, et depuis quand ?*
 
----
-
-## Présentation produit
-
-**ARGOS Explorer (`AS-EXP`)** est l'application d'**exploration, d'investigation et d'observation opérationnelle** de la suite **ARGOS**. Elle transforme n'importe quel cluster Apache Kafka en un système que les équipes d'ingénierie, d'architecture et SRE peuvent **voir, interroger en Flink SQL, tracer de topic en topic, modéliser, prévoir et exposer en sécurité aux agents IA** — avec un seul JAR, une seule URL et zéro installation côté cluster.
-
-Conçu pour les data engineers, architectes, SRE et toute personne qui s'est déjà demandé *« qu'est-ce qui circule réellement dans ce topic, et où cette commande s'est-elle bloquée ? »*, Argos Explorer associe **observation déterministe Kafka & Flink SQL** et **serveur MCP durci en lecture seule par défaut**.
+Argos Explorer répond à ces questions depuis un navigateur. Reliez-le à un cluster Kafka et les topics deviennent des tables : vous y cherchez, vous les interrogez en Flink SQL, vous suivez une clé de l'un à l'autre et vous surveillez leurs files de rebut. Un conteneur, une URL, rien à installer sur les brokers.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/dashboard-dark.png">
   <img src="docs/img/dashboard.png" alt="Tableau de bord Argos Explorer : inventaire des topics, volumes, états et filtres rapides" width="100%">
 </picture>
 
----
-
-## Le défi
-
-Les plateformes événementielles reposant sur Apache Kafka portent des flux métier critiques — pourtant le diagnostic quotidien reste laborieux :
-
-- **Angles morts sur des dizaines ou centaines de topics.** Les consommateurs en ligne de commande obligent à lire partition par partition sans SQL ni corrélation inter-topics.
-- **Schémas mouvants et files de rebut silencieuses.** Les formats JSON ou XML dérivent, les topics `.DLQ`/`.DLT` se remplissent sans que l'on connaisse le taux d'échec par rapport au topic source.
-- **Latence bout-en-bout et retard consommateur opaques.** Suivre une clé métier de `orders.received` à `payments.confirmed` à travers partitions, reprises et rééquilibrages demande des scripts jetables.
-- **Un accès IA non borné est trop risqué.** Les équipes veulent l'aide d'agents IA pour diagnostiquer Kafka, mais ne peuvent exposer ni identifiants, ni données PII brutes, ni écritures non contrôlées.
-
----
-
-## Vision produit
-
-**Philosophie ARGOS : Comprendre les systèmes. Anticiper les incidents. Maîtriser la complexité.**
-
-ARGOS Explorer repose sur **l'honnêteté épistémique et l'investigation sans friction** :
-
-- **Zéro empreinte côté cluster :** connectez-vous à tout cluster Kafka 2.1+ ou Kafka 4.4 KRaft sans déployer d'agent, de connecteur ni de plugin broker.
-- **Mesures honnêtes en permanence :** chaque recherche, requête SQL, trace et outil MCP indique exactement la couverture parcourue (`Coverage` / `Measured<T>`). Une mesure absente ne devient jamais `0`, et une relation inférée est toujours notée (`HIGH`, `MEDIUM`, `LOW`) preuves à l'appui.
-- **Lecture seule par construction pour l'IA :** le serveur MCP embarqué est désactivé par défaut, lecture seule par défaut, nettoyé par DLP, limité en débit et journalisé en ajout seul — offrant à **Argos Supervisor** et aux assistants IA des yeux fiables sur Kafka.
-
----
-
-## Capacités clés
-
-### Exploration, requêtage & lignage
-- **Click-to-Query & Flink SQL 2.4 embarqué :** infère automatiquement les schémas JSON, XML (UDF XPath `XmlExtract` durcie anti-XXE) et Avro (via Confluent Schema Registry) ; interrogez les topics directement par leur nom cluster (`SELECT * FROM "demo.orders.1.received"`), cliquez un champ dans l'aperçu pour générer la requête SQL, ou basculez en mode Kafka Direct borné avec couverture explicite.
-- **Topic Explorer, Hiérarchie & Comparaison :** recherche plein topic avec couverture exacte, regroupement par conventions de nommage (`.`, `-`, `_`) dans Topic Hierarchy, comparaison côte à côte de deux topics avec filtres temporels synchronisés et consultation lecture seule du Schema Registry.
-- **Lignage visuel :** graphe SVG interactif des topics aux tables Flink et requêtes actives, résolu par le parseur Flink avec indication honnête de repli lexical.
-
-### Investigation, topologie & visualisation spatiale
-- **Stream Flow (traçage de flux) :** suit une clé métier (ciblée par partition via murmur2), un en-tête, JSONPath, XPath ou regex à travers tous les topics, calcule la latence par saut, repère goulots et dérives d'horloge, compare deux clés et exporte en CSV/JSON.
-- **Inférence du modèle de données :** déduit des diagrammes ER patte-d'oie jusqu'à 100 topics, note chaque clé étrangère (`HIGH`/`MEDIUM`/`LOW`) avec ses preuves, signale les clés non résolues, génère des `JOIN` SQL sûrs et exporte en SVG/PNG/Mermaid.
-- **Kafka Strata 3D & Topographie :** cockpit spatial WebGL2 côté navigateur (jusqu'à 48 topics, 12 anneaux de production sur 30 min, enquête guidée en 4 étapes, satellites de lag consommateur, repli clavier complet) et vue **Topographie** (`/topography`) en SSE temps réel mettant en évidence lag, points chauds DLQ/ISR/rebalance, rejeu temporel et mode mur d'écran.
-- **Supervision Dead Letter, Audit cluster & Kafka 4 natif :** courbes d'arrivées et ratio d'échec source des `.DLQ`/`.DLT` avec verdicts (*quiet*, *retrying*, *receiving*, *surging*), audit asynchrone (messages poisons, doublons, pertes fonctionnelles) et vues natives quorum KRaft, KIP-848 et KIP-932.
-
-### Métriques, prévisions & prêt pour l'IA
-- **Métriques Prometheus & réconciliation gérée :** transforme requêtes SQL ou modèles intégrés (`TOPIC_COUNT_DELTA`, `TOPIC_TRANSIT_LATENCY`, `CONSUMER_TIME_LAG`) en séries `/actuator/prometheus`, suggère des KPI contextuels sans inventer de seuils, et reçoit les métriques gérées d'**Argos Supervisor** (`POST /api/mcp/metrics/reconcile`).
-- **Prévisions TimesFM 2.5 (opt-in) :** prévision temporelle sur CPU seul (128–512 points de contexte, horizon 60 pas, quantiles Q10/Q50/Q90, `SHADOW` → `ACTIVE` validé par opérateur, évaluation sur 4 références, détection de dérive et jauges Prometheus `explorer_forecast_threshold_eta_seconds`).
-- **Process Mining & 8 fournisseurs LLM :** DFG, variantes et latences déterministes sans LLM, plus analyse IA optionnelle et assistant SQL & Métriques local validé par `EXPLAIN` à blanc (`OpenRouter`, `Anthropic`, `OpenAI`, `Google Gemini`, `Mistral AI`, `llama.cpp` local, `OpenAI-compatible` et **Argos RAG**).
-- **Serveur MCP entreprise (42 outils, 6 prompts, 5 ressources/modèles, 7 Agent Skills) :** parle MCP `2025-11-25` et `2026-07-28` sans état (`SEP-2640`), avec gardes KIP-1318, filtrage DLP des secrets/PII, TLS obligatoire, audit ajout seul (`internal.mcp.audit`), console MCP et mode **OAuth 2.1 JWT** (`explorer.mcp.auth-mode=oauth2`).
-
----
-
-## Cas d'usage
-
-- **Triage d'incident en direct sur un cluster Kafka de production** — Suivre un identifiant de commande bloqué avec **Stream Flow**, vérifier le taux d'échec `.DLQ`, observer le rattrapage consommateur et localiser les points chauds dans **Topographie**.
-- **Découverte de données en libre-service sans écrire de DDL** — Parcourir n'importe quel topic JSON, XML ou Avro, inférer les relations ER dans **Data Model** et exécuter du Flink SQL ad hoc depuis le navigateur.
-- **Anticiper les dépassements de SLA avant les alertes** — Exporter des métriques de lag ou débit vers Prometheus, activer le sidecar **TimesFM 2.5** en mode `SHADOW`, valider la qualité face aux 4 références puis promouvoir en `ACTIVE` pour obtenir les ETA de seuil.
-- **Donner aux agents IA une visibilité sûre et auditée sur Kafka** — Activer `/mcp` en lecture seule (jeton statique ou Keycloak OAuth 2.1) afin qu'**Argos Supervisor**, Claude ou Gemini diagnostiquent les incidents avec lectures bornées, masquage DLP et zéro risque d'écriture accidentelle.
-
----
-
-## Pourquoi ARGOS
-
-ARGOS Explorer ne remplace ni les **brokers Kafka**, ni **Prometheus**, ni **Grafana**, ni les **clusters Flink de streaming**. Il comble le fossé entre brokers bruts, investigation SQL ad hoc et supervision assistée par IA :
-
-- **Une console opérationnelle sans installation côté cluster :** inspectez, interrogez, tracez, modélisez et exportez des métriques Prometheus depuis un seul JAR ou conteneur.
-- **Conçu pour la boucle conception-exécution ARGOS :** sert la réalité du cluster en lecture seule à **Argos Supervisor** et héberge les métriques gérées issues des contrats **Argos Architect**.
-
-### Périmètre — Ce que fait et ne fait pas ARGOS Explorer (`AS-EXP`)
-
-| ARGOS Explorer (`AS-EXP`) **fait** | ARGOS Explorer (`AS-EXP`) **ne fait pas** |
-|---|---|
-| Observer les clusters Kafka, exécuter Flink SQL lecture/DDL (`SELECT`/`EXPLAIN`/`SHOW`/`DESCRIBE`/`CREATE TABLE`), tracer les flux, inférer les modèles et prévoir les métriques | Exposer la soumission HTTP de jobs Flink continus `INSERT INTO` (volontairement non exposée — voir `INSERT-SCOPE.md`) |
-| Exposer des métriques Prometheus sur `/actuator/prometheus` et héberger les métriques gérées réconciliées par Argos Supervisor | Remplacer le stockage Prometheus, le routage Alertmanager ou la normalisation multi-sources d'alertes (rôle d'**Argos Supervisor / AMIS**) |
-| Servir un serveur MCP durci lecture seule par défaut (`41` outils lecture + `1` outil d'écriture gouverné opt-in `kex_dlq_replay`) | Fournir d'authentification intégrée sur l'interface web ou l'API REST hors MCP (garder lié au loopback ou derrière un reverse proxy authentifiant — voir `SECURITY.md`) |
-| Proposer Process Mining et assistant SQL sur 8 fournisseurs LLM (dont Argos RAG) | Réaliser l'audit statique de code source ou le traçage distribué OpenTelemetry (rôle d'**Argos Architect** ; pas de tracing OTel dans Explorer) |
-
----
-
-## Écosystème ARGOS
-
-Argos Explorer est l'une des **six** applications de la [suite ARGOS](https://devdownin.github.io/Argos/), conçue pour vérifier que ce qui tourne en production correspond à ce que l'architecture avait prévu. Chaque application fonctionne aussi de manière autonome.
-
-| Application | Code | Rôle dans la suite | Liens |
-|---|---|---|---|
-| **Argos Portal** | `AS-PTL` | **Point d'entrée.** Présente la suite, héberge le socle UI et les contrats canoniques, et démarre la pile Compose | [Site](https://devdownin.github.io/Argos/) · [Dépôt](https://github.com/devdownin/Argos) |
-| **Argos Architect** | `AS-ARC` | **Conception.** Documente et audite l'architecture depuis le code et exporte les manifestes de supervision signés | [Site](https://devdownin.github.io/myarchitect/) · [Dépôt](https://github.com/devdownin/myarchitect) |
-| **Argos Explorer** *(ce dépôt)* | `AS-EXP` | **Observation.** Explore Kafka en Flink SQL, trace les flux, prévoit les métriques et sert un MCP lecture seule | [Site](https://devdownin.github.io/Kafkaexplorer/) · [Dépôt](https://github.com/devdownin/Kafkaexplorer) |
-| **Argos Supervisor** | `AS-SUP` | **Supervision.** Agent IA gouverné par des humains, moteur d'enquêtes, réconciliation des manifestes et intégration **AMIS** | [Site](https://devdownin.github.io/Kex-anHarness/) · [Dépôt](https://github.com/devdownin/Kex-anHarness) |
-| **Argos RAG** | `AS-RAG` | **Connaissance.** RAG documentaire local cité, fine-tuning QLoRA/DPO, passerelle OpenAI gouvernée et MCP lecture seule | [Site](https://devdownin.github.io/SpectraLLM/) · [Dépôt](https://github.com/devdownin/SpectraLLM) |
-| **Argos Pocket** | `AS-PKT` | **Cockpit mobile SRE.** Client natif Android 15+ pour Argos Supervisor (REST & A2A v1.0) | [Site](https://devdownin.github.io/kex-pocket/) · [Dépôt](https://github.com/devdownin/kex-pocket) |
-
-<!-- ecosystem:start -->
-### Pile rapide Docker Hub
-
-Trois images MCP `compagnonsdudev` reliées entre elles (au sein de la [suite ARGOS](https://github.com/devdownin/Argos) à 6 applications) :
-
-| Projet | Ce qu'il fait | Image | Licence |
-|---|---|---|---|
-| **Argos Explorer** *(ce projet)* | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
-| [Argos RAG](https://github.com/devdownin/SpectraLLM) | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
-| [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
-
-Supervisor lit Kafka via le MCP d'Explorer et interroge les documents via celui de RAG ; Explorer peut utiliser RAG comme LLM privé.
-
-**Lancer les trois depuis les images publiées** (sans build) :
-
-```bash
-git clone https://github.com/devdownin/Kafkaexplorer.git && cd Kafkaexplorer
-docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
-  -f compose/ecosystem.yml up -d
-```
-
-Ports : **8080** Explorer · **8081** Supervisor · **8088**/**8089** RAG UI/API (`SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089`) · **9092** Kafka. Pile complète : [Argos Portal](https://github.com/devdownin/Argos).
-<!-- ecosystem:end -->
-
----
-
-## Vue d'architecture
-
-```mermaid
-flowchart LR
-    Kafka["Apache Kafka 2.1+ / 4.4 KRaft<br/>&amp; Schema Registry (optionnel)"] <--> EXP["Argos Explorer (AS-EXP)<br/>Spring Boot 4.2 · Flink 2.4 embarqué<br/>React 19 · Three.js · :8080"]
-    EXP -- "Journal &amp; prévisions optionnels" --> TFM["Sidecar TimesFM 2.5 +<br/>PostgreSQL (opt-in)"]
-    EXP -- "LLM optionnel / Process Mining" --> LLM["8 fournisseurs LLM ou<br/>Argos RAG (AS-RAG)"]
-    EXP -- "/actuator/prometheus" --> Prom["Prometheus"]
-    EXP -- "MCP lecture seule (/mcp)<br/>41 outils lecture · 7 Skills · DLP" --> SUP["Argos Supervisor (AS-SUP)<br/>Enquêtes &amp; AMIS"]
-    SUP -- "POST /api/mcp/metrics/reconcile<br/>(propositions approuvées)" --> EXP
-    IdP["Keycloak / IdP OAuth 2.1<br/>(opt-in auth-mode=oauth2)"] -. "Validation JWT / JWKS" .- EXP
-```
-
----
-
-## Captures & démonstrations
-
-Les 12 écrans de l'application s'adaptent automatiquement aux thèmes clair et sombre.
-
-<details open>
-<summary><strong>Exploration &amp; requêtage — Topic Explorer, SQL Editor, Stream Flow, Data Model</strong></summary>
-
-**Topic Explorer** — recherche plein topic avec couverture explicite et lag par groupe consommateur.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/topic-explorer-dark.png">
-  <img src="docs/img/topic-explorer.png" alt="Topic Explorer" width="100%">
-</picture>
-
-**SQL Editor** — éditeur Monaco, complétion scopée, Flink SQL 2.4 embarqué et moteur affiché sur le résultat.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/sql-editor-dark.png">
-  <img src="docs/img/sql-editor.png" alt="SQL Editor" width="100%">
-</picture>
-
-**Stream Flow** — trace d'une clé métier à travers les topics avec latence par saut et tableau de preuves.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/stream-flow-dark.png">
-  <img src="docs/img/stream-flow.png" alt="Stream Flow" width="100%">
-</picture>
-
-**Data Model** — diagramme ER patte-d'oie déduit des topics avec notes de confiance et `JOIN` SQL sûrs.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/data-model-dark.png">
-  <img src="docs/img/data-model.png" alt="Data Model" width="100%">
-</picture>
-
-</details>
-
-<details>
-<summary><strong>Cockpit spatial, supervision &amp; prévisions — Strata 3D, Topographie, Dead Letter, Audit, Cluster, Métriques &amp; Prévisions</strong></summary>
-
-**Kafka Strata 3D** — strates 3D WebGL2, anneaux de production, lignage et satellites de lag consommateur.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/strata-dark.png">
-  <img src="docs/img/strata.png" alt="Kafka Strata 3D" width="100%">
-</picture>
-
-**Topographie** — crêtes temps réel de débit et de lag avec points chauds DLQ/ISR et rejeu temporel.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/topography-dark.png">
-  <img src="docs/img/topography.png" alt="Topographie" width="100%">
-</picture>
-
-**Dead Letter &amp; Retry** — courbes d'arrivées, part d'échec par rapport au topic source et verdicts.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/dead-letter-dark.png">
-  <img src="docs/img/dead-letter.png" alt="Dead Letter" width="100%">
-</picture>
-
-**Audit du cluster** — messages poisons, doublons, pertes fonctionnelles et score de santé.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/audit-dark.png">
-  <img src="docs/img/audit.png" alt="Audit du cluster" width="100%">
-</picture>
-
-**Cluster &amp; Kafka 4 KRaft** — leader quorum, époque, retard réplique, groupes KIP-848 et KIP-932.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/cluster-dark.png">
-  <img src="docs/img/cluster.png" alt="Cluster KRaft" width="100%">
-</picture>
-
-**Métriques** — métriques Prometheus pilotées par SQL ou modèles avec suggestions de KPI contextuels.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/metrics-dark.png">
-  <img src="docs/img/metrics.png" alt="Métriques" width="100%">
-</picture>
-
-**Prévisions de métriques (TimesFM 2.5)** — horizons Q10/Q50/Q90, évaluation 4 références et ETA de seuil.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/metrics-forecast-dark.png">
-  <img src="docs/img/metrics-forecast.png" alt="Prévisions de métriques" width="100%">
-</picture>
-
-</details>
-
----
-
 ## Démarrage rapide
 
-### Essayer avec le bac à sable intégré (79 topics)
+Pour l'essayer sur un bac à sable de 79 topics réalistes, broker compris :
 
 ```bash
 git clone https://github.com/devdownin/Kafkaexplorer.git && cd Kafkaexplorer
 docker compose up -d
 ```
 
-Ouvrez **`http://localhost:8080`** — `setup-demo.sh` injecte automatiquement 79 topics réalistes (81 avec Schema Registry) sur un broker Kafka `4.4.0` KRaft embarqué.
-
-### Pointer vers votre propre cluster Kafka (image publiée)
+Ou reliez l'image publiée à un cluster existant :
 
 ```bash
 docker run -d --name argos-explorer -p 127.0.0.1:8080:8080 \
-  -e KAFKA_BOOTSTRAP_SERVERS=votre-broker:9092 \
+  -e KAFKA_BOOTSTRAP_SERVERS=your-broker:9092 \
   ghcr.io/devdownin/kafkaexplorer:latest
 ```
 
-### Piles de démonstration en une commande
+Ouvrez ensuite **`http://localhost:8080`**. L'interface web n'a pas d'authentification propre : gardez-la sur l'adresse locale ou derrière un proxy qui authentifie ([`SECURITY.md`](SECURITY.md)).
 
-```bash
-# Menu interactif guidé (Linux/macOS ; Windows : demo-menu.cmd / demo-menu.ps1)
-./demo-menu.sh
+## Ce que vous pouvez demander à votre cluster
 
-# Bac à sable complet + MCP + Process Mining + LLM local optionnel
-./demo.sh
+| Votre question | Où regarder | Ce que vous obtenez |
+|---|---|---|
+| Que contient ce topic ? | **Topic Explorer** | Recherche par texte, regex, champ, clé ou en-tête, avec la part du topic réellement parcourue |
+| Quelles commandes de plus de 500 € ont échoué hier ? | **SQL Editor** | Flink SQL sur les topics JSON, XML et Avro, avec des schémas inférés pour vous |
+| Où la commande `ORD-1042` s'est-elle arrêtée ? | **Stream Flow** | Le parcours de la clé entre topics, la latence de chaque saut et les messages qui le prouvent |
+| Comment ces topics sont-ils liés ? | **Data Model** et **Lineage** | Un diagramme d'entités aux liens notés par confiance, et le graphe de vos requêtes |
+| Qu'est-ce qui échoue, et à quel point ? | **Dead Letter** et **Cluster Audit** | Part d'échec par topic source, messages poisons, doublons, pertes entre étapes |
+| Qui prend du retard en ce moment ? | **Topography** et **Strata 3D** | Le retard des consommateurs dessiné en relief, en direct, avec rejeu |
+| Quand ce seuil sera-t-il franchi ? | **Metrics** | Des séries Prometheus issues de SQL ou de modèles, avec une prévision facultative et son intervalle |
+| À quoi ressemble le vrai processus ? | **Process Mining** | Chemins, variantes et latences comptés sans aucun modèle, plus une analyse IA facultative |
 
-# Démo prévisions TimesFM 2.5 depuis les images publiées (sans build local)
-./demo-forecast.sh
-```
+## Visite guidée
+
+**Interroger sans écrire de DDL.** Cliquez sur un champ dans un aperçu et le SQL s'écrit. Les topics s'interrogent sous leur propre nom, et chaque résultat dit quel moteur a répondu.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/sql-editor-dark.png">
+  <img src="docs/img/sql-editor.png" alt="SQL Editor : Flink SQL avec complétion et moteur ayant répondu" width="100%">
+</picture>
+
+**Suivre une clé dans tout le cluster.** Chaque saut porte sa latence, le plus lent est signalé, et partition, offset et contenu permettent de vérifier le graphe au lieu de le croire.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/stream-flow-dark.png">
+  <img src="docs/img/stream-flow.png" alt="Stream Flow : une clé suivie de topic en topic, avec la latence de chaque saut" width="100%">
+</picture>
+
+**Repérer ce qui prend du retard.** Une crête par topic : la hauteur est le débit, et la couleur n'apparaît que lorsque les consommateurs décrochent.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/topography-dark.png">
+  <img src="docs/img/topography.png" alt="Topography : débit et retard en direct, une crête par topic" width="100%">
+</picture>
 
 <details>
-<summary><strong>Build depuis les sources &amp; hot-reload développeur</strong></summary>
+<summary><strong>Autres écrans : topics, modèle de données, rebuts, audit, 3D, cluster, métriques et prévisions</strong></summary>
 
-```bash
-# Build Maven complet + tests (Java 21+, frontend compilé automatiquement via frontend-maven-plugin)
-./mvnw test
+**Topic Explorer** — recherche dans tout le topic, couverture annoncée.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/topic-explorer-dark.png">
+  <img src="docs/img/topic-explorer.png" alt="Topic Explorer" width="100%">
+</picture>
 
-# Hot-reload de développement (backend + frontend Vite)
-docker compose -f docker-compose.yml -f compose/dev.yml up
-```
+**Data Model** — relations déduites entre topics, chacune avec ses preuves.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/data-model-dark.png">
+  <img src="docs/img/data-model.png" alt="Data Model" width="100%">
+</picture>
+
+**Dead Letter** — ce qui est arrivé dans chaque file de rebut, et la part de sa source que cela représente.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/dead-letter-dark.png">
+  <img src="docs/img/dead-letter.png" alt="Supervision des files de rebut" width="100%">
+</picture>
+
+**Cluster Audit** — messages poisons, clés en double, pertes et latences, avec un niveau de gravité.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/audit-dark.png">
+  <img src="docs/img/audit.png" alt="Audit du cluster" width="100%">
+</picture>
+
+**Strata 3D** — topics, anneaux d'activité et retard dans une scène WebGL, avec une enquête guidée.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/strata-dark.png">
+  <img src="docs/img/strata.png" alt="Kafka Strata 3D" width="100%">
+</picture>
+
+**Cluster** — quorum KRaft, groupes de consommateurs et share groups de Kafka 4.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/cluster-dark.png">
+  <img src="docs/img/cluster.png" alt="Vue cluster sur Kafka 4 KRaft" width="100%">
+</picture>
+
+**Metrics** — séries Prometheus issues de SQL ou de modèles.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/metrics-dark.png">
+  <img src="docs/img/metrics.png" alt="Metrics" width="100%">
+</picture>
+
+**Prévision** — la courbe, son intervalle à 80 % et le seuil auquel elle est comparée.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/metrics-forecast-dark.png">
+  <img src="docs/img/metrics-forecast.png" alt="Prévision de métrique avec TimesFM 2.5" width="100%">
+</picture>
 
 </details>
 
----
+La visite complète est dans [`docs/FEATURES.md`](docs/FEATURES.md).
 
-## Configuration & intégration
+## Des réponses vérifiables
 
-### Surcouches Docker composables
+Pendant un incident, un outil Kafka qui devine est pire que pas d'outil. Trois règles valent sur chaque écran :
 
-- `compose/schema-registry.yml` — Confluent Schema Registry + topics de démo Avro.
-- `compose/mcp.yml` — active `/mcp` (lecture seule par défaut, `ops.deployments` peuplé).
-- `compose/timesfm.yml` — journal PostgreSQL + sidecar de prévision TimesFM 2.5 CPU (`ghcr.io/devdownin/kex-forecast`).
-- `compose/llama-cpp.yml` — LLM local `qwen3.5-4b` + assistant SQL & Métriques (`explorer.assistant.enabled=true`).
-- `compose/spectra-hub.yml` — branche **Argos RAG** (`SpectraLLM`) comme fournisseur LLM privé (`CLAUDE_PROVIDER=SPECTRA`).
+- **Chaque recherche dit jusqu'où elle a regardé.** Un résultat vide se lit « pas trouvé dans ce qui a été parcouru », jamais « n'existe pas ».
+- **Une mesure absente n'est jamais zéro.** Elle s'affiche comme absente, avec la raison.
+- **Un lien déduit porte sa note.** `HIGH`, `MEDIUM` ou `LOW`, avec les éléments qui la fondent.
 
-### Authentification MCP entreprise (opt-in)
+## Kafka pour vos agents IA
 
-Par défaut, `/mcp` authentifie les appelants par jeton Bearer statique (`EXPLORER_MCP_AUTH_TOKEN`). Pour la production et Keycloak OIDC, activez le mode resource-server OAuth 2.1 JWT :
+Argos Explorer peut fournir la même analyse à un assistant IA par MCP : liste des topics, SQL, suivi de clé, retard, files de rebut, prévisions. Il s'adresse aux équipes qui veulent l'aide d'un agent sans lui confier un cluster.
 
-- Définissez `explorer.mcp.auth-mode=oauth2` et configurez `explorer.mcp.oauth.*` (JWKS ou découverte OIDC, audience RFC 8707 `aud`, RFC 9728 `/.well-known/oauth-protected-resource`, scopes `mcp.read` / `mcp.admin` / `mcp.audit` et scopes par outil).
-- Le mode OAuth 2.1 impose `explorer.mcp.readonly=true` au démarrage et répond HTTP `503` si l'IdP est injoignable. Voir [`docs/mcp-enterprise-auth.md`](docs/mcp-enterprise-auth.md).
+- **Désactivé par défaut, en lecture seule une fois activé.** 41 outils lisent. Le seul qui écrit, le rejeu de rebuts, n'est même pas annoncé tant que la lecture seule n'est pas levée.
+- **Encadré.** Jeton d'accès ou OAuth 2.1, TLS exigé, limites de débit, périmètre de topics, secrets et données personnelles masqués, journal d'audit en ajout seul.
+- **Honnête avec le modèle aussi.** Chaque réponse nomme ce qui n'a pas été lu : une lecture partielle ne peut pas passer pour une absence.
 
-### Réconciliation des métriques gérées (suite ARGOS)
+Démarrez-le avec `docker compose -f docker-compose.yml -f compose/mcp.yml up -d`, puis lisez [`docs/mcp-skills.md`](docs/mcp-skills.md) et [`docs/mcp-enterprise-auth.md`](docs/mcp-enterprise-auth.md).
 
-Lorsque `explorer.mcp.enabled=true` et `explorer.mcp.metric-reconciliation=true`, `POST /api/mcp/metrics/reconcile` permet à **Argos Supervisor** de créer/mettre à jour/retirer de manière idempotente des métriques gérées par modèles sous `X-Command-Id` (SQL brut refusé ; rétention 30 jours avant suppression). Voir [`SUPERVISION-METRICS-SCOPE.md`](SUPERVISION-METRICS-SCOPE.md).
+## Sous le capot
 
----
+```mermaid
+flowchart LR
+    Kafka["Votre cluster Kafka<br/>2.1+ ou 4.x KRaft"] --> EXP
+    SR["Schema Registry<br/>(facultatif)"] --> EXP
+    subgraph EXP["Argos Explorer · un seul JAR · :8080"]
+        direction TB
+        UI["Interface React"] --- API["API Spring Boot"]
+        API --- FLINK["Flink SQL embarqué<br/>et lecteur Kafka direct"]
+        API --- MCP["Serveur MCP (désactivé par défaut)"]
+    end
+    EXP -- "/actuator/prometheus" --> PROM["Prometheus"]
+    EXP -. "facultatif" .-> TFM["Prévisions TimesFM<br/>+ PostgreSQL"]
+    EXP -. "facultatif" .-> LLM["LLM, hébergé ou local"]
+    AGENT["Agent IA"] -- "MCP en lecture seule" --> EXP
+```
 
-## Socle technique
-
-| Couche | Technologies vérifiées (`pom.xml` & `src/main/webapp/package.json`) |
+| Couche | Technologies |
 |---|---|
-| **Backend** | Java `21` (runtime Docker `eclipse-temurin:25-jre-alpine`), Spring Boot `4.2.1`, Spring AI `2.1.1` (MCP Server WebMVC), Caffeine, Micrometer Prometheus, Spring Security OAuth2 JOSE |
-| **Streaming & Kafka** | Apache Flink `2.4.0` (MiniCluster embarqué, `flink-connector-kafka` `5.0.0-2.2`), `kafka-clients` `4.4.0` (KRaft, KIP-848, KIP-932), `io.confluent` Schema Registry `8.3.1`, Avro `1.12.2` |
-| **Frontend** | React `19.3`, TypeScript, Vite `8.4`, Tailwind CSS `4.3`, Monaco Editor `0.58`, Three.js `0.187` (Strata 3D), Recharts `3.11`, Mermaid `13` |
-| **IA & prévisions** | `anthropic-java` `3.25.0` + OpenRouter / OpenAI / Gemini / Mistral / `llama.cpp` / SpectraLLM ; sidecar TimesFM 2.5 CPU optionnel + journal PostgreSQL |
+| **Backend** | Java 21, Spring Boot 4.2, Spring AI 2.1 (MCP), Micrometer |
+| **Kafka et SQL** | Apache Flink 2.4 embarqué, `kafka-clients` 4.4, client Confluent Schema Registry, Avro |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS, Monaco Editor, Three.js |
+| **Facultatif** | TimesFM 2.5 sur CPU, PostgreSQL, huit fournisseurs LLM dont un `llama.cpp` local |
 
----
+**Ce qu'il laisse à d'autres.** Argos Explorer ne stocke pas de métriques et ne route pas d'alertes : il expose des séries, Prometheus et Alertmanager font le reste. Il n'exécute pas non plus de jobs `INSERT INTO` continus ; ce choix est expliqué dans [`INSERT-SCOPE.md`](INSERT-SCOPE.md).
+
+## Configurer et étendre
+
+| Pour ajouter | Utilisez |
+|---|---|
+| Avro et Schema Registry | `compose/schema-registry.yml` |
+| Le serveur MCP | `compose/mcp.yml` |
+| Les prévisions (PostgreSQL + TimesFM, CPU seul) | `compose/timesfm.yml` |
+| Un modèle local et l'assistant SQL | `compose/llama-cpp.yml` |
+
+Chaque fichier se superpose à `docker-compose.yml`. Pour choisir une démo complète dans un menu, lancez `./demo-menu.sh` (`demo-menu.cmd` sous Windows). Sécurité du broker, limites et réglages de production sont dans [`docs/DOCKERHUB-OPERATIONS.md`](docs/DOCKERHUB-OPERATIONS.md).
+
+<details>
+<summary><strong>Construire depuis les sources</strong></summary>
+
+```bash
+./mvnw verify                                  # tests Java, ESLint et Vitest : le contrôle complet
+docker compose -f compose/dev.yml up -d        # rechargement à chaud : Kafka, backend, Vite
+```
+
+</details>
 
 ## Feuille de route
 
 | Statut | Capacité |
 |---|---|
-| **Implémenté** | Observation Kafka 4.4 KRaft / KIP-848 / KIP-932, Topic Hierarchy, Click-to-Query, Flink SQL 2.4 embarqué, lignage visuel, Stream Flow (trace & comparaison), inférence Data Model, Kafka Strata 3D (Lots A–E), Topographie (`/topography`), supervision Dead Letter, audit cluster, Schema Registry Explorer |
-| **Implémenté** | Métriques Prometheus & KPI contextuels, prévisions TimesFM 2.5 (`SHADOW` → `ACTIVE`, 4 références, dérive), Process Mining (déterministe + 8 fournisseurs LLM), assistant SQL & Métriques local opt-in, serveur MCP (42 outils dont 7 prévision, 6 prompts, 5 ressources/modèles, 7 Agent Skills, DLP, gardes KIP-1318, OAuth 2.1 JWT), réconciliation de métriques gérées (`POST /api/mcp/metrics/reconcile`) |
-| **En cours** | Transitions automatiques `UNAVAILABLE` / `SOURCE_LOST` des métriques gérées et indicateur UI `managedBy` ; benchmarks CPU/RSS TimesFM v3 à contexte variable |
-| **Planifié** | Cycle de vie MCP Tasks (*create*, *get*, *result*, *cancel*) avec stockage persistant borné (`docs/mcp-enterprise.md`) |
-| **À l'étude** | Soumission HTTP de jobs continus `INSERT INTO` Flink (volontairement non exposée — `INSERT-SCOPE.md`) ; politiques d'écriture OAuth 2.1 par identité ; alias de noms d'outils KIP-1318 |
-
----
+| **Disponible** | Tout ce qui est décrit ci-dessus |
+| **En cours** | Signaler comme indisponible une métrique gérée dont la source disparaît ; mesures sur la prochaine génération de TimesFM |
+| **Planifié** | Tâches MCP pour les analyses longues, avec un stockage persistant borné ([`docs/mcp-enterprise.md`](docs/mcp-enterprise.md)) |
+| **À l'étude** | Jobs Flink continus par HTTP ; politiques par utilisateur pour l'écriture MCP |
 
 ## Documentation
 
-| Guide | Sujet |
+| Je veux… | À lire |
 |---|---|
-| [`docs/FEATURES.md`](docs/FEATURES.md) | Tour complet des fonctionnalités sur les 12 écrans |
-| [`docs/STRATA-3D.md`](docs/STRATA-3D.md) | Cockpit spatial Kafka Strata 3D & accessibilité clavier |
-| [`docs/QUERY-EXAMPLES.md`](docs/QUERY-EXAMPLES.md) · [`docs/SCHEMA-REGISTRY.md`](docs/SCHEMA-REGISTRY.md) · [`docs/TOPIC-HIERARCHY.md`](docs/TOPIC-HIERARCHY.md) | Recettes Flink SQL, Avro/Schema Registry & Topic Hierarchy |
-| [`docs/architecture.md`](docs/architecture.md) | Diagrammes d'architecture C4 & conception interne |
-| [`docs/forecasts.md`](docs/forecasts.md) · [`docs/metrics-demo-scenarios.md`](docs/metrics-demo-scenarios.md) | Prévisions TimesFM 2.5 & scénarios de métriques |
-| [`docs/LLM-PROVIDERS.md`](docs/LLM-PROVIDERS.md) · [`docs/LLM_OPEN_SOURCE_GUIDE.md`](docs/LLM_OPEN_SOURCE_GUIDE.md) | Configuration des 8 fournisseurs LLM & modèles open source locaux |
-| [`docs/mcp-skills.md`](docs/mcp-skills.md) · [`docs/mcp-enterprise.md`](docs/mcp-enterprise.md) · [`docs/mcp-enterprise-auth.md`](docs/mcp-enterprise-auth.md) | Serveur MCP, Agent Skills, contrôles entreprise & OAuth 2.1 |
-| [`docs/DOCKERHUB.md`](docs/DOCKERHUB.md) · [`docs/DOCKERHUB-OPERATIONS.md`](docs/DOCKERHUB-OPERATIONS.md) | Exploitation des images conteneur & durcissement production |
-| [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | Périmètre de sécurité & historique des versions |
-
----
+| Découvrir toutes les fonctions | [`docs/FEATURES.md`](docs/FEATURES.md) |
+| Écrire des requêtes | [`docs/QUERY-EXAMPLES.md`](docs/QUERY-EXAMPLES.md) · [`docs/SCHEMA-REGISTRY.md`](docs/SCHEMA-REGISTRY.md) |
+| Organiser et visualiser les topics | [`docs/TOPIC-HIERARCHY.md`](docs/TOPIC-HIERARCHY.md) · [`docs/STRATA-3D.md`](docs/STRATA-3D.md) |
+| Prévoir une métrique | [`docs/forecasts.md`](docs/forecasts.md) · [`docs/metrics-demo-scenarios.md`](docs/metrics-demo-scenarios.md) |
+| Choisir un modèle | [`docs/LLM-PROVIDERS.md`](docs/LLM-PROVIDERS.md) |
+| Connecter un agent | [`docs/mcp-skills.md`](docs/mcp-skills.md) · [`docs/mcp-enterprise.md`](docs/mcp-enterprise.md) |
+| Comprendre la conception | [`docs/architecture.md`](docs/architecture.md) |
+| L'exploiter en production | [`docs/DOCKERHUB.md`](docs/DOCKERHUB.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 
 ## Contribuer
 
-Les contributions sont bienvenues — voir [`CONTRIBUTING.md`](CONTRIBUTING.md) et [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Avant d'ouvrir une Pull Request, exécutez la suite de tests et les vérifications de documentation (`python3 docs/check-readme-parity.py`, `python3 docs/check-links.py`, `python3 docs/check-config-table.py`, `python3 docs/check-doc-paths.py`, `python3 docs/check-ecosystem.py`).
+Les contributions sont bienvenues : commencez par [`CONTRIBUTING.md`](CONTRIBUTING.md) et le [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), et lancez `./mvnw verify` avant d'ouvrir une pull request.
+
+## Licence et statut
+
+Développement actif, dernière version `v2.33.1`, images `linux/amd64` et `linux/arm64`. [GNU Affero General Public License v3.0 ou ultérieure](LICENSE). Argos Explorer s'appelait Kafka SQL Explorer : le dépôt, les images `kafkaexplorer` et les réglages `explorer.*` gardent ce nom.
 
 ---
 
-## Licence & statut du projet
-
-- **Statut :** Développement open source actif (dernière version publiée `v2.33.1`). Images multi-architectures (`linux/amd64`, `linux/arm64`) sur Docker Hub et GHCR.
-- **Licence :** **GNU Affero General Public License v3.0 ou ultérieure** (`AGPL-3.0-or-later`) — voir [`LICENSE`](LICENSE). Les licences des modèles tiers du sidecar TimesFM optionnel sont détaillées dans [`services/timesfm/licenses/NOTICE.md`](services/timesfm/licenses/NOTICE.md).
+Argos Explorer fonctionne seul. C'est aussi l'outil d'observation Kafka de la [suite ARGOS](https://github.com/devdownin/Argos), où Argos Supervisor lit le cluster par son serveur MCP.
