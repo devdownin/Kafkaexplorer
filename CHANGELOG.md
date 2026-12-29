@@ -55,6 +55,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   declared `.dlq` with the list concluded the topic did not exist. A `DEAD_LETTERS_EXCLUDED`
   warning now lists them (within the caller's scope only).
 
+## [2.34.0] — 2026-12-29
+
+See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.34.0).
+
 ## [2.33.1] — 2026-12-23
 
 See [the release notes](https://github.com/devdownin/Kafkaexplorer/releases/tag/v2.33.1).
@@ -3672,7 +3676,8 @@ a release builds anything.
 | [`0.0.2`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.2) | 2026-03-12 | Audit services and demo scripts |
 | [`0.0.1`](https://github.com/devdownin/Kafkaexplorer/releases/tag/0.0.1) | 2026-03-10 | Initial pre-release |
 
-[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.33.1...HEAD
+[Unreleased]: https://github.com/devdownin/Kafkaexplorer/compare/v2.34.0...HEAD
+[2.34.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.33.1...v2.34.0
 [2.33.1]: https://github.com/devdownin/Kafkaexplorer/compare/v2.32.0...v2.33.1
 [2.32.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/devdownin/Kafkaexplorer/compare/v2.30.0...v2.31.0
