@@ -1,6 +1,6 @@
 # Enterprise MCP authentication and task lifecycle
 
-> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · [Argos RAG](https://github.com/devdownin/SpectraLLM) · [Argos Pocket](https://github.com/devdownin/kex-pocket)
+> Guide to [Argos Explorer](../README.md), part of the [ARGOS suite](https://devdownin.github.io/Argos/).
 
 ## OAuth 2.1 resource-server integration (opt-in)
 

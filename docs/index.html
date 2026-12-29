@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Argos Explorer — See your Kafka. Query it like a database. Audit it with AI.</title>
+    <title>Argos Explorer — See your Kafka. Query it like a database. Follow one message from end to end.</title>
     <link rel="icon" type="image/svg+xml" href="img/brand/explorer.svg">
     <link rel="alternate icon" type="image/png" href="img/brand/explorer-32.png">
     <link rel="apple-touch-icon" href="img/brand/explorer-180.png">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
-    <meta name="description" content="Explore Kafka, query it in Flink SQL, audit it with AI — one container, one URL.">
+    <meta name="description" content="Search, query and trace your Kafka topics from a browser. One container, one URL, nothing to install on the brokers.">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -105,7 +105,7 @@
                     <a href="#features" class="text-sm font-medium hover:text-primary transition-colors">Features</a>
                     <a href="#innovation" class="text-sm font-medium hover:text-primary transition-colors">Innovation</a>
                     <a href="#ai" class="text-sm font-medium hover:text-primary transition-colors">AI Analysis</a>
-                    <a href="#ecosystem" class="text-sm font-medium hover:text-primary transition-colors">Ecosystem</a>
+                    <a href="#docs" class="text-sm font-medium hover:text-primary transition-colors">Docs</a>
                     <a href="#quickstart" class="px-4 py-2 bg-primary text-on-primary font-bold rounded hover:opacity-90 transition-all transform hover:scale-105">Get Started</a>
                 </div>
 
@@ -124,7 +124,6 @@
                 <a href="#innovation" class="block text-lg font-medium hover:text-primary transition-colors py-2 border-b border-border/50">Innovation</a>
                 <a href="#ai" class="block text-lg font-medium hover:text-primary transition-colors py-2 border-b border-border/50">AI Analysis</a>
                 <a href="#docs" class="block text-lg font-medium hover:text-primary transition-colors py-2 border-b border-border/50">Docs</a>
-                <a href="#ecosystem" class="block text-lg font-medium hover:text-primary transition-colors py-2 border-b border-border/50">Ecosystem</a>
                 <a href="#quickstart" class="block w-full text-center px-4 py-3 bg-primary text-on-primary font-bold rounded mt-4">Get Started</a>
             </div>
         </div>
@@ -139,18 +138,18 @@
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
                   <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
                 </span>
-                Powered by Flink 2.4 & React 19
+                One container · nothing to install on the brokers
             </div>
-            <h1 class="text-5xl md:text-7xl font-semibold text-ink mb-6 tracking-tight">
+            <h1 class="text-4xl md:text-6xl font-semibold text-ink mb-6 tracking-tight">
                 See your Kafka. Query it like a database. <br/>
-                <span class="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Audit it with AI.</span>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Follow one message from end to end.</span>
             </h1>
             <p class="text-xl text-muted max-w-3xl mx-auto mb-10 leading-relaxed">
-                Explore Kafka, query it in Flink SQL, audit it with AI — one container, one URL. No manual DDL: topics become tables on their own.
+                What is flowing through this topic? Where did this order get stuck? Who is falling behind? Argos Explorer answers from your browser: topics become tables, and every answer says how much was read.
             </p>
             <div class="flex flex-col sm:flex-row justify-center gap-4">
                 <a href="#quickstart" class="px-8 py-4 bg-primary text-on-primary font-bold rounded-lg text-lg hover:opacity-90 transition-all shadow-lg shadow-primary/30">
-                    Start Deploying
+                    Try it in one command
                 </a>
                 <a href="https://github.com/devdownin/Kafkaexplorer" class="px-8 py-4 glass-effect text-ink font-bold rounded-lg text-lg hover:border-primary transition-all flex items-center justify-center gap-2">
                     <span class="material-symbols-outlined">code</span>
@@ -159,6 +158,39 @@
             </div>
         </div>
     </header>
+
+    <!-- The questions the product answers, before the screens that answer them. -->
+    <section id="questions" class="py-24 border-t border-border">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 class="text-4xl font-bold text-ink mb-12 text-center">What you can ask your cluster</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div class="glass-effect p-6 rounded-2xl">
+                    <h3 class="text-lg font-bold text-ink mb-2">What is in this topic?</h3>
+                    <p class="text-sm text-muted">Search by text, field, key or header, and see how much of the topic was really scanned.</p>
+                </div>
+                <div class="glass-effect p-6 rounded-2xl">
+                    <h3 class="text-lg font-bold text-ink mb-2">Where did this order stop?</h3>
+                    <p class="text-sm text-muted">Follow a key across topics, with the latency of each hop and the records that prove it.</p>
+                </div>
+                <div class="glass-effect p-6 rounded-2xl">
+                    <h3 class="text-lg font-bold text-ink mb-2">What is failing, and how badly?</h3>
+                    <p class="text-sm text-muted">See each dead-letter queue as a share of its source, plus poison messages and duplicates.</p>
+                </div>
+                <div class="glass-effect p-6 rounded-2xl">
+                    <h3 class="text-lg font-bold text-ink mb-2">Who is falling behind?</h3>
+                    <p class="text-sm text-muted">Watch consumer lag live, as relief, and replay the last minutes.</p>
+                </div>
+                <div class="glass-effect p-6 rounded-2xl">
+                    <h3 class="text-lg font-bold text-ink mb-2">How do these topics relate?</h3>
+                    <p class="text-sm text-muted">Get an entity diagram whose links carry a confidence grade and the evidence behind it.</p>
+                </div>
+                <div class="glass-effect p-6 rounded-2xl">
+                    <h3 class="text-lg font-bold text-ink mb-2">When will this threshold be crossed?</h3>
+                    <p class="text-sm text-muted">Turn SQL into a Prometheus series and add an optional forecast with its interval.</p>
+                </div>
+            </div>
+        </div>
+    </section>
 
     <!-- Screens. The images live in docs/img/ and are published with this page; the Docker
          Hub overview loads the very same files by absolute URL, since it cannot reach the
@@ -262,19 +294,6 @@
             <figure class="rounded-2xl border border-border bg-surface-light/70 p-3 shadow-xl">
                 <picture><source media="(prefers-color-scheme: dark)" srcset="img/topography-dark.png"><img src="img/topography.png" alt="Topography: throughput ridges per partition, two of them turning amber as their consumers fall behind" loading="lazy" class="w-full rounded-xl border border-border"></picture>
             </figure>
-        </div>
-    </section>
-
-    <!-- Shipped UI/UX work (all merged; see CHANGELOG.md for the release that carries each) -->
-    <section id="ui-ux-roadmap" class="py-12 border-t border-border">
-        <div class="container mx-auto px-6 max-w-4xl">
-            <h2 class="text-2xl font-bold text-ink mb-3">Faster investigations — recently shipped</h2>
-            <ul class="list-disc pl-6 space-y-2 text-ink/80">
-                <li><strong class="text-ink">Diagnostic overview</strong> on the Dashboard — broker reachability, empty and dead-letter topics, remembered table density.</li>
-                <li><strong class="text-ink">Saved topic view</strong> — search and filters restored in the same browser.</li>
-                <li><strong class="text-ink">Recent topics</strong> in the Ctrl+K palette.</li>
-                <li><strong class="text-ink">Metrics page</strong> — filter and sort by predicted breach, one polling clock, cards that redraw only when their metric moves, and a note on any metric whose refresh slows the others.</li>
-            </ul>
         </div>
     </section>
 
@@ -487,6 +506,22 @@
     </section>
 
     <!-- Deep Dives -->
+    <section id="metric-forecast-workflow" class="py-16 border-t border-border">
+        <div class="container mx-auto px-6 max-w-4xl">
+            <h2 class="text-3xl font-bold text-ink mb-4">Forecast from an existing metric</h2>
+            <p class="text-muted mb-4">Press <strong class="text-ink">Forecast</strong> on a metric card: the forecast is created from the metric's recorded history, with nothing to fill in, and drawn as the continuation of its curve with its 80&nbsp;% band. The card then tells you:</p>
+            <ul class="list-disc pl-6 space-y-2 text-ink/80 mb-5">
+                <li>when one of the metric's own thresholds is predicted — <em>"Warning expected in ~12 min"</em>, on the median or on the edge of the band;</li>
+                <li>how reliable the forecast has been against what then happened (Reliable / Fair / Watch);</li>
+                <li>when it was made and when the next one is due.</li>
+            </ul>
+            <p class="text-muted mb-3">The page sends no alert. The same reading is a Prometheus series, so the alert lives where alerts belong:</p>
+            <pre class="bg-ink/5 border border-border rounded-lg p-4 text-sm text-ink overflow-x-auto mb-5"><code>explorer_forecast_threshold_eta_seconds{level="critical", likelihood="expected"} &lt; 1800</code></pre>
+            <p class="text-muted mb-5"><code class="text-primary">./demo.sh --forecast</code> runs it end to end — live traffic, seeded history, TimesFM — with nothing to configure.</p>
+            <a class="text-primary hover:underline" href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/forecasts.md">Forecast setup, alerting and prerequisites</a>
+        </div>
+    </section>
+
     <section id="docs" class="py-24 bg-surface-light/20">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="text-center mb-16">
@@ -519,119 +554,45 @@
         </div>
     </section>
 
-    <!-- Ecosystem -->
-    <section id="ecosystem" class="py-24">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div id="argos-suite" class="glass-effect p-6 rounded-2xl mb-12 text-center">
-                <h3 class="text-xl font-bold text-ink mb-2">Part of the Argos suite</h3>
-                <p class="text-sm text-muted mb-4">Argos Explorer is one of the four applications of <a href="https://devdownin.github.io/Argos/" class="text-primary underline">Argos</a>, whose goal is to check that what runs in production is what the architecture said would run.</p>
-                <p class="text-sm text-muted">
-                    <a href="https://devdownin.github.io/Argos/" class="text-primary underline">Argos Portal</a> ·
-                    <strong class="text-ink">Argos Explorer</strong> ·
-                    <a href="https://devdownin.github.io/Kex-anHarness/" class="text-primary underline">Argos Supervisor</a> ·
-                    <a href="https://devdownin.github.io/myarchitect/" class="text-primary underline">Argos Architect</a>
-                </p>
-            </div>
-            <div class="text-center mb-16">
-                <h2 class="text-primary font-bold text-sm mb-4">Ecosystem</h2>
-                <h3 class="text-4xl font-bold text-ink mb-4">Three projects, one MCP wiring</h3>
-                <p class="text-muted max-w-2xl mx-auto">Each one runs on its own; all three are published under the same Docker Hub namespace and plug into each other through MCP.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <a href="https://hub.docker.com/r/compagnonsdudev/kafkaexplorer" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group">
-                    <picture class="block mb-4"><source media="(prefers-color-scheme: dark)" srcset="img/brand/explorer-dark.svg"><img src="img/brand/explorer.svg" alt="" width="32" height="32"></picture>
-                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Argos Explorer <span class="text-xs text-primary align-middle">· This project</span></h4>
-                    <p class="text-sm text-muted mb-4">Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server.</p>
-                    <p class="text-xs text-muted font-mono">compagnonsdudev/kafkaexplorer · AGPL-3.0</p>
-                </a>
-                <a href="https://github.com/devdownin/SpectraLLM" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group">
-                    <span class="material-symbols-outlined text-primary mb-4">library_books</span>
-                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Argos RAG</h4>
-                    <p class="text-sm text-muted mb-4">Turn your documents into a private, fine-tuned AI — local RAG, fine-tuning, and an MCP server over the corpus. Can answer Process Mining here with no API key.</p>
-                    <p class="text-xs text-muted font-mono">compagnonsdudev/spectrallm · AGPL-3.0</p>
-                </a>
-                <a href="https://github.com/devdownin/Kex-anHarness" class="glass-effect p-8 rounded-2xl hover:border-primary transition-all group">
-                    <span class="material-symbols-outlined text-primary mb-4">smart_toy</span>
-                    <h4 class="text-xl font-bold text-ink mb-2 group-hover:text-primary transition-colors">Argos Supervisor</h4>
-                    <p class="text-sm text-muted mb-4">A governed AI agent that works through MCP tools — it reads this cluster through the MCP server above, with supervision, human approvals and an audit trail.</p>
-                    <p class="text-xs text-muted font-mono">compagnonsdudev/kex-agent-ai · GPL-3.0</p>
-                </a>
-            </div>
-            <div class="mt-12 max-w-4xl mx-auto">
-                <p class="text-ink/80 mb-4"><span class="font-bold text-ink">All three together</span>, from published images — nothing is built:</p>
-                <div class="bg-ink/5 rounded-lg p-4 border border-border overflow-x-auto">
-                    <code class="text-primary font-mono text-sm whitespace-pre">git clone https://github.com/devdownin/Kafkaexplorer.git &amp;&amp; cd Kafkaexplorer
-docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
-  -f compose/ecosystem.yml up -d</code>
-                </div>
-                <p class="text-sm text-muted mt-4">One port plan for the three: <span class="font-mono text-ink/80">8080</span> Argos Explorer · <span class="font-mono text-ink/80">8081</span> Argos Supervisor · <span class="font-mono text-ink/80">8088 / 8089</span> Argos RAG UI / API · <span class="font-mono text-ink/80">9092</span> Kafka.</p>
-            </div>
-        </div>
-    </section>
-
     <!-- Quickstart -->
     <section id="quickstart" class="py-24">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h2 class="text-4xl font-bold text-ink mb-12">Get Started in <span class="text-primary">Seconds</span></h2>
+            <h2 class="text-4xl font-bold text-ink mb-12">Get started</h2>
 
-            <div class="space-y-8 text-left">
-                <div class="relative pl-12 pb-8 border-l border-border">
-                    <div class="absolute left-0 top-0 -translate-x-1/2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">1</div>
-                    <h4 class="text-xl font-bold text-ink mb-2">Launch Infrastructure</h4>
-                    <p class="text-muted mb-4">Spin up Kafka 4.4 (KRaft, no Zookeeper) via Docker Compose.</p>
-                    <div class="bg-ink/5 rounded-lg p-4 border border-border group relative">
-                        <code class="text-primary font-mono text-sm">docker compose -f docker-compose.yml -f compose/schema-registry.yml up -d</code>
-                    </div>
+            <div class="space-y-10 text-left">
+                <div>
+                    <h4 class="text-xl font-bold text-ink mb-2">On a sandbox</h4>
+                    <p class="text-muted mb-4">Kafka, the application and 79 demo topics.</p>
+                    <pre class="bg-ink/5 rounded-lg p-4 border border-border overflow-x-auto"><code class="text-primary font-mono text-sm">git clone https://github.com/devdownin/Kafkaexplorer.git &amp;&amp; cd Kafkaexplorer
+docker compose up -d</code></pre>
                 </div>
-
-                <div class="relative pl-12 pb-8 border-l border-border">
-                    <div class="absolute left-0 top-0 -translate-x-1/2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">2</div>
-                    <h4 class="text-xl font-bold text-ink mb-2">Run the Explorer</h4>
-                    <p class="text-muted mb-4">Launch the Spring Boot application locally with a single command.</p>
-                    <div class="bg-ink/5 rounded-lg p-4 border border-border group relative">
-                        <code class="text-primary font-mono text-sm">./mvnw spring-boot:run</code>
-                    </div>
+                <div>
+                    <h4 class="text-xl font-bold text-ink mb-2">On your own cluster</h4>
+                    <p class="text-muted mb-4">The published image, bound to the loopback address: the web interface has no login of its own.</p>
+                    <pre class="bg-ink/5 rounded-lg p-4 border border-border overflow-x-auto"><code class="text-primary font-mono text-sm">docker run -d --name argos-explorer -p 127.0.0.1:8080:8080 \
+  -e KAFKA_BOOTSTRAP_SERVERS=your-broker:9092 \
+  ghcr.io/devdownin/kafkaexplorer:latest</code></pre>
                 </div>
-
-                <div class="relative pl-12 border-l border-border">
-                    <div class="absolute left-0 top-0 -translate-x-1/2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">3</div>
-                    <h4 class="text-xl font-bold text-ink mb-2">Explore & Query</h4>
-                    <p class="text-muted">Open <span class="text-primary">http://localhost:8080</span> and start mastering your streams.</p>
-                </div>
+                <p class="text-muted">Then open <span class="text-primary">http://localhost:8080</span>.</p>
             </div>
 
             <div class="mt-16">
                 <a href="https://github.com/devdownin/Kafkaexplorer" class="inline-flex items-center gap-3 px-10 py-5 bg-primary text-on-primary font-bold rounded-xl text-xl hover:opacity-90 transition-all shadow-lg shadow-primary/30">
-                    <span class="material-symbols-outlined">rocket_launch</span>
-                    Deploy now
+                    <span class="material-symbols-outlined">code</span>
+                    Read the README
                 </a>
             </div>
         </div>
     </section>
 
     <!-- Footer -->
-<section id="metric-forecast-workflow" class="py-16 border-t border-border">
-        <div class="container mx-auto px-6 max-w-4xl">
-            <h2 class="text-3xl font-bold text-ink mb-4">Forecast from an existing metric</h2>
-            <p class="text-muted mb-4">Press <strong class="text-ink">Forecast</strong> on a metric card: the forecast is created from the metric's recorded history, with nothing to fill in, and drawn as the continuation of its curve with its 80&nbsp;% band. The card then tells you:</p>
-            <ul class="list-disc pl-6 space-y-2 text-ink/80 mb-5">
-                <li>when one of the metric's own thresholds is predicted — <em>"Warning expected in ~12 min"</em>, on the median or on the edge of the band;</li>
-                <li>how reliable the forecast has been against what then happened (Reliable / Fair / Watch);</li>
-                <li>when it was made and when the next one is due.</li>
-            </ul>
-            <p class="text-muted mb-3">The page sends no alert. The same reading is a Prometheus series, so the alert lives where alerts belong:</p>
-            <pre class="bg-ink/5 border border-border rounded-lg p-4 text-sm text-ink overflow-x-auto mb-5"><code>explorer_forecast_threshold_eta_seconds{level="critical", likelihood="expected"} &lt; 1800</code></pre>
-            <p class="text-muted mb-5"><code class="text-primary">./demo.sh --forecast</code> runs it end to end — live traffic, seeded history, TimesFM — with nothing to configure.</p>
-            <a class="text-primary hover:underline" href="https://github.com/devdownin/Kafkaexplorer/blob/main/docs/forecasts.md">Forecast setup, alerting and prerequisites</a>
-        </div>
-    </section>
     <footer class="py-12 border-t border-border bg-ink/5">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col md:flex-row justify-between items-center gap-8">
                 <div class="flex items-center gap-2">
                     <picture><source media="(prefers-color-scheme: dark)" srcset="img/brand/explorer-dark.svg"><img src="img/brand/explorer.svg" alt="" width="28" height="28"></picture>
                     <span class="text-lg font-bold text-ink tracking-tighter">Argos Explorer</span>
-                    <a href="https://devdownin.github.io/Argos/" class="text-muted hover:text-ink text-sm underline">Argos suite</a>
+                    <a href="https://devdownin.github.io/Argos/" class="text-muted hover:text-ink text-sm underline">Part of the ARGOS suite</a>
                 </div>
                 <div class="text-muted text-sm">
                     &copy; 2026 Compagnons du dev. Released under <a href="https://github.com/devdownin/Kafkaexplorer/blob/main/LICENSE" class="text-muted hover:text-primary underline">AGPL v3</a>.

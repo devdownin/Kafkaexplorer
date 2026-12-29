@@ -6,7 +6,7 @@
 
 ### See your Kafka. Query it like a database. Audit it with AI.
 
-> Part of the [Argos suite](https://devdownin.github.io/Argos/): [Argos Portal](https://github.com/devdownin/Argos) · **Argos Explorer** · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect)
+> Works on its own; part of the [ARGOS suite](https://devdownin.github.io/Argos/).
 
 [![Docker Pulls](https://img.shields.io/docker/pulls/compagnonsdudev/kafkaexplorer?logo=docker&logoColor=white)](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer)
 [![Image Size](https://img.shields.io/docker/image-size/compagnonsdudev/kafkaexplorer/latest?logo=docker&logoColor=white)](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer/tags)
