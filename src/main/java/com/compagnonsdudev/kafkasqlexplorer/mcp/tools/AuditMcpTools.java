@@ -62,7 +62,7 @@ public class AuditMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_run_audit", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Start a cluster audit and return its runId. Read the result with kex_get_audit — this
             call does NOT wait, because a full audit reads every topic and takes minutes, and a
@@ -150,7 +150,7 @@ public class AuditMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_get_audit", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Read an audit run's findings, by the runId kex_run_audit returned. Omit runId for the
             most recent run.

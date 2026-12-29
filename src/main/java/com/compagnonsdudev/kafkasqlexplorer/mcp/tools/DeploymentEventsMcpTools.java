@@ -96,6 +96,7 @@ public class DeploymentEventsMcpTools implements ReadOnlyMcpTools {
 
     @McpTool(name = "kex_deployment_events", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+                    idempotentHint = true,
                     openWorldHint = true),
             description = """
             Application deployments between two instants, read from the topic where the operator's

@@ -4,7 +4,7 @@ Copyright (C) 2026 Kafka Explorer Contributors
 -->
 # MCP server — audit (2026-09)
 
-Full review of `src/main/java/com/compagnonsdudev/kafkasqlexplorer/mcp/**` (7 397 lines, 15 tools,
+Full review of `src/main/java/com/compagnonsdudev/kafkasqlexplorer/mcp/**` (7 397 lines, 15 tools at audit time — see [`SPEC-MCP.md`](SPEC-MCP.md) for the current 42-tool catalog),
 5 phases) plus the surfaces that carry it: `McpHttpAuthFilter`, `compose/mcp.yml`, `mcp-probe.sh`,
 `application.yml`, `docs/notes/mcp-server.md`, `docs/notes/mcp-security-p0.md` /
 `mcp-security-p1.md`, and the SPA page `pages/Mcp.tsx`.

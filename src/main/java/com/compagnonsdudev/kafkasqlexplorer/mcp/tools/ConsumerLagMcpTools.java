@@ -69,7 +69,7 @@ public class ConsumerLagMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_consumer_lag", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Who reads a topic, how far behind each group is, and whether that is a problem.
 

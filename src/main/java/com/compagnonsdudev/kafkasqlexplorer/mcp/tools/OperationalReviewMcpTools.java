@@ -56,7 +56,7 @@ public class OperationalReviewMcpTools implements ReadOnlyMcpTools {
                                      List<String> caveats) { }
 
     @McpTool(name = "kex_topic_configuration", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = "Read selected effective topic settings and per-partition replica/ISR counts. "
                     + "Missing or unread settings are unmeasured, never defaults. Apply environment-specific "
                     + "rules before classifying risk; no consumer group is not proof of an orphan.")
@@ -88,7 +88,7 @@ public class OperationalReviewMcpTools implements ReadOnlyMcpTools {
                                     List<PolicyFinding> findings, List<String> caveats) { }
 
     @McpTool(name = "kex_topic_policy_review", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = "Compare a topic's measured configuration with the operator-defined "
                     + "policy for the requested environment. Missing policy is NOT_CONFIGURED; "
                     + "unread Kafka values are UNMEASURED, never assumed compliant.")
@@ -191,7 +191,7 @@ public class OperationalReviewMcpTools implements ReadOnlyMcpTools {
                              Measured<Long> previousAtMs, String caveat) { }
 
     @McpTool(name = "kex_consumer_lag_trend", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = "Compare a group's lag with its previous complete reading. "
                     + "A configured shared directory persists across instances and restarts. "
                     + "First call, incomplete read or expired sample yields "
@@ -262,7 +262,7 @@ public class OperationalReviewMcpTools implements ReadOnlyMcpTools {
                              Measured<Long> readableRecords) { }
 
     @McpTool(name = "kex_dlq_review", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = "Review a DLQ against its explicitly configured source, retry topics, "
                     + "monitoring reference and replay runbook. Topic existence/configuration and "
                     + "bounded header sample are measured; connector, alert and replay links are "

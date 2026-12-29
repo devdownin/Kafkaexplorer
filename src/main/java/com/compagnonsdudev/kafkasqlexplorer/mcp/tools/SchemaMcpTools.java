@@ -58,7 +58,7 @@ public class SchemaMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_infer_schema", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Infer the column names and Flink SQL types of one or more Kafka topics by sampling their
             records, and return a ready-to-run CREATE TABLE for each.
@@ -131,7 +131,7 @@ public class SchemaMcpTools implements ReadOnlyMcpTools {
     static final int DEFAULT_MIN_SAMPLE_SIZE = 10;
 
     @McpTool(name = "kex_schema_drift", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Compare the schema a caller expects for one Kafka topic (a design contract, a previous
             inference) with the schema inferred from a sample of its records, exactly as

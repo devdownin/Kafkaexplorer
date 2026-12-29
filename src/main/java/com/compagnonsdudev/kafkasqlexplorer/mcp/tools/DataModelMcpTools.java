@@ -53,7 +53,7 @@ public class DataModelMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_deduce_data_model", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Read several topics as tables and deduce the relations between them: entities with
             their columns and detected key, plus the links, each with the evidence that produced it.
@@ -134,7 +134,7 @@ public class DataModelMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_build_join", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Write the SQL that joins several entities along the relations deduced between them,
             from a model kex_deduce_data_model produced. Pass the same topics, plus the entity ids

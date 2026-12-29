@@ -62,7 +62,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_topic_activity", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Measure recent topic activity from Kafka offsets, without consuming records.
 
@@ -131,7 +131,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_compare_windows", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Compare two consecutive, equal, completed Kafka activity windows in one offset read.
             Returns per-topic produced offsets, rates, silent buckets and change, plus candidate
@@ -235,7 +235,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_diagnose_consumer", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Diagnose one consumer group on one topic using Argos Explorer's measured lag verdict.
 
@@ -278,7 +278,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_process_health", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Give one operational health view for a process described by its ordered Kafka topics and
             optional consumer groups.
@@ -397,7 +397,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_flow_health", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Compare activity across an ordered chain of topics and identify the largest measured
             drop between adjacent stages.
@@ -453,7 +453,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_compare_process_state", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Verify a process after an action by comparing a stored measurementId with a fresh
             Kafka measurement, or by using the legacy caller-supplied baseline.
@@ -559,7 +559,7 @@ public class OperationalMcpTools implements ReadOnlyMcpTools {
     }
 
     @McpTool(name = "kex_incident_evidence", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = true),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true),
             description = """
             Build one compact evidence packet for an incident: process health, aligned topic
             activity, consumer diagnoses, measurement time, and machine-readable facts.

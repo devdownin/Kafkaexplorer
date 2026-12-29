@@ -45,6 +45,7 @@ public final class ShadowForecastMcpTools implements ReadOnlyMcpTools {
           @McpTool.McpAnnotations(
               readOnlyHint = true,
               destructiveHint = false,
+              idempotentHint = true,
               openWorldHint = false))
   public ToolResult<Measured<ForecastPilotService.ShadowComparison>> comparison(
       @McpToolParam(description = "Approved series id") String seriesId) {

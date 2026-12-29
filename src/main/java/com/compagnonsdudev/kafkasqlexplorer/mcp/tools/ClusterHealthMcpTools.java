@@ -67,6 +67,7 @@ public class ClusterHealthMcpTools implements ReadOnlyMcpTools {
 
     @McpTool(name = "kex_cluster_health", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false,
+                    idempotentHint = true,
                     openWorldHint = true),
             description = """
             Is the Kafka cluster itself degraded: brokers answering, a controller, and partitions
