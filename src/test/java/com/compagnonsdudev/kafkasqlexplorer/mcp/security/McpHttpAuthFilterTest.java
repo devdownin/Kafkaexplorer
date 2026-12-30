@@ -86,6 +86,34 @@ class McpHttpAuthFilterTest {
         assertProtected(request("/api/mcp/catalog", "DELETE"));
     }
 
+    /** A read is no exception: open is what somebody wrote down, never what nobody thought about. */
+    @Test
+    void aReadAddedLaterIsProtectedByDefault() throws Exception {
+        assertProtected(request("/api/mcp/some-future-read", "GET"));
+        assertProtected(request("/api/mcp/calls/export", "GET"));
+        assertProtected(request("/api/mcp/skills/kafka-incident-triage/source", "GET"));
+    }
+
+    /** The router decodes a path before matching it, so the boundary has to read it the same way. */
+    @Test
+    void anotherSpellingOfAProtectedPathIsStillProtected() throws Exception {
+        assertProtected(request("/mc%70", "POST"));
+        assertProtected(request("/api/mc%70/calls/replay", "GET"));
+        assertProtected(request("/api/mcp/calls/repla%79", "GET"));
+        assertProtected(request("/api/mcp/calls/replay;x=1", "GET"));
+    }
+
+    @Test
+    void aForeignOriginIsRefusedOnAnotherSpellingOfTheEndpoint() throws Exception {
+        MockHttpServletRequest request = request("/mc%70", "POST");
+        request.setSecure(true);
+        request.addHeader("Authorization", "Bearer " + TOKEN);
+        request.addHeader("Origin", "https://evil.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new RecordingFilterChain());
+        assertEquals(403, response.getStatus());
+    }
+
     /**
      * The console's reads carry no token because the page cannot hold one: it is this application's
      * own screen, served to a browser, and protecting it here would only make the MCP screen answer
@@ -94,7 +122,8 @@ class McpHttpAuthFilterTest {
     @Test
     void consoleReadsAreLeftToTheApplicationsOwnAccessControl() throws Exception {
         for (String path : new String[] {"/api/mcp/status", "/api/mcp/catalog", "/api/mcp/calls",
-                "/api/mcp/stats", "/api/mcp/clients", "/api/mcp/overrides"}) {
+                "/api/mcp/stats", "/api/mcp/clients", "/api/mcp/overrides", "/api/mcp/surfaces",
+                "/api/mcp/catalog/client-config", "/api/mcp/skills", "/api/mcp/skills/kafka-incident-triage"}) {
             MockHttpServletRequest request = request(path, "GET");
             request.setSecure(true);
             MockHttpServletResponse response = new MockHttpServletResponse();

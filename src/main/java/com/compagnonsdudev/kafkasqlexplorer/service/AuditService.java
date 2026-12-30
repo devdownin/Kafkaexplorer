@@ -9,6 +9,7 @@ import com.compagnonsdudev.kafkasqlexplorer.domain.*;
 import com.compagnonsdudev.kafkasqlexplorer.util.LogSafe;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -20,6 +21,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -182,7 +184,7 @@ public class AuditService {
     });
 
     /** Shared producer for audit-history persistence — one KafkaProducer per report is wasteful. */
-    private volatile KafkaProducer<String, String> historyProducer;
+    private volatile Producer<String, String> historyProducer;
 
     public AuditService(KafkaAdminService kafkaAdminService,
                         FlinkSqlService flinkSqlService,
@@ -459,8 +461,12 @@ public class AuditService {
                 globalStats
             );
 
+            // Saved before it is published as finished: the page stops polling on the first report
+            // that is not RUNNING, so a failure noted afterwards would never be read.
+            publishProgress(auditId, options, startedAt, "saving", totalTopics, totalTopics);
+            String historyError = persistAuditHistory(finalReport);
+            if (historyError != null) globalStats.put("historyError", historyError);
             storeReport(finalReport);
-            persistAuditHistory(finalReport);
 
         } catch (Exception e) {
             log.error("Audit failed for id {}", auditId, e);
@@ -1050,20 +1056,36 @@ public class AuditService {
         closeHistoryProducer();
     }
 
-    protected void persistAuditHistory(AuditReport report) {
+    /**
+     * Writes the report to the history topic.
+     *
+     * @return null once the broker has acknowledged it, otherwise why it was not saved. The run keeps
+     *         its verdict either way, but it is then held in memory only, and the report has to say so.
+     */
+    protected String persistAuditHistory(AuditReport report) {
         try {
             String value = objectMapper.writeValueAsString(report);
             historyProducer().send(new ProducerRecord<>(explorerConfig.getAuditHistoryTopic(), report.auditId(), value)).get();
             log.info("Persisted audit {} to history topic", report.auditId());
+            return null;
         } catch (Exception e) {
-            log.warn("Failed to persist audit history: {}", e.getMessage());
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
+            String reason = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
+            log.warn("Failed to persist audit history: {}", reason);
             // Drop the producer so the next attempt reconnects with fresh state/config
             closeHistoryProducer();
+            return reason;
         }
     }
 
-    private KafkaProducer<String, String> historyProducer() {
-        KafkaProducer<String, String> existing = historyProducer;
+    /** Test seam. */
+    protected Producer<String, String> createHistoryProducer(Properties props) {
+        return new KafkaProducer<>(props);
+    }
+
+    private Producer<String, String> historyProducer() {
+        Producer<String, String> existing = historyProducer;
         if (existing != null) return existing;
         synchronized (this) {
             if (historyProducer == null) {
@@ -1072,7 +1094,11 @@ public class AuditService {
                 props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
                 props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
                 props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 500); // Don't block for long in tests or if Kafka is down
-                historyProducer = new KafkaProducer<>(props);
+                // The run waits for this write before it reads as finished, and the default is two minutes.
+                props.put(ProducerConfig.LINGER_MS_CONFIG, 0);
+                props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 5_000);
+                props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 10_000);
+                historyProducer = createHistoryProducer(props);
             }
             return historyProducer;
         }

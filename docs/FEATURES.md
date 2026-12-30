@@ -142,7 +142,7 @@ Pick a set of topics and read them as a schema. Each topic becomes an entity car
 - **Duplicate Detection**: In-process scan (up to 10 000 messages per topic) counting keys that appear more than once, based on common ID fields (e.g., `id`, `order_id`, `*_id`).
 - **Functional Flow Analysis**: Automatic grouping of topics into logical business processes (using naming conventions) to visualize throughput and drop-off rates across steps.
 - **Latency Measurement**: Average delta between Kafka record timestamps of messages sharing the same `id` across successive topics in a flow, computed in-process.
-- **Audit History**: Persistence of audit reports into a dedicated Kafka topic (`internal.audit.history`) for long-term tracking.
+- **Audit History**: Persistence of audit reports into a dedicated Kafka topic (`internal.audit.history`) for long-term tracking. A report Kafka did not accept says so, on the page and in `kex_get_audit`: it is then held in memory only, and can be exported.
 
 ![Cluster Audit: 28 topics, 2 critical and 3 warning, a health score of 89%, the scope of the run stated, and a per-topic table carrying each finding](img/audit.png)
 

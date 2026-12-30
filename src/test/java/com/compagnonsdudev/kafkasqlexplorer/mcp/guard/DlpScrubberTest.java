@@ -61,6 +61,40 @@ class DlpScrubberTest {
     }
 
     @Test
+    void every_key_the_text_rule_calls_a_credential_is_one_as_a_parameter_name() {
+        for (String key : new String[] {"password", "passwd", "clientSecret", "sessionToken", "apiKey",
+                "api_key", "x-api-key", "api.key", "credentials", "Authorization"}) {
+            assertThat(scrubber.scrubParams(Map.of(key, "correct-horse"))).as(key).containsEntry(key, "******");
+        }
+    }
+
+    @Test
+    void recorded_parameters_are_scrubbed_at_every_depth() {
+        Map<String, Object> params = Map.of("options", Map.of(
+                "passwd", "correct-horse",
+                "limit", 5,
+                "steps", java.util.List.of(
+                        Map.of("Authorization", "Basic Y29ycmVjdA=="),
+                        "Bearer eyJhbGciOiJIUzI1NiJ9.abc",
+                        java.util.List.of("ana@example.com"))));
+
+        Map<String, Object> scrubbed = scrubber.scrubParams(params);
+
+        assertThat(scrubbed.toString()).doesNotContain("correct-horse", "Y29ycmVjdA", "eyJhbGci", "ana@");
+        assertThat(scrubbed.get("options")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("limit", 5).containsEntry("passwd", "******");
+        assertThat(params.toString()).as("the call's own arguments are untouched").contains("correct-horse");
+    }
+
+    @Test
+    void a_null_inside_a_nested_parameter_is_kept() {
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("after", null);
+
+        assertThat(scrubber.scrubParams(Map.of("page", nested))).containsEntry("page", nested);
+    }
+
+    @Test
     void block_mode_refuses_the_payload_instead_of_masking_it() {
         // It used to be accepted and behave exactly like redact: an operator who set `block`,
         // believing a payload carrying a secret would not leave, got the same masked payload.

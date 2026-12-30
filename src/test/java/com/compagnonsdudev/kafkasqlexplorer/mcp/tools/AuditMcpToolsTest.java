@@ -78,6 +78,17 @@ class AuditMcpToolsTest {
     }
 
     @Test
+    void a_report_missing_from_the_history_says_so() {
+        Map<String, Object> stats = stats(null, 1.0);
+        stats.put("historyError", "broker is down");
+        given(audit.getAuditReport("run-1")).willReturn(report(AuditStatus.COMPLETED, List.of(), stats));
+
+        assertThat(toolsScopedTo("*").getAudit("run-1").warnings())
+                .filteredOn(w -> w.code().equals("AUDIT_NOT_SAVED")).singleElement()
+                .satisfies(w -> assertThat(w.message()).contains("broker is down"));
+    }
+
+    @Test
     void a_prefix_outside_the_scope_does_not_launch_a_wider_run() {
         assertThatThrownBy(() -> toolsScopedTo("demo.").runAudit("prod.", null, null, null, null, null))
                 .isInstanceOf(McpScopeViolationException.class);

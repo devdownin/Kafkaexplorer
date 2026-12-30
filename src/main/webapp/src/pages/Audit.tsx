@@ -50,6 +50,8 @@ interface GlobalStats {
   stopReason?: 'REQUESTED' | 'TIME_BUDGET';
   /** Ratio 0..1 : un topic CRITICAL coûte 1 point, un WARNING un demi-point. */
   healthScore?: number;
+  /** Pourquoi le rapport n'a pas pu être écrit dans l'historique Kafka ; absent s'il l'a été. */
+  historyError?: string;
   scopeNotes?: string[];
   metadataVersionWarning?: string;
   laggingFeatures?: LaggingFeature[];
@@ -491,6 +493,7 @@ const Audit: React.FC = () => {
             <p className="text-[13px] font-semibold text-primary">
               {stats.cancelling ? 'Stopping…'
                 : stats.phase === 'flows' ? 'Correlating stream flows…'
+                : stats.phase === 'saving' ? 'Saving the report…'
                 : 'Scanning cluster…'}
             </p>
             <p className="text-[12px] text-on-surface-variant mt-1">
@@ -891,6 +894,19 @@ const Audit: React.FC = () => {
           </div>
 
           {/* KRaft upgrade completeness — set when metadata.version lags broker support */}
+          {stats.historyError && (
+            <div className="rounded-xl border border-warning/25 bg-warning/10 p-4 flex items-start gap-3 text-[13px]" role="alert">
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-warning shrink-0">cloud_off</span>
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold text-warning uppercase tracking-widest">Report not saved to the history</span>
+                <p className="text-on-surface mt-1 leading-relaxed wrap-break-word">
+                  Kafka did not accept it, so it is held in memory only and is lost when the server restarts. Export it to keep it.
+                </p>
+                <p className="text-[11px] text-on-surface-variant mt-1 font-mono wrap-break-word">{stats.historyError}</p>
+              </div>
+            </div>
+          )}
+
           {stats.metadataVersionWarning && (
             <div className="rounded-xl border border-warning/25 bg-warning/10 p-4 flex items-start gap-3 text-[13px]" role="alert">
               <span className="material-symbols-outlined text-[20px] text-warning shrink-0">update</span>
