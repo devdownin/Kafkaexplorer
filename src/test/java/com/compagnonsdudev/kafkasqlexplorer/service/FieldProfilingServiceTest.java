@@ -11,11 +11,13 @@ import com.compagnonsdudev.kafkasqlexplorer.domain.SnapshotConfig;
 import com.compagnonsdudev.kafkasqlexplorer.domain.SnapshotRead;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -29,6 +31,7 @@ class FieldProfilingServiceTest {
     private KafkaSnapshotReader snapshotReader;
     private ClaudeConfig claudeConfig;
     private FieldProfilingService fieldProfilingService;
+    private FieldProfileResult lastResult;
 
     /** Digests a raw payload the way the snapshot reader does, so tests exercise the real format. */
     private static PayloadDigest digestOf(String topic, String key, String value) {
@@ -227,6 +230,49 @@ class FieldProfilingServiceTest {
         assertNotNull(result.error());
         assertTrue(result.error().contains("claude.base-url"), result.error());
         verifyNoInteractions(snapshotReader);
+    }
+
+    /** Runs a profiling with this depth and answers with the depth the broker was actually read at. */
+    private SnapshotConfig depthReadFor(List<String> topics, SnapshotConfig asked) {
+        LlmClient llmClient = mock(LlmClient.class);
+        fieldProfilingService = new FieldProfilingService(snapshotReader, claudeConfig, llmClient);
+        givenDigests(List.of(digestOf("topic1", "key1", "{\"id\":1}")));
+        when(llmClient.generateWithMeta(anyString(), anyString(), any()))
+            .thenReturn(new LlmResponse("{\"topics\": [], \"warnings\": []}", List.of()));
+
+        lastResult = fieldProfilingService.profile(topics, asked);
+
+        ArgumentCaptor<SnapshotConfig> read = ArgumentCaptor.forClass(SnapshotConfig.class);
+        verify(snapshotReader).readSnapshot(anyList(), read.capture(), any(), anyInt());
+        return read.getValue();
+    }
+
+    /** The form offers three modes and a count; all four used to be read as "the last 50". */
+    @Test
+    void readsTheDepthTheFormAskedFor() {
+        SnapshotConfig asked = new SnapshotConfig("TIMESTAMP", 500, null, 1_700_000_000_000L);
+
+        assertEquals(asked, depthReadFor(List.of("topic1"), asked));
+        assertTrue(lastResult.warnings().isEmpty(), "nothing was reduced, so nothing is said");
+    }
+
+    @Test
+    void boundsTheSampleAcrossTheSelectionAndSaysSo() {
+        List<String> topics = IntStream.range(0, 20).mapToObj(i -> "topic" + i).toList();
+
+        SnapshotConfig read = depthReadFor(topics, SnapshotConfig.earliest(500));
+
+        assertEquals("EARLIEST", read.mode());
+        assertEquals(250, read.maxMessages());
+        assertTrue(lastResult.warnings().stream().anyMatch(w -> w.contains("250") && w.contains("500")),
+            lastResult.warnings().toString());
+    }
+
+    /** Neither field is required in the body, and zero messages would read as an empty cluster. */
+    @Test
+    void aDepthThatStatesNothingStillReadsASample() {
+        assertEquals(SnapshotConfig.latestN(50),
+            depthReadFor(List.of("topic1"), new SnapshotConfig(null, 0, null, null)));
     }
 
     @Test

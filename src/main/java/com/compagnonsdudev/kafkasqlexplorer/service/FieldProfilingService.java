@@ -35,6 +35,15 @@ public class FieldProfilingService {
     private static final LlmOutputSchema PROFILING_SCHEMA =
         new LlmOutputSchema("field_profile_result", LlmSchemas.fieldProfileResult());
 
+    /** What every topic is sampled for, however many are selected: a role needs a few values. */
+    private static final int MIN_MESSAGES_PER_TOPIC = 50;
+    /**
+     * Ceiling on the digests one profiling run holds. These are the widest ones the application
+     * builds (every shape path, not only the mapped ones), so 10 000 messages, the most the form
+     * accepts, multiplied by "Select all" is not a sample but a heap problem.
+     */
+    private static final int MAX_MESSAGES = 5_000;
+
     private final KafkaSnapshotReader snapshotReader;
     private final ClaudeConfig claudeConfig;
     private final ProcessMiningConfig processMiningConfig;
@@ -80,10 +89,10 @@ public class FieldProfilingService {
             return FieldProfileResult.failed(llmProblem);
         }
 
-        // 1. Read samples — 50 messages per topic, digested on the fly. Profiling only needs
+        // 1. Read samples from where the caller asked, digested on the fly. Profiling only needs
         //    paths and example values, so a 1 MB document contributes its leaf paths and a
         //    bounded set of samples instead of a megabyte of prompt.
-        SnapshotConfig samplingConfig = SnapshotConfig.latestN(50);
+        SnapshotConfig samplingConfig = samplingConfig(topics.size(), config);
         SnapshotRead read = snapshotReader.readSnapshot(
             topics, samplingConfig, null, processMiningConfig.getMaxShapePaths());
 
@@ -153,8 +162,31 @@ public class FieldProfilingService {
         // The signals follow the scope notes rather than leading them: a note explains an absence
         // the model could not know about, while these describe the call that produced the answer.
         List<String> notes = new ArrayList<>(read.scopeNotes());
+        if (config != null && config.maxMessages() > samplingConfig.maxMessages()) {
+            notes.add("Profiled up to " + samplingConfig.maxMessages() + " messages per topic instead of the "
+                + config.maxMessages() + " asked for: one run holds at most " + MAX_MESSAGES
+                + " across its topics. Select fewer topics to read more of each.");
+        }
         notes.addAll(answerSignals(rawResponse, userPrompt, usage, schemaSent));
         return parseProfileResult(rawResponse).withUsage(usage).withScopeNotes(notes);
+    }
+
+    /**
+     * The depth the caller asked for, bounded across the selection.
+     *
+     * <p>This used to be the last 50 messages whatever the form said, so "From beginning" and
+     * "From timestamp" profiled today's records under a label naming others. A depth that states no
+     * count or no mode (the fields of a JSON body are all optional) keeps that former reading.
+     */
+    private static SnapshotConfig samplingConfig(int topicCount, SnapshotConfig asked) {
+        if (asked == null) {
+            return SnapshotConfig.latestN(MIN_MESSAGES_PER_TOPIC);
+        }
+        int ceiling = Math.max(MIN_MESSAGES_PER_TOPIC, MAX_MESSAGES / Math.max(1, topicCount));
+        int perTopic = asked.maxMessages() > 0
+            ? Math.min(asked.maxMessages(), ceiling) : MIN_MESSAGES_PER_TOPIC;
+        return new SnapshotConfig(asked.mode() == null ? "LATEST_N" : asked.mode(), perTopic,
+            asked.durationMinutes(), asked.fromTimestamp());
     }
 
     /**
