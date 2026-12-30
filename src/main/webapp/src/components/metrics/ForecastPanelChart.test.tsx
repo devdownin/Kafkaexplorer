@@ -151,10 +151,14 @@ describe('ForecastPanel chart', () => {
       : String(url).endsWith('/progress') ? progress : {} }));
     const { container } = render(<ForecastPanel />);
     await screen.findByText('Threshold ≥ 50');
-    const ticks = [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')]
-      .map(t => Number(t.textContent));
-    expect(ticks.length).toBeGreaterThan(0);
-    expect(Math.max(...ticks)).toBeGreaterThanOrEqual(50);
+    // The threshold's label is drawn one render before the axis is redrawn on the wider domain, so
+    // the ticks are waited for: read at once, they were sometimes still those of the data (max 13).
+    await waitFor(() => {
+      const ticks = [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')]
+        .map(t => Number(t.textContent));
+      expect(ticks.length).toBeGreaterThan(0);
+      expect(Math.max(...ticks)).toBeGreaterThanOrEqual(50);
+    });
   });
 
   // One past forecast against what happened, point by point, only once it is asked for.
