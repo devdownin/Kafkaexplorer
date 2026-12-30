@@ -2,9 +2,30 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
+// Monaco n'importe pas le paquet `dompurify` qu'il déclare : il embarque sa propre copie, que
+// l'`override` de package.json n'atteint pas. `npm audit` et Trivy se taisent alors, et le bundle
+// livre toujours la version vulnérable. Ce plugin renvoie l'import de Monaco vers le paquet npm.
+// Si une version de Monaco déplace sa copie, `load` arrête le build plutôt que de la livrer en
+// silence. Il est déclaré deux fois plus bas : le pré-bundling du serveur de dev ne reprend pas
+// les plugins de l'application.
+const monacoDompurifyFromNpm = {
+  name: 'monaco-dompurify-from-npm',
+  resolveId(this: { resolve: (id: string, importer?: string) => Promise<{ id: string } | null> }, source: string, importer?: string) {
+    if (source !== './dompurify/dompurify.js' || !importer?.includes('monaco-editor')) return null;
+    return this.resolve('dompurify', importer);
+  },
+  load(id: string) {
+    if (/[\\/]monaco-editor[\\/]esm[\\/].*dompurify[^\\/]*\.js/.test(id)) {
+      throw new Error(`Monaco's own DOMPurify copy would ship (${id}): update monacoDompurifyFromNpm in vite.config.ts.`);
+    }
+    return null;
+  },
+};
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), { ...monacoDompurifyFromNpm, enforce: 'pre' }],
+  optimizeDeps: { rolldownOptions: { plugins: [monacoDompurifyFromNpm] } },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',

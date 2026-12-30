@@ -385,13 +385,20 @@ SHA pins and rewrites the comment, so this costs nothing to maintain — when ad
 pin it the same way rather than reaching for the tag.
 
 **`package.json` carries `overrides`, and each one is a vulnerability its parent has not fixed yet.**
-`monaco-editor` 0.57.0 pins `dompurify` 3.4.15 exactly — five advisories up to 3.4.16, and no newer
-Monaco to move to — so the editor gets 3.4.17; `@typescript-eslint/typescript-estree` 8.72 asks for
+`monaco-editor` 0.58.0 pins `dompurify` 3.4.17 exactly — two advisories up to 3.4.18, and no newer
+stable Monaco to move to — so the editor gets 3.5.0; `@typescript-eslint/typescript-estree` 8.72 asks for
 `minimatch` ^10, and the ReDoS fix is in 11.0.1, so it gets 11.0.5, the line its own 8.73 moved to;
 `zod` (through `eslint-plugin-react-hooks`) is lifted past the memory-exhaustion fix in 4.6.6. The
 versions are exact and at least two weeks old when chosen, as everything else here. **Remove an
 override once its parent ships the fix**: left behind, it pins a dependency nobody is looking at.
-`npm audit` reports zero with them.
+
+**The `dompurify` override is not enough on its own, and no scanner says so.** Monaco declares the
+npm package but imports a copy of its own, under its `esm` tree, which an override cannot reach: `npm audit` and Trivy read the lockfile and go quiet while the bundle still
+ships the old version — measured, 3.4.17 in the `monaco` chunk with the override at 3.5.0.
+`monacoDompurifyFromNpm` in `vite.config.ts` sends that import to the npm package, for the build and
+for the dev server, and stops the build if Monaco moves its copy. To check what ships, look for
+DOMPurify's `.version=` in `src/main/resources/static/assets/monaco-*.js`. Remove the plugin and
+the override together, once Monaco's own copy is past the advisories.
 
 **`package.json` installs two TypeScripts, on purpose.** `@typescript/native` is TypeScript 7 and
 provides `tsc`, which is what `npm run build` type-checks with. `typescript` is an alias of
