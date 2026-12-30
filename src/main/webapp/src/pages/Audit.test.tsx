@@ -112,6 +112,16 @@ describe('Audit page', () => {
     expect(screen.getByText('Total Topics')).toBeInTheDocument();
   });
 
+  it('says when the report never reached the history', async () => {
+    stubApi({ data: report({ globalStats: { timestamp: NOW, healthScore: 0.75, historyError: 'broker is down' } }) });
+    await renderPage();
+
+    await waitFor(() => expect(screen.getByText('Report not saved to the history')).toBeInTheDocument());
+    expect(screen.getByText('broker is down')).toBeInTheDocument();
+    // Le verdict reste valable : seule sa trace manque.
+    expect(screen.getByText('Total Topics')).toBeInTheDocument();
+  });
+
   /*
    * Le rétrécissement `as GlobalStats` porte sur une convention, pas sur un contrat. Le serveur
    * peut légitimement écrire moins de clés — un rapport d'une version antérieure, un run dont la

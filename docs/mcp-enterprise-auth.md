@@ -58,8 +58,8 @@ Signature against the issuer's keys, `iss` equal to `issuer-uri`, `exp` / `nbf`,
 | --- | --- |
 | `/mcp` | `read-scope` (`mcp.read`) |
 | `GET /api/mcp/calls/replay` | `audit-scope` (`mcp.audit`), or `admin-scope`, which implies it |
-| Any other non-GET `/api/mcp/**` (try-it, toggles, quarantine, approvals) | `admin-scope` (`mcp.admin`) |
-| Ordinary `GET /api/mcp/**` console reads | not concerned: the application's own access control |
+| Any other `/api/mcp/**` request (try-it, toggles, quarantine, approvals, and a read not listed below) | `admin-scope` (`mcp.admin`) |
+| The console's reads: `GET` on `status`, `catalog`, `catalog/client-config`, `calls`, `stats`, `clients`, `overrides`, `surfaces`, `skills`, `skills/{name}` | not concerned: the application's own access control |
 
 ### Per-tool scopes
 

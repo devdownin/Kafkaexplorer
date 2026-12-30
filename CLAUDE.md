@@ -350,10 +350,11 @@ agent scenario is not blamed on a model when the server was never bound.
 
 The rules below bind before that note has been read:
 
-- **The bearer boundary covers `/mcp` and every state-changing `/api/mcp/**` call — decided by
-  exclusion.** `McpHttpAuthFilter` skips the console's reads (the page is served to a browser that
-  holds no token) and covers every non-GET plus `/calls/replay`; an endpoint added later is
-  therefore covered by default rather than left open by omission. `explorer.mcp.auth-token` empty
+- **The bearer boundary covers `/mcp` and all of `/api/mcp/**` except a list of reads.**
+  `McpHttpAuthFilter.PUBLIC_READS` names the reads the console page makes, a browser holding no
+  token; every other request is covered, so an endpoint added later, read or write, is closed until
+  somebody lists it. Paths are matched with Spring's `PathPattern`, as the router does, never on the
+  raw URI. `explorer.mcp.auth-token` empty
   means **503**, not an open endpoint, and a cleartext request means **426** unless
   `explorer.mcp.require-tls` is off. A browser `Origin` not in `explorer.mcp.allowed-origins` is **403**
   on `/mcp`, checked first, because Spring AI's transport validates none. The static token is the

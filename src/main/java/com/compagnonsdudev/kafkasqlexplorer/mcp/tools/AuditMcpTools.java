@@ -204,6 +204,12 @@ public class AuditMcpTools implements ReadOnlyMcpTools {
                             + "reached before the stop, not the scope it was given"));
         }
 
+        if (stat(report, "historyError") instanceof String reason) {
+            warnings.add(Warning.warn("AUDIT_NOT_SAVED",
+                    ("this report could not be written to the audit history (%s): it is held in memory "
+                            + "only and is lost when the server restarts").formatted(reason)));
+        }
+
         String scope = scopeOf(report);
         if (scope != null) {
             warnings.add(Warning.info("SCOPED_AUDIT",

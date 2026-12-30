@@ -11,12 +11,17 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.RequestPath;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 
 /**
  * Fail-closed bearer-token and transport-security boundary for the HTTP MCP surface.
@@ -103,24 +108,40 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
      * a page that sends no header. {@code McpHttpAuthFilterTest} asserted the opposite from the
      * first commit and failed on every build since.
      *
-     * <p>So: {@code /mcp} is always covered. Under {@code /api/mcp/**} a privileged request is
-     * covered and an ordinary console read is not — the console is this application's own screen and
-     * answers to whatever protects the application, while a browser has no bearer token to offer.
+     * <p>So everything this filter is mapped to is covered, except the console's own reads: they are
+     * this application's screen and answer to whatever protects the application, and the page sends
+     * them without a token.
      *
-     * <p><b>Privilege is decided by exclusion, not by a list of paths.</b> Any non-GET under
-     * {@code /api/mcp/**} changes state, so an endpoint added later is covered by default rather
-     * than left open by an omission nobody notices. The one privileged read is named instead:
-     * {@code /calls/replay} reads the audit topic — every call and every refusal, not the live ring
-     * the screen already shows.
+     * <p><b>What is open is a list; what is covered is everything else.</b> The first version named
+     * the one privileged read instead, which left every read added later open until somebody thought
+     * of it. A console read missing from {@link #PUBLIC_READS} answers 401 on the first try, which is
+     * the omission that gets noticed.
      */
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        String context = request.getContextPath();
-        if (context != null && !context.isEmpty() && path.startsWith(context)) path = path.substring(context.length());
-        if ("/mcp".equals(path) || path.startsWith("/mcp/")) return false;
-        if (!path.startsWith("/api/mcp/")) return true;
-        if (!"GET".equalsIgnoreCase(request.getMethod())) return false;
-        return !"/api/mcp/calls/replay".equals(path);
+        return "GET".equalsIgnoreCase(request.getMethod()) && matches(PUBLIC_READS, request);
+    }
+
+    /** The reads {@code Mcp.tsx} makes with no credential. Adding one here publishes it. */
+    private static final List<PathPattern> PUBLIC_READS = patterns(
+            "/api/mcp/status", "/api/mcp/catalog", "/api/mcp/catalog/client-config", "/api/mcp/calls",
+            "/api/mcp/stats", "/api/mcp/clients", "/api/mcp/overrides", "/api/mcp/surfaces",
+            "/api/mcp/skills", "/api/mcp/skills/{name}");
+    private static final List<PathPattern> MCP_ENDPOINT = patterns("/mcp", "/mcp/**");
+    private static final List<PathPattern> AUDIT_REPLAY = patterns("/api/mcp/calls/replay");
+
+    private static List<PathPattern> patterns(String... patterns) {
+        return java.util.Arrays.stream(patterns).map(PathPatternParser.defaultInstance::parse).toList();
+    }
+
+    /**
+     * Matched with Spring's own path patterns, not on the raw request URI: the router decodes a
+     * segment and drops its parameters before matching, so a string comparison here would disagree
+     * with it about which endpoint a request reaches.
+     */
+    private static boolean matches(List<PathPattern> patterns, HttpServletRequest request) {
+        PathContainer path = RequestPath.parse(request.getRequestURI(), request.getContextPath())
+                .pathWithinApplication();
+        return patterns.stream().anyMatch(pattern -> pattern.matches(path));
     }
 
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -215,10 +236,7 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
      */
     private String requiredScope(HttpServletRequest request) {
         if (isMcpEndpoint(request)) return oauth.readScope();
-        String path = request.getRequestURI();
-        String context = request.getContextPath();
-        if (context != null && !context.isEmpty() && path.startsWith(context)) path = path.substring(context.length());
-        return "/api/mcp/calls/replay".equals(path) ? oauth.auditScope() : oauth.adminScope();
+        return matches(AUDIT_REPLAY, request) ? oauth.auditScope() : oauth.adminScope();
     }
 
     /**
@@ -267,10 +285,7 @@ public final class McpHttpAuthFilter extends OncePerRequestFilter {
     }
 
     private static boolean isMcpEndpoint(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        String context = request.getContextPath();
-        if (context != null && !context.isEmpty() && path.startsWith(context)) path = path.substring(context.length());
-        return "/mcp".equals(path) || path.startsWith("/mcp/");
+        return matches(MCP_ENDPOINT, request);
     }
 
     private static void unauthorized(HttpServletResponse response) throws IOException {

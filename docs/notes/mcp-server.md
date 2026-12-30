@@ -616,14 +616,18 @@ The boundary was correct in isolation and wrong in every place it had to meet co
 there was none. `MCP-AUDIT.md` is the finding list; what the fixes settled is here, because each one
 is a rule the next change has to keep:
 
-- **Under `/api/mcp/**`, privilege is decided by exclusion.** Any non-GET is covered, plus
-  `/calls/replay` — the one read that answers "what happened" out of the audit topic rather than
-  showing the live ring. Everything else the screen reads is *not* covered, and that asymmetry is
-  the point: the console is this application's own page, served to a browser that holds no token,
-  and protecting it here only makes the MCP screen answer 401 to itself. It shipped the other way
-  round — the four state-changing endpoints open, every console read refused — with the module's
-  own test asserting the opposite and failing on every build. Deciding by exclusion rather than by
-  a list of paths is what stops the next endpoint being open by omission.
+- **Under `/api/mcp/**`, what is open is a list and everything else is covered.**
+  `McpHttpAuthFilter.PUBLIC_READS` names the reads the screen makes: the console is this
+  application's own page, served to a browser that holds no token, and protecting them only makes
+  the MCP screen answer 401 to itself. It shipped the other way round — the four state-changing
+  endpoints open, every console read refused — and was then fixed by covering every non-GET plus
+  `/calls/replay`, the read that answers out of the audit topic. That closed the writes by omission
+  and left the reads open by omission: the next read of the audit trail would have been served to
+  anyone. A read missing from the list is a 401 on the screen, which somebody notices.
+- **The boundary reads a path the way the router does.** It matches with Spring's `PathPattern`
+  rather than on the raw request URI. The router decodes each segment and drops its parameters
+  before matching, so comparing strings is a second opinion about which endpoint a request reaches,
+  and the two must never differ. `McpTransportContractTest` holds it on a bound port.
 - **The console's write gestures need the token, so the console can hold one.** The toggles,
   quarantine, the approval mint and the replay answered 401 from the page that carries them — the
   kill switch unusable exactly where an operator reaches for it. A card on the Supervision tab takes

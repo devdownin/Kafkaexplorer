@@ -152,6 +152,29 @@ class McpTransportContractTest {
         }
     }
 
+    /** Only a real container decodes, maps and routes a path; a mock request does none of the three. */
+    @Test
+    @DisplayName("a percent-encoded path does not walk around the bearer boundary")
+    void refusesAnEncodedPathWithNoCredential() throws Exception {
+        try (java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient()) {
+            for (String path : List.of("/mcp", "/mc%70", "/api/mcp/calls/replay", "/api/mcp/calls/repla%79",
+                    "/api/mcp/calls/replay;x=1", "/api/mc%70/calls/replay")) {
+                boolean transport = path.startsWith("/mc");
+                java.net.http.HttpRequest.Builder request = java.net.http.HttpRequest
+                        .newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(20));
+                if (transport) {
+                    request.header("Content-Type", "application/json")
+                            .header("Accept", "application/json, text/event-stream")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("""
+                                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",
+                                "capabilities":{},"clientInfo":{"name":"anonymous","version":"1"}}}"""));
+                }
+                assertThat(http.send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode())
+                        .as(path).isEqualTo(401);
+            }
+        }
+    }
+
     @Test
     @DisplayName("tools/list answers on the wire with every tool, each carrying a usable schema")
     void listsEveryToolWithASchema() {

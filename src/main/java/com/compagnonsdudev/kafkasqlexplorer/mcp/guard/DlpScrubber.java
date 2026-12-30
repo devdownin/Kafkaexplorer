@@ -5,7 +5,10 @@ package com.compagnonsdudev.kafkasqlexplorer.mcp.guard;
 import com.compagnonsdudev.kafkasqlexplorer.mcp.McpProperties;
 import com.compagnonsdudev.kafkasqlexplorer.service.DdlGeneratorService;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -32,6 +35,11 @@ public class DlpScrubber {
 
     private static final String MASK = "******";
 
+    /** What makes a key name a credential: one list, for the text rule and the parameter names alike. */
+    private static final String CREDENTIAL_WORDS =
+            "(?:password|passwd|secret|token|api[_.-]?key|credential|authorization)";
+    private static final Pattern CREDENTIAL_KEY = Pattern.compile("(?i)" + CREDENTIAL_WORDS);
+
     /**
      * {@code key: value} / {@code "key" = "value"} where the key names a credential.
      *
@@ -43,7 +51,7 @@ public class DlpScrubber {
      * the right side to err on here.
      */
     private static final Pattern SECRET_ASSIGNMENT = Pattern.compile(
-            "(?i)([\"']?[\\w.-]*(?:password|passwd|secret|token|api[_.-]?key|credential|authorization)"
+            "(?i)([\"']?[\\w.-]*" + CREDENTIAL_WORDS
                     + "[\\w.-]*[\"']?\\s*[:=]\\s*)([\"']?)([^,;\"'}\\r\\n]+)\\2");
 
     /** A bearer token in a header-shaped string. */
@@ -126,7 +134,8 @@ public class DlpScrubber {
      *
      * <p>Keys are matched as well as values: a parameter literally named {@code password} is
      * redacted whatever its value looks like, which the value patterns alone would miss for a
-     * secret that happens to be a plain word.
+     * secret that happens to be a plain word. Both rules apply at every depth: a tool argument is
+     * JSON, and a credential one object or one list down is recorded like any other.
      *
      * <p><b>Always redacts, never blocks</b>, even in {@code block} mode — and the asymmetry is
      * deliberate. Block is about what leaves the cluster; an argument came <em>from</em> the
@@ -147,6 +156,16 @@ public class DlpScrubber {
         if (sensitiveKey(key)) {
             return MASK;
         }
+        if (value instanceof Map<?, ?> nested) {
+            Map<Object, Object> out = new LinkedHashMap<>();
+            nested.forEach((k, v) -> out.put(k, scrubValue(k == null ? null : k.toString(), v)));
+            return out;
+        }
+        if (value instanceof Collection<?> items) {
+            List<Object> out = new ArrayList<>(items.size());
+            items.forEach(item -> out.add(scrubValue(null, item)));
+            return out;
+        }
         if (!(value instanceof String s)) {
             return value;
         }
@@ -156,11 +175,6 @@ public class DlpScrubber {
     }
 
     private static boolean sensitiveKey(String key) {
-        if (key == null) {
-            return false;
-        }
-        String lower = key.toLowerCase(java.util.Locale.ROOT);
-        return lower.contains("password") || lower.contains("secret") || lower.contains("token")
-                || lower.contains("credential") || lower.contains("apikey") || lower.contains("api_key");
+        return key != null && CREDENTIAL_KEY.matcher(key).find();
     }
 }

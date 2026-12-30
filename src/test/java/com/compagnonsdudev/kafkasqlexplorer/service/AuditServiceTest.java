@@ -29,6 +29,7 @@ class AuditServiceTest {
     private com.compagnonsdudev.kafkasqlexplorer.config.KafkaConfig kafkaConfig;
     private ExplorerConfig explorerConfig;
     private AuditService auditService;
+    private String historyFailure;
 
     @BeforeEach
     void setUp() {
@@ -43,8 +44,8 @@ class AuditServiceTest {
 
         auditService = new AuditService(kafkaAdminService, flinkSqlService, schemaInferenceService, ddlGeneratorService, namingConventionService, new MessageFieldExtractorService(), kafkaConfig, explorerConfig) {
             @Override
-            protected void persistAuditHistory(AuditReport report) {
-                // Skip Kafka persistence in unit tests
+            protected String persistAuditHistory(AuditReport report) {
+                return historyFailure; // no Kafka write in unit tests; null means "saved"
             }
         };
 
@@ -953,5 +954,54 @@ class AuditServiceTest {
 
     private static ConsumerRecord<String, String> record(String topic, long offset, String key, String value) {
         return new ConsumerRecord<>(topic, 0, offset, key, value);
+    }
+
+    @Test
+    void aReportThatCouldNotBeSavedSaysSo() throws Exception {
+        historyFailure = "Topic internal.audit.history not present in metadata after 500 ms.";
+        when(kafkaAdminService.listTopics()).thenReturn(List.of());
+
+        auditService.runAuditAsync("unsaved", AuditOptions.all());
+
+        AuditReport report = auditService.getAuditReport("unsaved");
+        assertEquals(AuditStatus.COMPLETED, report.status(), "the verdict stands; only its record is missing");
+        assertEquals(historyFailure, report.globalStats().get("historyError"));
+    }
+
+    @Test
+    void aSavedReportCarriesNoHistoryError() throws Exception {
+        when(kafkaAdminService.listTopics()).thenReturn(List.of());
+
+        auditService.runAuditAsync("saved", AuditOptions.all());
+
+        assertFalse(auditService.getAuditReport("saved").globalStats().containsKey("historyError"));
+    }
+
+    @Test
+    void aRefusedWriteIsReportedWithTheBrokersReason() throws Exception {
+        var producer = new org.apache.kafka.clients.producer.MockProducer<String, String>(false, null,
+                new org.apache.kafka.common.serialization.StringSerializer(),
+                new org.apache.kafka.common.serialization.StringSerializer()) {
+            @Override
+            public synchronized java.util.concurrent.Future<org.apache.kafka.clients.producer.RecordMetadata> send(
+                    org.apache.kafka.clients.producer.ProducerRecord<String, String> record) {
+                return java.util.concurrent.CompletableFuture.failedFuture(
+                        new org.apache.kafka.common.errors.TimeoutException("broker is down"));
+            }
+        };
+        AuditService writing = new AuditService(kafkaAdminService, flinkSqlService, schemaInferenceService,
+                ddlGeneratorService, namingConventionService, new MessageFieldExtractorService(), kafkaConfig, explorerConfig) {
+            @Override
+            protected org.apache.kafka.clients.producer.Producer<String, String> createHistoryProducer(java.util.Properties props) {
+                return producer;
+            }
+        };
+        when(kafkaAdminService.listTopics()).thenReturn(List.of());
+
+        writing.runAuditAsync("refused", AuditOptions.all());
+
+        assertEquals("broker is down", writing.getAuditReport("refused").globalStats().get("historyError"));
+        assertTrue(producer.closed(), "the next run must reconnect");
+        writing.shutdown();
     }
 }

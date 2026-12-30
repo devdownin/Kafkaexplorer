@@ -23,6 +23,14 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Every `/api/mcp/**` request needs the MCP token unless it is one of the console's listed reads.**
+  Only writes and the audit replay were covered, so a read added later would have been open by
+  default. The boundary also reads a path exactly as the router does. Upgrade if you expose `/mcp`.
+- **The MCP audit trail masks credentials at every depth.** A secret inside a nested object or list of a
+  call's arguments was recorded as is, and so were parameters named `passwd`, `authorization` or
+  `x-api-key`.
+- **An audit report that could not be saved says so.** When Kafka refused the write the failure was only
+  logged and the report was lost at the next restart. The Audit page and `kex_get_audit` now report it.
 - **The SQL editor ships DOMPurify 3.5.0**, which closes two advisories, one of them high
   (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j). Monaco bundles its own copy, which the npm `overrides`
   never reached, so the application kept shipping Monaco's version whatever the lockfile said. The build
