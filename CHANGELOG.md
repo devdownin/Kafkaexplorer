@@ -23,6 +23,10 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The SQL editor ships DOMPurify 3.5.0**, which closes two advisories, one of them high
+  (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j). Monaco bundles its own copy, which the npm `overrides`
+  never reached, so the application kept shipping Monaco's version whatever the lockfile said. The build
+  now replaces that copy, and fails if a Monaco update moves it.
 - **Argos Explorer carries its icon from the Argos suite**, in a light and a dark version: sidebar, browser tab,
   site, guide and READMEs. The site still showed the former name in its top bar; it no longer does.
 - **The documentation says where Argos Explorer sits in the Argos suite**: a section in both READMEs, and a line
