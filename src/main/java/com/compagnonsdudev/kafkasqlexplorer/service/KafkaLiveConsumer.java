@@ -58,6 +58,7 @@ public class KafkaLiveConsumer {
     private final ClaudeConfig claudeConfig;
     private final KafkaConfig kafkaConfig;
     private final ProcessMiningConfig processMiningConfig;
+    private final AuditCorpusFeedbackService auditCorpusFeedbackService;
 
     private final Map<String, LiveSession> sessions = new ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4);
@@ -79,13 +80,15 @@ public class KafkaLiveConsumer {
                               PayloadDigestService payloadDigestService,
                               ClaudeConfig claudeConfig,
                               KafkaConfig kafkaConfig,
-                              ProcessMiningConfig processMiningConfig) {
+                              ProcessMiningConfig processMiningConfig,
+                              AuditCorpusFeedbackService auditCorpusFeedbackService) {
         this.llmAnalysisService = llmAnalysisService;
         this.sseEmitterManager = sseEmitterManager;
         this.payloadDigestService = payloadDigestService;
         this.claudeConfig = claudeConfig;
         this.kafkaConfig = kafkaConfig;
         this.processMiningConfig = processMiningConfig;
+        this.auditCorpusFeedbackService = auditCorpusFeedbackService;
     }
 
     public void startSession(String sessionId, List<String> topics, FieldMapping fieldMapping) {
@@ -309,6 +312,11 @@ public class KafkaLiveConsumer {
                     sseEmitterManager.send(sessionId, "ANOMALY_DETECTED", anomaly);
                 }
             }
+
+            // Learning loop: feed this window's findings back into the SpectraLLM corpus. A no-op
+            // unless claude.learning-loop-enabled is on and the window produced anomalies; the push
+            // is best-effort and off this thread, so it cannot slow the window analysis.
+            auditCorpusFeedbackService.record(result, session.topics, "live");
 
             if (result.ragSources() != null && !result.ragSources().isEmpty()) {
                 sseEmitterManager.send(sessionId, "RAG_SOURCES", result.ragSources());

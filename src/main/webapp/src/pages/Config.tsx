@@ -66,6 +66,7 @@ interface ClusterConfig {
   llmModel: string;
   llmUseRag?: boolean;
   llmCollection?: string;
+  llmLearningLoopEnabled?: boolean;
   llmRequestTimeoutSeconds?: number;
   /** La fenêtre déclarée du point d'accès et le plafond qu'elle impose à chaque prompt. */
   llmContextWindowTokens?: number;
@@ -1393,11 +1394,11 @@ const Config: React.FC = () => {
             </label>
           )}
 
-          {config.llmProvider === 'SPECTRA' && config.llmUseRag && (
+          {config.llmProvider === 'SPECTRA' && (config.llmUseRag || config.llmLearningLoopEnabled) && (
             <Field
               label="SpectraLLM Collection"
               className="mt-3"
-              description="Optional — the ChromaDB collection to retrieve from. Leave blank for SpectraLLM's default."
+              description="The ChromaDB collection the audit retrieves from — and, with the learning loop on, the one findings are written to. Leave blank for SpectraLLM's default."
             >
               {p => (
                 <Input {...p} className="font-mono" value={config.llmCollection ?? ''}
@@ -1405,6 +1406,24 @@ const Config: React.FC = () => {
                   placeholder="Default collection" autoComplete="off" spellCheck={false} />
               )}
             </Field>
+          )}
+
+          {config.llmProvider === 'SPECTRA' && (
+            <label className="mt-3 flex items-start gap-3 rounded-lg border border-outline-variant/60 bg-background-dark/20 px-4 py-3 cursor-pointer">
+              <Checkbox
+                checked={config.llmLearningLoopEnabled ?? false}
+                onChange={value => setConfig(prev => ({ ...prev, llmLearningLoopEnabled: value }))}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block text-xs font-bold text-on-surface">Learning loop — feed findings back to the corpus</span>
+                <span className="block text-[11px] text-on-surface-variant mt-0.5">
+                  When enabled, each completed analysis writes its anomalies into the collection above,
+                  so a later audit (with RAG on) can retrieve what earlier ones found. Best-effort — it
+                  never blocks an analysis. Off keeps the corpus read-only.
+                </span>
+              </span>
+            </label>
           )}
 
           <div className="mt-4 flex flex-wrap items-end gap-4">

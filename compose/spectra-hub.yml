@@ -148,6 +148,13 @@ services:
       # false, Spectra answers directly and never looks at the collection at all.
       - CLAUDE_USE_RAG=${EXPLORER_USE_RAG:-false}
       - CLAUDE_COLLECTION=${EXPLORER_RAG_COLLECTION:-${SPECTRA_STREAM_COLLECTION:-spectra_stream}}
+      # The learning loop: each completed analysis feeds its anomalies back into the corpus above,
+      # the same collection the audits read from. Off by default, like every write into the corpus.
+      # On together with EXPLORER_USE_RAG it closes the loop — earlier findings are retrieved by
+      # later audits; on alone it still builds the corpus for the day RAG is switched on. The push
+      # is best-effort and never blocks an analysis. Findings go in as `.md` documents through
+      # SpectraLLM's /api/ingest (collection = CLAUDE_COLLECTION above); nothing new on the Spectra side.
+      - CLAUDE_LEARNING_LOOP=${EXPLORER_LEARNING_LOOP:-false}
       # 60s is the shipped default and it is sized for a hosted API. A 7B model quantised to
       # Q4 and running on CPU takes minutes on a Process Mining prompt, and a request timeout
       # is TERMINAL here (retrying replays the whole prompt on a model that has already shown

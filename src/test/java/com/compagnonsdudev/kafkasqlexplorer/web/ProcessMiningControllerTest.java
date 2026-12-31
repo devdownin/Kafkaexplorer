@@ -3,6 +3,7 @@
 package com.compagnonsdudev.kafkasqlexplorer.web;
 
 import com.compagnonsdudev.kafkasqlexplorer.domain.ProcessMiningResult;
+import com.compagnonsdudev.kafkasqlexplorer.service.AuditCorpusFeedbackService;
 import com.compagnonsdudev.kafkasqlexplorer.service.AuditPromptCatalog;
 import com.compagnonsdudev.kafkasqlexplorer.config.ExplorerConfig;
 import com.compagnonsdudev.kafkasqlexplorer.config.KafkaConfig;
@@ -59,6 +60,7 @@ class ProcessMiningControllerTest {
                 kafkaLiveConsumer,
                 Mockito.mock(SseEmitterManager.class),
                 Mockito.mock(AuditPromptCatalog.class),
+                Mockito.mock(AuditCorpusFeedbackService.class),
                 newFieldMappingStore()))
             .build();
     }

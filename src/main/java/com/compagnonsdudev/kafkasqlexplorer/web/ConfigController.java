@@ -385,6 +385,10 @@ public class ConfigController {
         if (body.containsKey("llmCollection")) {
             claudeConfig.setCollection(asString(body.get("llmCollection")));
         }
+        if (body.containsKey("llmLearningLoopEnabled") && body.get("llmLearningLoopEnabled") != null) {
+            claudeConfig.setLearningLoopEnabled(
+                Boolean.parseBoolean(asString(body.get("llmLearningLoopEnabled"))));
+        }
         if (body.containsKey("llmStructuredOutput") && body.get("llmStructuredOutput") != null) {
             claudeConfig.setStructuredOutput(
                 ClaudeConfig.StructuredOutput.valueOf(asString(body.get("llmStructuredOutput"))));
@@ -521,6 +525,7 @@ public class ConfigController {
         snapshot.put("llmModel", claudeConfig.getModel());
         snapshot.put("llmUseRag", String.valueOf(claudeConfig.isUseRag()));
         snapshot.put("llmCollection", claudeConfig.getCollection());
+        snapshot.put("llmLearningLoopEnabled", String.valueOf(claudeConfig.isLearningLoopEnabled()));
         snapshot.put("llmStructuredOutput", claudeConfig.getStructuredOutput().name());
         snapshot.put("llmOpenrouterDataCollection", claudeConfig.getOpenrouterDataCollection().name());
         snapshot.put("llmOpenrouterRequireParameters",
@@ -683,6 +688,7 @@ public class ConfigController {
         result.put("llmModel", claudeConfig.getModel());
         result.put("llmUseRag", claudeConfig.isUseRag());
         result.put("llmCollection", claudeConfig.getCollection());
+        result.put("llmLearningLoopEnabled", claudeConfig.isLearningLoopEnabled());
         result.put("llmStructuredOutput", claudeConfig.getStructuredOutput().name());
         result.put("llmOpenrouterDataCollection", claudeConfig.getOpenrouterDataCollection().name());
         result.put("llmOpenrouterRequireParameters", claudeConfig.isOpenrouterRequireParameters());

@@ -11,6 +11,7 @@ import com.compagnonsdudev.kafkasqlexplorer.domain.ProcessMiningResult;
 import com.compagnonsdudev.kafkasqlexplorer.domain.SchemaUnificationProposal;
 import com.compagnonsdudev.kafkasqlexplorer.domain.SnapshotConfig;
 import com.compagnonsdudev.kafkasqlexplorer.domain.UnificationEntry;
+import com.compagnonsdudev.kafkasqlexplorer.service.AuditCorpusFeedbackService;
 import com.compagnonsdudev.kafkasqlexplorer.service.AuditPromptCatalog;
 import com.compagnonsdudev.kafkasqlexplorer.service.FieldMappingStore;
 import com.compagnonsdudev.kafkasqlexplorer.service.FieldProfilingService;
@@ -50,6 +51,7 @@ public class ProcessMiningController {
     private final KafkaLiveConsumer kafkaLiveConsumer;
     private final SseEmitterManager sseEmitterManager;
     private final AuditPromptCatalog auditPromptCatalog;
+    private final AuditCorpusFeedbackService auditCorpusFeedbackService;
 
     /** Session ids are {@code UUID.randomUUID().toString()}; nothing else names a live session. */
     private static final Pattern SESSION_ID =
@@ -68,6 +70,7 @@ public class ProcessMiningController {
                                     KafkaLiveConsumer kafkaLiveConsumer,
                                     SseEmitterManager sseEmitterManager,
                                     AuditPromptCatalog auditPromptCatalog,
+                                    AuditCorpusFeedbackService auditCorpusFeedbackService,
                                     FieldMappingStore fieldMappingStore) {
         this.fieldMappingStore = fieldMappingStore;
         this.fieldProfilingService = fieldProfilingService;
@@ -75,6 +78,7 @@ public class ProcessMiningController {
         this.kafkaLiveConsumer = kafkaLiveConsumer;
         this.sseEmitterManager = sseEmitterManager;
         this.auditPromptCatalog = auditPromptCatalog;
+        this.auditCorpusFeedbackService = auditCorpusFeedbackService;
     }
 
     // Inner request records
@@ -203,6 +207,10 @@ public class ProcessMiningController {
                 + "without it — correlation across topics is the model's own inference. Re-run the "
                 + "profiling step to rebuild it.");
         }
+        // The learning loop: feed these findings back into the SpectraLLM corpus the audits read
+        // from. A no-op unless claude.learning-loop-enabled is on and the run produced anomalies —
+        // best-effort and off the response path, so it cannot slow or fail what is returned here.
+        auditCorpusFeedbackService.record(result, request.topics(), "snapshot");
         return ResponseEntity.ok(result);
     }
 

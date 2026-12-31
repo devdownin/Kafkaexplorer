@@ -105,8 +105,25 @@ public class ClaudeConfig {
     /**
      * SPECTRA provider only: the SpectraLLM ChromaDB collection to retrieve from when
      * {@link #useRag} is enabled. Blank = SpectraLLM's default collection.
+     *
+     * <p>It is also the collection the learning loop <em>writes</em> validated findings to, so a
+     * single setting names both ends: what an audit reads and what it feeds back. See
+     * {@link #learningLoopEnabled}.
      */
     private String collection = "";
+    /**
+     * SPECTRA provider only: when {@code true}, each completed Process Mining analysis feeds its
+     * anomalies back into SpectraLLM's corpus, in the {@link #collection} the audits read from — so
+     * a later audit (with {@link #useRag} on) can retrieve what earlier ones found. The learning
+     * loop that closes the integration.
+     *
+     * <p>Off by default, and that is the posture rather than a convenience: writing into a corpus
+     * is a write into someone's data, exactly like SpectraLLM's own Kafka ingestion and RAG
+     * retrieval, both of which are opt-in. On, the push is best-effort — it never blocks nor fails
+     * an analysis — and only non-empty anomalies from a successful run are sent (never the model's
+     * refusals or an empty finding list).
+     */
+    private boolean learningLoopEnabled = false;
     private StructuredOutput structuredOutput = StructuredOutput.AUTO;
     /** OPENROUTER only — see {@link DataCollection}. Ignored by every other provider. */
     private DataCollection openrouterDataCollection = DataCollection.DENY;
@@ -247,6 +264,14 @@ public class ClaudeConfig {
 
     public void setCollection(String collection) {
         this.collection = collection;
+    }
+
+    public boolean isLearningLoopEnabled() {
+        return learningLoopEnabled;
+    }
+
+    public void setLearningLoopEnabled(boolean learningLoopEnabled) {
+        this.learningLoopEnabled = learningLoopEnabled;
     }
 
     public int getContextWindowTokens() {
@@ -610,6 +635,7 @@ public class ClaudeConfig {
         copy.contextWindowTokens = contextWindowTokens;
         copy.useRag = useRag;
         copy.collection = collection;
+        copy.learningLoopEnabled = learningLoopEnabled;
         copy.structuredOutput = structuredOutput;
         copy.openrouterDataCollection = openrouterDataCollection;
         copy.openrouterRequireParameters = openrouterRequireParameters;

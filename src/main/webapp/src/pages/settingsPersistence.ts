@@ -184,6 +184,7 @@ export const STORED_FIELD_LABELS: Record<string, string> = {
   llmModel: 'LLM model',
   llmUseRag: 'SpectraLLM RAG',
   llmCollection: 'SpectraLLM collection',
+  llmLearningLoopEnabled: 'SpectraLLM learning loop',
   llmStructuredOutput: 'Structured output',
   llmOpenrouterDataCollection: 'OpenRouter data collection',
   llmOpenrouterRequireParameters: 'OpenRouter parameter routing',

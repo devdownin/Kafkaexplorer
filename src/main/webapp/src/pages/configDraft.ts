@@ -44,6 +44,7 @@ export const DRAFTABLE_FIELDS = [
   'llmModel',
   'llmUseRag',
   'llmCollection',
+  'llmLearningLoopEnabled',
   'llmStructuredOutput',
   'llmOpenrouterDataCollection',
   'llmOpenrouterRequireParameters',

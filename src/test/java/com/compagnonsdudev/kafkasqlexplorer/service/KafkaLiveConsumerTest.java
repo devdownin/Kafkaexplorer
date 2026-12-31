@@ -57,7 +57,7 @@ class KafkaLiveConsumerTest {
         ProcessMiningConfig processMiningConfig = new ProcessMiningConfig();
         liveConsumer = new KafkaLiveConsumer(llmAnalysisService, sseEmitterManager,
             new PayloadDigestService(processMiningConfig), claudeConfig, new KafkaConfig(),
-            processMiningConfig) {
+            processMiningConfig, mock(AuditCorpusFeedbackService.class)) {
             @Override
             protected Consumer<String, byte[]> createConsumer(Properties props) {
                 return mockConsumer;

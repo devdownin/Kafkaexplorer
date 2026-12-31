@@ -137,6 +137,7 @@ public class SettingsStore {
         new Field("llmModel", "claude.model"),
         new Field("llmUseRag", "claude.use-rag"),
         new Field("llmCollection", "claude.collection"),
+        new Field("llmLearningLoopEnabled", "claude.learning-loop-enabled"),
         new Field("llmStructuredOutput", "claude.structured-output"),
         new Field("llmOpenrouterDataCollection", "claude.openrouter-data-collection"),
         new Field("llmOpenrouterRequireParameters", "claude.openrouter-require-parameters"),

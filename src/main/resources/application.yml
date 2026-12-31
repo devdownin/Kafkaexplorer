@@ -649,8 +649,16 @@ claude:
   # set it to true to also retrieve from SpectraLLM's ingested corpus.
   use-rag: false
   # SPECTRA + use-rag only: the SpectraLLM ChromaDB collection to retrieve from.
-  # Blank uses SpectraLLM's default collection.
+  # Blank uses SpectraLLM's default collection. It is also the collection the learning
+  # loop writes findings to, so one setting names both ends (read and write).
   collection: ""
+  # SPECTRA provider only — the learning loop. When true, each completed Process Mining
+  # analysis feeds its anomalies back into SpectraLLM's corpus, in the `collection` above,
+  # so a later audit (with use-rag: true) can retrieve what earlier ones found.
+  # Off by default: writing into a corpus is a write into someone's data, the same opt-in
+  # posture as SpectraLLM's own Kafka ingestion. The push is best-effort — it never blocks
+  # nor fails an analysis — and only non-empty findings from a successful run are sent.
+  learning-loop-enabled: ${CLAUDE_LEARNING_LOOP:false}
   # Whether the answer is constrained to a JSON Schema rather than merely requested as JSON in
   # the prompt. Constraining removes the "model wrapped its JSON in prose" failure instead of
   # reporting it, which matters most for the small local model this ships with by default.
