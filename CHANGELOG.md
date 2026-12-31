@@ -23,6 +23,9 @@ aims at [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Process Mining profiles the messages you asked for.** The sampling mode and the message count of the
+  form were ignored: "From beginning" and "From timestamp" also profiled the last 50 messages. They are
+  now applied, up to 5,000 messages across the selected topics, and the page says when it read fewer.
 - **Every `/api/mcp/**` request needs the MCP token unless it is one of the console's listed reads.**
   Only writes and the audit replay were covered, so a read added later would have been open by
   default. The boundary also reads a path exactly as the router does. Upgrade if you expose `/mcp`.
